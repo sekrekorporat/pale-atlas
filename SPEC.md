@@ -30,7 +30,11 @@ msg 36244), developed overnight until 08:00 on 4 Dec, "storyline and game", plus
 - [x] Web build on GitHub Pages loads (index.html, .wasm, .pck all 200).
 - [x] tools/check.sh: headless import + 300-frame smoke run fails on any SCRIPT ERROR.
 
-### P1 Combat feel
+### P1 Combat feel — FIRST PASS DONE 3 Dec 23:10 (session 0); tuning + gaps open, see below
+Status: C1–C8 implemented in a first pass, `game/tests/combat_test.tscn` passes 13 checks. Open gaps:
+dodge cooldown 0.12 s and stick-flick switch added 23:15; respawn is at the player's start
+point, not the last waystone (C7), swing is a rotating box blade + arc (no animation), feel not yet tuned by eye
+on a real GPU. Numbers live in the `LIGHT`/`HEAVY` tables at the top of `player.gd`.
 - C1 Player state machine: idle/run/jump/fall/attack/dodge/hurt/dead, readable in code (`player.gd` or `player_states/`).
 - C2 Light combo (3 hits, X / left click) and heavy attack (Y / right click) with wind-up, active frames, recovery;
   hit-stop (~60 ms) and camera shake on hit; attacks can be chained within an input buffer window (~0.25 s).

@@ -1,5 +1,22 @@
 # PALE ATLAS — handoff (newest session on top)
 
+## Session 0b — P1 combat first pass (3 Dec 23:00–00:40)
+- `game/scripts/player.gd` (class Player): states MOVE/AIR/ATTACK/DODGE/HURT/DEAD; `press(action)` is the single
+  entry for light/heavy/dodge/magic/jump (keyboard, pad and tests all use it); 0.25 s input buffer; attacks have
+  windup/active/recover from the LIGHT/HEAVY tables; hits = arc test against group "hurtbox" each active frame
+  (once per swing per target) + `GlyphShot.cut()` on white shots; hit-stop via `Fx.hit_stop` (token-based) + shake.
+  Lock-on: `toggle_lock()/switch_lock()`, camera turns to frame the target. Ember shot = `EmberShot.spawn`.
+- Combat building blocks in `game/scripts/combat/` (Health, Hurtbox, Layers, Fx, GlyphShot, EmberShot);
+  enemies in `game/scripts/enemies/` (Enemy base, ChalkHare, Smudge — built from primitives in code).
+- `game/scripts/arena.gd` (node "Arena" in main.tscn at z=-14): endless waves, harder each wave.
+- Inputs added: attack_light (LMB/J/X), attack_heavy (RMB/K/Y), magic (E/RB), lock_on (Tab/MMB/R3), lock_switch (Q/LB).
+- Tests: `tools/check.sh` now runs Godot with `--fixed-fps 60` (without it headless frames outrun physics time and
+  timers; that also broke the old wall-clock hit-stop). `game/tests/combat_test.tscn` loads main.tscn with the
+  arena off and checks combo/heavy/dodge i-frames/cut/dark-shot/lock-on/ember (13 checks → PASS).
+- Camera fix: CamPitch and Sun now use `rotation_degrees` in main.tscn (the earlier hand-written basis was
+  transposed, so the camera looked up from below the player).
+- Next for G1: see SPEC P1 open gaps, then P2 camera zones. Screenshot check: `tools/shot_web.py`.
+
 ## Session 0 — Phase 0 (3 Dec 2026 22:43–00:43, background job for Parvez)
 State: P0 DONE (see SPEC). Live: https://sekrekorporat.github.io/pale-atlas/ (gh-pages branch).
 - Godot 4.7.2 official linux.arm64 at /work/godot/bin (symlink /usr/local/bin/godot, re-made by ~/.setup.sh);

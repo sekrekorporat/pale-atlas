@@ -63,6 +63,8 @@ var dodge_dir := Vector3.ZERO
 var state_t := 0.0
 var iframes := 0.0
 var ember_cd := 0.0
+var dodge_cd := 0.0
+var _flick_ready := true
 var shake := 0.0
 var sword_pivot: Node3D
 var slash_arc: MeshInstance3D
@@ -195,6 +197,7 @@ func _physics_process(delta: float) -> void:
 		buffered = ""
 	combo_timer = maxf(combo_timer - delta, 0.0)
 	ember_cd = maxf(ember_cd - delta, 0.0)
+	dodge_cd = maxf(dodge_cd - delta, 0.0)
 	iframes = maxf(iframes - delta, 0.0)
 	health.invulnerable = iframes > 0.0 or state == State.DEAD
 	if Input.is_action_just_pressed("jump"):
@@ -371,6 +374,8 @@ func _in_arc(p: Vector3, origin: Vector3, fwd: Vector3, reach: float, half_arc: 
 # ---------------------------------------------------------------- dodge, magic, hurt
 
 func _start_dodge() -> void:
+	if dodge_cd > 0.0:
+		return # stays buffered for up to BUFFER_TIME, so a slightly early press still dodges
 	buffered = ""
 	buffer_t = 0.0
 	var dir := _input_dir()
@@ -390,6 +395,7 @@ func _state_dodge(delta: float) -> void:
 	velocity.z = dodge_dir.z * dodge_speed * (0.4 + 0.6 * k)
 	if state_t <= 0.0:
 		body.scale = Vector3.ONE
+		dodge_cd = 0.12
 		state = State.MOVE if is_on_floor() else State.AIR
 
 func _try_magic() -> void:
@@ -470,12 +476,12 @@ func toggle_lock() -> void:
 		lock_target = c[0] if c.size() > 0 else null
 	lock_changed.emit(lock_target)
 
-func switch_lock(_direction: int) -> void:
+func switch_lock(direction: int) -> void:
 	var c := lock_candidates()
 	if c.is_empty():
 		return
 	var i := c.find(lock_target)
-	lock_target = c[(i + 1) % c.size()]
+	lock_target = c[posmod(i + direction, c.size())] if i >= 0 else c[0]
 	lock_changed.emit(lock_target)
 
 func _update_lock() -> void:
@@ -494,6 +500,14 @@ func _update_lock() -> void:
 
 func _update_camera(delta: float) -> void:
 	var look := Input.get_vector("look_left", "look_right", "look_up", "look_down")
+	if is_instance_valid(lock_target):
+		# While locked, a right-stick flick switches target instead of turning the camera.
+		if _flick_ready and absf(look.x) > 0.8:
+			_flick_ready = false
+			switch_lock(1 if look.x > 0 else -1)
+		elif absf(look.x) < 0.3:
+			_flick_ready = true
+		look = Vector2.ZERO
 	if look != Vector2.ZERO:
 		_turn_camera(-look.x * stick_sensitivity * delta, -look.y * stick_sensitivity * delta)
 	if is_instance_valid(lock_target):
