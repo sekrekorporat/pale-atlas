@@ -5,6 +5,8 @@ extends Node
 signal damaged(amount: float, source: Node)
 signal healed(amount: float)
 signal died
+## A hit arrived while invulnerable (used for "perfect dodge").
+signal evaded(source: Node)
 
 @export var max_hp := 100.0
 var hp := 100.0
@@ -18,7 +20,10 @@ func is_dead() -> bool:
 
 ## Returns true if the hit landed (not invulnerable, not already dead).
 func hurt(amount: float, source: Node = null) -> bool:
-	if invulnerable or hp <= 0.0 or amount <= 0.0:
+	if invulnerable and hp > 0.0:
+		evaded.emit(source)
+		return false
+	if hp <= 0.0 or amount <= 0.0:
 		return false
 	hp = maxf(hp - amount, 0.0)
 	damaged.emit(amount, source)

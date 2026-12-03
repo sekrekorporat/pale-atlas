@@ -82,6 +82,7 @@ func run() -> void:
 	GlyphShot.spawn(main, player.global_position, Vector3(1, 0, 0), GlyphShot.WHITE if false else GlyphShot.DARK, 0.5)
 	await wait(0.15)
 	check(player.health.hp == hp0, "dodge i-frames ignore a dark shot")
+	check(player.perfect_dodges == 1, "shot at dodge start counts as a perfect evade")
 	await wait(1.4)
 
 	# cutting a white shot

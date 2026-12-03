@@ -65,6 +65,9 @@ var iframes := 0.0
 var ember_cd := 0.0
 var dodge_cd := 0.0
 var _flick_ready := true
+var _ghost_t := 0.0
+var _perfect_cd := 0.0
+const PERFECT_WINDOW := 0.15
 var shake := 0.0
 var sword_pivot: Node3D
 var slash_arc: MeshInstance3D
@@ -82,6 +85,7 @@ func _ready() -> void:
 	health.max_hp = max_hp
 	add_child(health)
 	health.died.connect(_on_died)
+	health.evaded.connect(_on_evaded)
 	health.damaged.connect(func(_a, _s): hp_changed.emit(health.hp, health.max_hp))
 	health.healed.connect(func(_a): hp_changed.emit(health.hp, health.max_hp))
 	hurtbox = Hurtbox.new()
@@ -220,6 +224,7 @@ func _physics_process(delta: float) -> void:
 	combo_timer = maxf(combo_timer - delta, 0.0)
 	ember_cd = maxf(ember_cd - delta, 0.0)
 	dodge_cd = maxf(dodge_cd - delta, 0.0)
+	_perfect_cd = maxf(_perfect_cd - delta, 0.0)
 	iframes = maxf(iframes - delta, 0.0)
 	health.invulnerable = iframes > 0.0 or state == State.DEAD
 	if Input.is_action_just_pressed("jump"):
@@ -417,6 +422,10 @@ func _start_dodge() -> void:
 
 func _state_dodge(delta: float) -> void:
 	state_t -= delta
+	_ghost_t -= delta
+	if _ghost_t <= 0.0:
+		_ghost_t = 0.06
+		_afterimage()
 	var k := clampf(state_t / dodge_time, 0.0, 1.0)
 	velocity.x = dodge_dir.x * dodge_speed * (0.4 + 0.6 * k)
 	velocity.z = dodge_dir.z * dodge_speed * (0.4 + 0.6 * k)
@@ -424,6 +433,38 @@ func _state_dodge(delta: float) -> void:
 		body.scale = Vector3.ONE
 		dodge_cd = 0.12
 		state = State.MOVE if is_on_floor() else State.AIR
+
+## A hit that lands in the first moments of a dodge: brief slow motion and a free ember shot.
+func _on_evaded(_source: Node) -> void:
+	if state != State.DODGE or dodge_time - state_t > PERFECT_WINDOW or _perfect_cd > 0.0:
+		return
+	_perfect_cd = 1.5
+	ember_cd = 0.0
+	iframes = maxf(iframes, 0.5)
+	Fx.text(get_parent(), global_position + Vector3(0, 1.6, 0), "evade", Color(1.0, 0.8, 0.5))
+	Fx.hit_stop(get_tree(), 450, 0.3)
+	perfect_dodges += 1
+
+var perfect_dodges := 0
+
+func _afterimage() -> void:
+	var g := MeshInstance3D.new()
+	var m := CapsuleMesh.new()
+	m.radius = 0.4
+	m.height = 1.8
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(0.85, 0.85, 0.95, 0.35)
+	m.material = mat
+	g.mesh = m
+	g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	get_parent().add_child(g)
+	g.global_position = global_position
+	g.scale = body.scale
+	var t := g.create_tween()
+	t.tween_property(mat, "albedo_color:a", 0.0, 0.25)
+	t.tween_callback(g.queue_free)
 
 func _try_magic() -> void:
 	if ember_cd > 0.0 or state == State.DEAD or state == State.HURT:

@@ -131,6 +131,7 @@ func _on_died() -> void:
 	collision_layer = 0
 	hurtbox.set_deferred("monitorable", false)
 	Fx.puff(get_parent(), global_position + Vector3(0, 0.6, 0), Color(1, 1, 0.95, 0.9), 2.2, 0.45)
+	Fx.shards(get_parent(), global_position + Vector3(0, 0.7, 0), Color(0.97, 0.96, 0.92))
 	var t := create_tween()
 	t.tween_property(body_root, "scale", Vector3(1.4, 0.05, 1.4), 0.3)
 	t.tween_callback(queue_free)

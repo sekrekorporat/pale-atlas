@@ -81,6 +81,7 @@ func _on_area(a: Area3D) -> void:
 	if hb.team == team:
 		return
 	if hb.health and hb.health.invulnerable:
+		hb.health.evaded.emit(self)
 		return # dodged through it (i-frames): the shot keeps flying
 	if hb.take_hit(damage, velocity.normalized() * 3.0, self, team):
 		vanish(true)

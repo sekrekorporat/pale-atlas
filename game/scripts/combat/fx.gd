@@ -15,10 +15,14 @@ static func hit_stop(tree: SceneTree, ms := 60, scale := 0.05) -> void:
 		Engine.time_scale = 1.0
 
 static func number(parent: Node, pos: Vector3, amount: float, color := Color(1, 1, 1)) -> void:
+	text(parent, pos, str(int(round(amount))), color)
+
+## Floating word or number that rises and fades.
+static func text(parent: Node, pos: Vector3, s: String, color := Color(1, 1, 1)) -> void:
 	if parent == null or not parent.is_inside_tree():
 		return
 	var l := Label3D.new()
-	l.text = str(int(round(amount)))
+	l.text = s
 	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	l.no_depth_test = true
 	l.font_size = 48
@@ -66,3 +70,29 @@ static func unshaded(color: Color, emission := 0.0) -> StandardMaterial3D:
 		mat.emission_energy_multiplier = emission
 	mat.roughness = 0.9
 	return mat
+
+
+## Chalk shards: small flat boxes thrown outward that tumble and fade (enemy deaths).
+static func shards(parent: Node, pos: Vector3, color: Color, count := 7) -> void:
+	if parent == null or not parent.is_inside_tree():
+		return
+	for i in count:
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(randf_range(0.08, 0.2), 0.03, randf_range(0.12, 0.3))
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = color
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		bm.material = mat
+		mi.mesh = bm
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		parent.add_child(mi)
+		mi.global_position = pos
+		var a := randf() * TAU
+		var dest := pos + Vector3(cos(a), randf_range(0.3, 1.2), sin(a)) * randf_range(0.8, 1.8)
+		dest.y = maxf(dest.y, 0.05)
+		var t := mi.create_tween().set_parallel(true)
+		t.tween_property(mi, "global_position", dest, 0.45).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+		t.tween_property(mi, "rotation", Vector3(randf() * 6, randf() * 6, randf() * 6), 0.45)
+		t.tween_property(mat, "albedo_color:a", 0.0, 0.4).set_delay(0.35)
+		t.chain().tween_callback(mi.queue_free)
