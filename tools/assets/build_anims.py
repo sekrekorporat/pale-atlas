@@ -7,7 +7,9 @@ world-space rotation away from its rest pose as on the source rig. Only rotation
 (scaled by the pelvis-height ratio). Output: one small .gltf/.bin with the skeleton and the clips, which Godot
 imports as an AnimationPlayer (game/scripts/actors/humanoid.gd re-binds the tracks to the character's skeleton).
 
-Usage: build_anims.py <target_body.gltf> <out_path_no_ext> <lib.glb>:<Clip,Clip,...> [<lib2.glb>:<...>]"""
+Usage: build_anims.py <target_body.gltf> <out_path_no_ext> <lib.glb>:<Clip,Clip,...> [<lib2.glb>:<...>]
+A clip may be written `Clip=NewName` (rename) or `Clip^Other@time@weight` (blend the arm chains towards Other's
+pose at <time> s by <weight>, e.g. the jump loop with running arms instead of arms spread wide)."""
 import os, sys
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -113,6 +115,13 @@ def main():
             new_name = clip
             if "=" in clip:
                 clip, new_name = clip.split("=")
+            mix = None                 # "Clip^Other@time@weight": pull the arm chains towards Other's pose at <time>
+            if "^" in clip:
+                clip, m = clip.split("^")
+                mo, mt, mw = m.split("@")
+                mix = (mo, float(mt), float(mw))
+                if new_name.startswith(clip + "^"):
+                    new_name = clip
             a = by_name[clip]
             rot, pel = {}, None
             dur = 0.0
@@ -127,10 +136,25 @@ def main():
                     pel = (tin, src.acc(s["output"]).astype(float))
             nf = max(int(round(dur * FPS)) + 1, 2)
             t = np.linspace(0, dur, nf)
-            local = {n: (sample_rot(*rot[n], t) if n in rot else np.repeat(srest[n][None], nf, axis=0)) for n in sn}
-            sw = world(sn, spar, local)
-            # world-space delta from rest on the source, applied to the target rest
-            tw = {n: qmul(qmul(sw[n], qinv(sw_rest[n])), tw_rest[n]) for n in tn if n in sw}
+
+            def target_world(rot_keys, times):
+                local = {n: (sample_rot(*rot_keys[n], times) if n in rot_keys else np.repeat(srest[n][None], len(times), axis=0)) for n in sn}
+                sw = world(sn, spar, local)
+                # world-space delta from rest on the source, applied to the target rest
+                return {n: qmul(qmul(sw[n], qinv(sw_rest[n])), tw_rest[n]) for n in tn if n in sw}
+            tw = target_world(rot, t)
+            mix_local = {}
+            if mix:
+                orot = {}
+                for ch in by_name[mix[0]]["channels"]:
+                    s2 = by_name[mix[0]]["samplers"][ch["sampler"]]
+                    nm = src.j["nodes"][ch["target"]["node"]].get("name")
+                    if ch["target"]["path"] == "rotation" and nm in srest:
+                        orot[nm] = (src.acc(s2["input"]).astype(float), src.acc(s2["output"]).astype(float))
+                ow = target_world(orot, np.array([mix[1], mix[1]]))
+                for n in tn:
+                    if n in ow and tpar[n] is not None and n.split("_")[0] in ("clavicle", "upperarm", "lowerarm"):
+                        mix_local[n] = qmul(qinv(ow[tpar[n]]), ow[n])[0]
             tin_acc = w.add(t.astype(np.float32), "SCALAR", None, True)
             chans, samps = [], []
             for n in tn:
@@ -138,6 +162,11 @@ def main():
                     continue
                 q = tw[n] if tpar[n] is None else qmul(qinv(tw[tpar[n]]), tw[n])
                 q = q / np.linalg.norm(q, axis=1, keepdims=True)
+                if n in mix_local:
+                    m = mix_local[n][None].repeat(nf, 0)
+                    m = np.where((m * q).sum(1, keepdims=True) < 0, -m, m)
+                    q = q * (1 - mix[2]) + m * mix[2]
+                    q = q / np.linalg.norm(q, axis=1, keepdims=True)
                 for i in range(1, nf):
                     if (q[i] * q[i - 1]).sum() < 0:
                         q[i] = -q[i]

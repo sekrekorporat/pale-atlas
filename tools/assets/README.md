@@ -35,3 +35,9 @@ The free tier only has the two "Superhero" bodies (in underwear) and the hairsty
   `foot`), coordinates (`x`, `y`, `z`, `ax` = |x|) and landmarks (`y_pelvis`, `y_waist`, `y_chest`, `y_neck`,
   `y_head`, `y_knee`, `y_ankle`, `x_wrist`, `x_elbow`, `x_shoulder`) of the T-pose body, in metres.
 - A new human = a new recipe + one line in `build_all.sh`; it reuses `game/assets/characters/anims/` as is.
+- Clip specs in `build_all.sh`: `Clip` (as is), `Clip=NewName`, `Clip^Other@time@weight` (arm chains blended towards
+  Other's pose at that time; the jump loop uses running arms because the library pose reads as a T-pose).
+- `stride_speed.py <anims.gltf> Walk_Loop ...` prints the ground speed at which a locomotion clip's planted foot
+  stands still; `player.gd` divides the real speed by it (`STRIDE_*`), so feet do not slide.
+- `look.sh <out_dir>` is the 2–3 minute visual check (native Godot, software GL). Never run it together with
+  `tools/shot_web.py`: both starve and the web shots time out.

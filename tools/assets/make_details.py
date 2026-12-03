@@ -35,7 +35,7 @@ def save(arr, path):
         else:
             f.write(b"P5\n%d %d\n255\n" % (S, S))
         f.write(arr.tobytes())
-    subprocess.run(["convert", f.name, path], check=True)
+    subprocess.run(["convert", f.name, "-strip", "-define", "png:exclude-chunks=date,time", path], check=True)   # no timestamps: same bytes every run
     os.unlink(f.name)
 
 

@@ -24,8 +24,11 @@ Loop files: `/work/pale-atlas-ops/loop/` (LOOP.md, PLAN.md, state.json, iter_01/
   Locomotion playback speed = real speed / the clip's measured stride speed (`STRIDE_WALK/JOG/SPRINT` in
   player.gd, measured with `tools/assets/stride_speed.py`), so feet do not slide. Re-measure when a clip or
   `MODEL_SCALE` changes.
-- Glow enabled in the three scene environments, emissives only (`glow_hdr_threshold` 1.08, `glow_bloom` 0): ember
-  strip, lantern and waystone lamps bloom, the white Pale does not wash out. Keep emission energy ≥ 1.3 to bloom.
+- Glow enabled in the three scene environments, emissives only (`glow_hdr_threshold` 1.25, `glow_bloom` 0): ember
+  strip, lantern and waystone lamps bloom, the white Pale does not wash out. Unshaded chalk enemies (≈1.1) stay
+  crisp; their hit flash and telegraph pulse bloom. Keep emission energy ≥ 1.5 on anything that should glow.
+- Jump loop uses running arms (`Jump_Loop^Jog_Fwd_Loop@0.20@0.85` in `tools/assets/build_all.sh`): the library pose
+  with both arms spread read as a T-pose.
 - Clothes carry own tiling detail maps (`tools/assets/make_details.py` → `game/assets/characters/shared/`: twill weave
   + leather grain, albedo + normal 512 px, tiled over the body UVs with KHR_texture_transform → `uv1_scale`).
 - Character textures are VRAM-compressed with mipmaps (`tools/assets/fix_imports.py`; project now imports S3TC and
