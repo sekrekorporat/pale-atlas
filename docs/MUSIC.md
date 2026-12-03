@@ -57,3 +57,9 @@ of that genre of game score, never its melodies, harmonies, lyrics or recordings
   down (100–250 Hz share was 32 % in title_full).
 - Listen-check by numbers: `python3 music/src/qa.py game/audio/music [png_dir]` (LUFS, LRA, true peak, 100–250 Hz
   share, >6 kHz share, loop-seam jump, size; spectrogram PNG per full stem).
+
+## Status (M3, 4 Dec 04:00–04:15)
+- All 6 cues re-rendered with the M2 mix pass; qa: −15.3…−23.7 LUFS, TP ≤ −1.5 dBTP, mud ≤ 19 %, 19.0 MB total.
+- In game: autoload `Music` (game/scripts/music_director.gd). `Music.play(cue)`, `Music.set_layer(l)`, bar-synced
+  crossfades (layer 1.6 s, cue 2.4 s). Follows the game by itself: scene meta `music_cue` or scene file name → cue;
+  enemies within 22 m → full (4 s hold); group "boss" → boss cue. Test: game/tests/music_test.tscn. Details in HANDOFF (m3).

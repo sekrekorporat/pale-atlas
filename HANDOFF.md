@@ -1,5 +1,35 @@
 # PALE ATLAS — handoff (newest session on top)
 
+## Session m3 — MUSIC track M3 (+ M2 wrap-up) (4 Dec 04:00–04:15, scheduled run)
+- M2 wrap-up: M2 (01:30) was cut off by a sandbox outage mid-render. M3 re-rendered all 6 cues with the M2 mix pass and
+  committed them. `music/src/qa.py` now: every stem −15.3…−23.7 LUFS, true peak ≤ −1.5 dBTP, 100–250 Hz share ≤ 19 %
+  (title_full was 32 % before), all music OGG = 19.0 MB (budget 25 MB). Voice stems read −15.3 after Vorbis
+  (−15.5 before encoding), 0.2 LU over the +0.5 cap — inaudible, left as is.
+- `game/scripts/music_director.gd`, autoload **`Music`** (project.godot [autoload]). API: `Music.play(cue, layer="")`,
+  `Music.set_layer("quiet"|"full"|"voice")`, `Music.stop(fade)`, `Music.auto`. All 3 stems of a cue start in the same
+  frame (sample-aligned) at volume 0 and only their `volume_linear` is tweened; stems are complete alternative mixes,
+  so a layer change = crossfade (1.6 s), a cue change = new stems from bar 0 + 2.4 s crossfade, old players stopped +
+  freed. Both changes wait for the next bar line (`bar_seconds = 60/bpm × beats_per_bar`, boss 7/8 = 1.5 s).
+  Own clock advanced by delta, re-synced to `get_playback_position()` only while that value moves (web sample
+  playback may report 0). Own bus "Music" (created at runtime). Keeps playing under the pause menu.
+- Automatic hooks (`auto = true`): cue = scene root meta `music_cue` (+ optional `music_layer`), else from the scene
+  file name (title / hub, thistlecombe / main, field, saltgrass / belfry, dungeon / boss / end) → main.tscn plays
+  **field**. Combat: a living node in group "enemies" within 22 m of the "player" → **full**; back to the base layer
+  4 s after the last one. A living node in group **"boss"** switches to the **boss** cue (back when it's gone).
+  Scenes with no cue (tests) get no music. **For G3/G4:** name scenes title.tscn / thistlecombe.tscn /
+  saltgrass*.tscn / belfry*.tscn or set `music_cue` meta on the root; put the Choir Moth in group "boss"; call
+  `Music.set_layer("voice")` for story beats (or set `music_layer` "voice" on a scene) and `Music.play("end")` on
+  the chapter-end card.
+- Headless: the stems are not `play()`ed (the dummy driver never mixes, so playbacks leaked and check.sh failed on
+  "resources still in use"); the clock and fades still run, so tests cover the logic.
+- Test `game/tests/music_test.tscn` (61 checks → PASS): every cue json + 3 looping stems whose length = loop, size
+  budget, 7/8 bar length, first cue starts at once, layer change waits for and lands on a bar line, crossfade ends at
+  full/quiet = 1/0, cue change lands on a bar line + old stems freed, scene meta → field quiet, enemies near → full,
+  hold then quiet, boss group → boss cue on a bar line, boss gone → field. check.sh all green.
+- Next: by-ear check in a browser with sound (nobody could listen here): web "sample" playback of looping OGG and
+  volume tweens, loop seam on title_voice/end_voice (qa seam 0.17–0.20, likely fine), cue loudness balance in game.
+  Possible later: invented-language voice line instead of the FluidR3 "aah"; stingers (wave cleared, death).
+
 ## Session g2 — GAME track G2, P2 camera modes (4 Dec 02:40–03:05, scheduled run)
 - P1 leftovers: none that can be done here (G1 closed the SPEC gaps; only by-eye tuning on a real GPU and skeletal
   animation (P5) remain). Horizon still bright; leave it to the field art in G3.
