@@ -35,7 +35,8 @@ Loop files: `/work/pale-atlas-ops/loop/` (LOOP.md, PLAN.md, state.json, iter_01/
   ETC2). After adding a texture: `godot --headless --path game --import`, `fix_imports.py`, import again.
 - Test: `tests/anim_test.tscn` (33 checks: rig, clips, state → clip for idle/run/air/light/heavy/dodge/hurt/dead,
   draw + sheathe). All older tests unchanged and green.
-- Shipped: main `b61e7f1`, gh-pages `d1e8f23`, `index.pck` 30.0 MB (20.1 MB before). Report for the evaluator:
+- Shipped: game at main `868a355`, gh-pages `ac26dd7` (previous builds: d1e8f23, and e7022f4 = last one before the art
+  pass), `index.pck` 30.0 MB (20.1 MB before). Report for the evaluator:
   `/work/pale-atlas-ops/loop/iter_01/dev.md`; QA shots of the five views in `iter_01/shots/`.
 - Look check without the web export: `tools/assets/look.sh <out_dir>` (≈2–3 min, 15 PNGs: idle, run, three lights,
   heavy, roll, jump, face, sheathed). Do not run it while `shot_web.py` is running: both starve on this CPU.
