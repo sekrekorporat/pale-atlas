@@ -52,7 +52,13 @@ func _ready() -> void:
 	p.press("jump")
 	await frames(6)
 	check("air clip when jumping", p.state == Player.State.AIR and p.anim_name() == "Jump")
-	await frames(70)
+	# The jump loop is rebuilt with running arms (hands 0.9 m apart; the library pose spreads them to 1.35 m).
+	# This fails if Godot still serves a stale import of the clips (it once did: only the .bin had changed).
+	await frames(14)
+	var sk := p.model.skeleton
+	var span := sk.get_bone_global_pose(sk.find_bone("hand_l")).origin.distance_to(sk.get_bone_global_pose(hand).origin)
+	check("jump keeps the arms in (span %.2f m)" % span, p.state == Player.State.AIR and span < 1.1)
+	await frames(56)
 	# light combo
 	p.press("light")
 	await frames(3)

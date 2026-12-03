@@ -36,8 +36,8 @@ Loop files: `/work/pale-atlas-ops/loop/` (LOOP.md, PLAN.md, state.json, iter_01/
   + leather grain, albedo + normal 512 px, tiled over the body UVs with KHR_texture_transform → `uv1_scale`).
 - Character textures are VRAM-compressed with mipmaps (`tools/assets/fix_imports.py`; project now imports S3TC and
   ETC2). After adding a texture: `godot --headless --path game --import`, `fix_imports.py`, import again.
-- Test: `tests/anim_test.tscn` (33 checks: rig, clips, state → clip for idle/run/air/light/heavy/dodge/hurt/dead,
-  draw + sheathe). All older tests unchanged and green.
+- Test: `tests/anim_test.tscn` (34 checks: rig, clips, state → clip for idle/run/air/light/heavy/dodge/hurt/dead,
+  jump pose, draw + sheathe). All older tests unchanged and green.
 - Shipped: game at main `66a94a4`, gh-pages `daacede` (previous builds: ac26dd7, d1e8f23, and e7022f4 = last one before
   the art pass), `index.pck` 30.0 MB (20.1 MB before). Report for the evaluator:
   `/work/pale-atlas-ops/loop/iter_01/dev.md`; QA shots of the five views in `iter_01/shots/`.
