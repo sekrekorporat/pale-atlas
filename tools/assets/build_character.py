@@ -258,6 +258,14 @@ def main():
         j["images"].append({"uri": out}); j["textures"].append({"sampler": 0, "source": len(j["images"]) - 1})
         return {"index": len(j["textures"]) - 1}
 
+    shared_tex = {}
+
+    def shared(uri):
+        if uri not in shared_tex:
+            j["images"].append({"uri": uri}); j["textures"].append({"sampler": 0, "source": len(j["images"]) - 1})
+            shared_tex[uri] = len(j["textures"]) - 1
+        return {"index": shared_tex[uri]}
+
     def material(md):
         m = {"name": md["name"], "doubleSided": md.get("double", False),
              "pbrMetallicRoughness": {"metallicFactor": md.get("metallic", 0.0), "roughnessFactor": md.get("roughness", 0.8)}}
@@ -267,6 +275,11 @@ def main():
             m["pbrMetallicRoughness"]["baseColorTexture"] = tex(md["albedo"], md["name"] + "_albedo.jpg", md.get("size", 1024))
         if "normal" in md:
             m["normalTexture"] = tex(md["normal"], md["name"] + "_normal.jpg", md.get("size", 1024))
+        if "detail" in md:   # own tileable detail (tools/assets/make_details.py), tiled over the body UVs
+            d = md["detail"]; ext = {"KHR_texture_transform": {"scale": [d.get("scale", 10), d.get("scale", 10)]}}
+            m["pbrMetallicRoughness"]["baseColorTexture"] = dict(shared(f"../shared/detail_{d['name']}_albedo.png"), extensions=ext)
+            m["normalTexture"] = dict(shared(f"../shared/detail_{d['name']}_normal.png"), scale=d.get("strength", 1.0), extensions=ext)
+            j["extensionsUsed"] = ["KHR_texture_transform"]
         if "orm" in md:
             m["pbrMetallicRoughness"]["metallicRoughnessTexture"] = tex(md["orm"], md["name"] + "_rough.jpg", md.get("size", 1024))
             m["pbrMetallicRoughness"]["roughnessFactor"] = 1.0

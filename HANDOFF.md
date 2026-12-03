@@ -21,12 +21,17 @@ Loop files: `/work/pale-atlas-ops/loop/` (LOOP.md, PLAN.md, state.json, iter_01/
   their state (`ATTACK_CLIPS` table, Roll, Hit_Chest, Death01). The wickblade is slung on the back
   (`spine_03`) and drawn into `hand_r` on attack/hit for `SWORD_OUT_TIME` 5 s (`Sword_Idle` while out).
   Hit logic, windows and the slash arc are unchanged. Dodge no longer squashes the body or leaves capsule ghosts.
-- Glow enabled in the three scene environments (ember, lantern and waystones bloom).
+- Glow enabled in the three scene environments, emissives only (`glow_hdr_threshold` 1.08, `glow_bloom` 0): ember
+  strip, lantern and waystone lamps bloom, the white Pale does not wash out. Keep emission energy ≥ 1.3 to bloom.
+- Clothes carry own tiling detail maps (`tools/assets/make_details.py` → `game/assets/characters/shared/`: twill weave
+  + leather grain, albedo + normal 512 px, tiled over the body UVs with KHR_texture_transform → `uv1_scale`).
+- Character textures are VRAM-compressed with mipmaps (`tools/assets/fix_imports.py`; project now imports S3TC and
+  ETC2). After adding a texture: `godot --headless --path game --import`, `fix_imports.py`, import again.
 - Test: `tests/anim_test.tscn` (33 checks: rig, clips, state → clip for idle/run/air/light/heavy/dodge/hurt/dead,
   draw + sheathe). All older tests unchanged and green.
 - **Not done / next (iteration 2 = combat animation pass)**: swing clips are only time-scaled by eye
   (`ATTACK_CLIPS`), not frame-matched to wind-up/active/recover; no Jump_Start/Jump_Land; roll is the middle of
-  `Roll` at 2.6×; no mesh afterimage; garments are flat PBR colours (fabric detail maps planned for iteration 3);
+  `Roll` at 2.6×; no mesh afterimage; garments are one colour × a tiling detail map (no seams, pockets, stitching yet);
   Teo's face is the pack's adult male face; Mirela/NPCs/enemies are still greybox.
 
 ## Session show1 — clip recorder + demo driver (4 Dec 06:49–07:30, background job for Parvez msg 36448)

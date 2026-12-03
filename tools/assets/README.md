@@ -8,6 +8,8 @@ No Blender on the build box, so characters are built by small numpy tools straig
 | `gltfio.py` | Minimal glTF/GLB reader + writer (numpy). |
 | `build_character.py <recipe.json> <out_dir>` | Dressed, slimmed character on the 65-bone rig: clothes as skinned shell meshes, hair merged, textures resized. |
 | `build_anims.py <body.gltf> <out> <lib.glb>:<clips>` | World-space retarget of Universal Animation Library clips onto the base-character rig. |
+| `make_details.py` | Own tileable detail textures (twill weave, leather grain; albedo + normal, 512 px) into `game/assets/characters/shared/`. A garment uses one with `"detail": {"name": "weave", "scale": 10, "strength": 1.0}` in its material (tiled over the body UVs via KHR_texture_transform). |
+| `fix_imports.py` | Sets VRAM compression + mipmaps on the texture `.import` files (the headless glTF import leaves them lossless). |
 | `build_all.sh` | Rebuilds everything under `game/assets/characters/`. |
 | `preview.gd` | Turnaround render of a character file (front, 3/4, side, back). |
 | `look.sh <out_dir>` | In-game look check in ~1 min: native Godot + llvmpipe under Xvfb runs `game/dev/look.tscn` and saves PNGs. |

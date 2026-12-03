@@ -84,8 +84,9 @@ Still open: by-eye tuning on a real GPU (SwiftShader runs ~2 fps). Skeletal anim
   art bible `docs/ART.md`, pipeline `tools/assets/README.md`.
   - [x] A1 Pipeline + Teo (iteration 1, run art01): CC0 Quaternius base body + animation libraries fetched and
         credited; `tools/assets/` builders (clothes as skinned shells, world-space retarget); `Humanoid` actor;
-        Teo is a rigged, dressed model whose animation follows the Player state (`tests/anim_test.tscn`, 31 checks);
-        wickblade in his right hand, courier lantern on his belt.
+        Teo is a rigged, dressed model whose animation follows the Player state (`tests/anim_test.tscn`, 33 checks);
+        wickblade slung on his back and drawn on attack, courier lantern on his belt; clothes carry own tiling
+        weave/leather detail maps; textures VRAM-compressed; glow on emissives.
   - [ ] A2 Combat animation pass (swing clips frame-matched to the LIGHT/HEAVY windows, hit reactions, mesh afterimage).
   - [ ] A3 Mirela + Thistlecombe folk as Humanoids (own recipes), talk/sit/idle clips.
   - [ ] A4–A6 Scenery: field, hub, Belfry with PBR materials and set dressing. [ ] A7 lighting/atmosphere/post.

@@ -26,8 +26,8 @@ quiet; where a waystone burns, colour comes back warm. Two lights only matter: *
 - Clothes are generated shells over the body (`tools/assets/build_character.py`): layered, practical travelling
   clothes, late-pre-industrial countryside. Cloth is matte (roughness ≥ 0.85), leather semi-gloss (≈ 0.5), metal
   only on tools. No armour plates, no capes yet (no cloth sim on web).
-- Budget: ≤ 15k triangles per character, textures ≤ 1K (skin albedo/normal/roughness), garments use flat PBR
-  colours now, tiling fabric detail maps later (iteration 3).
+- Budget: ≤ 15k triangles per character, textures ≤ 1K (skin albedo/normal/roughness), garments = one PBR
+  colour × an own tiling detail map (twill weave for cloth, grain for leather: `tools/assets/make_details.py`).
 - Props follow bones through `Humanoid.attach(bone)`: wickblade in `hand_r`, courier lantern on `pelvis`.
 
 ## Animation

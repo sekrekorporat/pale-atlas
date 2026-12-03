@@ -8,7 +8,7 @@ var p: Player
 ## [physics frame, action to press ("" = none), shot name ("" = none)]
 var plan := [[20, "", "idle"], [47, "", "run"], [52, "light", ""], [60, "", "light1_active"], [70, "light", ""], [80, "", "light2_active"],
 	[90, "light", ""], [103, "", "light3_active"], [150, "heavy", ""], [162, "", "heavy_windup"], [175, "", "heavy_active"],
-	[230, "dodge", ""], [236, "", "roll_a"], [246, "", "roll_b"], [290, "", "front_idle"], [620, "", "front_sheathed"], [650, "", "run_sheathed"], [654, "", "end"]]
+	[230, "dodge", ""], [236, "", "roll_a"], [246, "", "roll_b"], [290, "", "front_idle"], [300, "jump", ""], [309, "", "jump_up"], [318, "", "jump_top"], [620, "", "front_sheathed"], [650, "", "run_sheathed"], [654, "", "end"]]
 
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
