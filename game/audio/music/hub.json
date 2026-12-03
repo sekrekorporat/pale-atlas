@@ -1,0 +1,26 @@
+{
+ "cue": "hub",
+ "bpm": 126,
+ "beats_per_bar": 3,
+ "bars": 32,
+ "loop_seconds": 45.7143,
+ "loop_samples": 2016000,
+ "gain_db": 10.3,
+ "stems": {
+  "quiet": {
+   "file": "hub_quiet.ogg",
+   "lufs": -18.1,
+   "kb": 537
+  },
+  "full": {
+   "file": "hub_full.ogg",
+   "lufs": -16.0,
+   "kb": 698
+  },
+  "voice": {
+   "file": "hub_voice.ogg",
+   "lufs": -16.4,
+   "kb": 607
+  }
+ }
+}

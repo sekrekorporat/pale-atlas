@@ -1,0 +1,26 @@
+{
+ "cue": "title",
+ "bpm": 66,
+ "beats_per_bar": 3,
+ "bars": 32,
+ "loop_seconds": 87.2727,
+ "loop_samples": 3848727,
+ "gain_db": 14.42,
+ "stems": {
+  "quiet": {
+   "file": "title_quiet.ogg",
+   "lufs": -21.1,
+   "kb": 1368
+  },
+  "full": {
+   "file": "title_full.ogg",
+   "lufs": -16.0,
+   "kb": 1358
+  },
+  "voice": {
+   "file": "title_voice.ogg",
+   "lufs": -15.8,
+   "kb": 1351
+  }
+ }
+}

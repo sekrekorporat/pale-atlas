@@ -1,0 +1,26 @@
+{
+ "cue": "field",
+ "bpm": 96,
+ "beats_per_bar": 4,
+ "bars": 32,
+ "loop_seconds": 80.0,
+ "loop_samples": 3528000,
+ "gain_db": 11.28,
+ "stems": {
+  "quiet": {
+   "file": "field_quiet.ogg",
+   "lufs": -19.0,
+   "kb": 1226
+  },
+  "full": {
+   "file": "field_full.ogg",
+   "lufs": -16.0,
+   "kb": 1354
+  },
+  "voice": {
+   "file": "field_voice.ogg",
+   "lufs": -17.9,
+   "kb": 1219
+  }
+ }
+}

@@ -1,5 +1,25 @@
 # PALE ATLAS — handoff (newest session on top)
 
+## Session m1 — MUSIC track M1 (3 Dec 23:15–23:45, scheduled run)
+- Tooling installed and in ~/.setup.sh: `mido` (pip), `fluidsynth` + `fluid-soundfont-gm` (FluidR3_GM.sf2, MIT; in
+  CREDITS.md). ffmpeg 7.1 has libvorbis.
+- `music/src/palelib.py`: Song/Track (notes as data in quarter beats, tiny seeded humanising), one MIDI per stem,
+  FluidSynth render (reverb on, chorus off), keeps the 2nd of two loop passes → seamless loop with its reverb tail,
+  one gain per cue (full stem → −16 LUFS), limiter −1 dBFS, OGG q4, `<cue>.json` with exact `loop_samples`.
+  `music/build.sh [cue]` rebuilds (~95 s per cue; run cues in parallel).
+- Cues done (original melodies, 8 intro + 16 theme + 8 outro bars): **title** D dorian 3/4 66 bpm (87.3 s),
+  **hub** G mixolydian 6/8 (45.7 s), **field** E aeolian 4/4 96 bpm (80 s). Stems quiet/full/voice in
+  game/audio/music/. Checked: spectrograms (no harsh highs, nothing above ~16 kHz, low end is heavy), peak −1.2 dBFS.
+- For M3: loop with `loop_samples` from the json (Godot: AudioStreamOggVorbis.loop = true, loop_offset 0). Start all
+  three stems of a cue together and crossfade volumes; they are sample-aligned.
+- Next (M2): dungeon/boss/end cues in the same pattern (copy cue_field.py), then the mix pass: tame 100–250 Hz
+  (cello/bass/low strings velocities or an ffmpeg `equalizer` in palelib.render), check each stem with ebur128.
+  Web size: ~1.35 MB per 87 s stem; 6 cues × 3 stems ≈ 20 MB total → consider q3 if the build grows.
+- Fixed during M1: hub full stem had a tambourine on every eighth (hissy band in the spectrogram); now one soft hit per bar.
+- Known: FluidR3 choir (prog 52) is a plain "aah"; a real invented-language voice line is still to come. The
+  melodies were written note by note here; no by-ear comparison against recordings was possible on this box.
+- Not deployed to Pages in M1: nothing in the game plays these files until M3 (music_director.gd).
+
 ## Session 0b — P1 combat first pass (3 Dec 23:00–00:40)
 - `game/scripts/player.gd` (class Player): states MOVE/AIR/ATTACK/DODGE/HURT/DEAD; `press(action)` is the single
   entry for light/heavy/dodge/magic/jump (keyboard, pad and tests all use it); 0.25 s input buffer; attacks have

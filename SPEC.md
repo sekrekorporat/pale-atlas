@@ -74,6 +74,8 @@ on a real GPU. Numbers live in the `LIGHT`/`HEAVY` tables at the top of `player.
   soundfont, or synthesized. Adaptive layers per area (quiet / full / vocal-like). Cues: title, Thistlecombe,
   Saltgrass Downs, Drowned Belfry, Choir Moth boss, chapter end.
 - Accept: every track original, licence of each sound source in CREDITS.md; OGG ≤ ~2 MB per track for the web build.
+- [x] M1 tooling (mido + FluidSynth + FluidR3_GM, MIT) and cues title / hub / field with quiet/full/voice stems
+      (≤ ~1.4 MB per stem; 3 stems per cue). [ ] M2 dungeon / boss / end + mix pass. [ ] M3 music_director.gd.
 
 ## Out of scope (until someone asks)
 Ripped or "inspired-by" copies of real NieR assets/music, voice-actor cloning, paid generation, multiplayer.
