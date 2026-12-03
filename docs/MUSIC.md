@@ -42,3 +42,18 @@ of that genre of game score, never its melodies, harmonies, lyrics or recordings
   carry the theme instead of the lead instrument.
 - Next (M2): dungeon, boss, end cues; mix pass (low end is heavy in the spectrograms, check 100–250 Hz mud;
   consider OGG q3 if the web build grows too big; the end cue reuses the title theme, see cue_title.py THEME).
+
+## Status (M2, 4 Dec 01:30–01:55)
+- New cues (original melodies): **dungeon** "The Drowned Belfry" C# phrygian 4/4 72 bpm, 24 bars (80 s): C# drone,
+  tubular bells, seeded pizzicato drips, celesta melody; full adds low choir, tremolo strings, cello an octave down,
+  timpani; voice = choir melody. **boss** "Choir Moth" B minor 7/8 (2+2+3) 140 bpm, 32 bars (48 s;
+  `beats_per_bar` 3.5 = quarter beats per bar): string ostinato, kit, piano melody; full adds string melody, choir
+  stabs, taiko, tom fills, piano runs (B section bars 21–28); voice = wordless "ooh" melody + stabs. **end**
+  "Kindled" D dorian 3/4 60 bpm, 24 bars (72 s): the title THEME (imported from cue_title.py) slowed, music box /
+  solo voice, last theme bar and outro turn to D major.
+- Mix pass (palelib.render, applies to every cue): `MIX_EQ` = highpass 35 Hz, −3.5 dB at 170 Hz, −1 dB at 320 Hz,
+  +1.5 dB shelf at 8 kHz, applied before loudness is measured; no stem may be louder than full's −16 LUFS (+0.5);
+  limiter at 0.84 (true peak stays under −1 dBTP after Vorbis). Title cello and boss contrabass/ostinato turned
+  down (100–250 Hz share was 32 % in title_full).
+- Listen-check by numbers: `python3 music/src/qa.py game/audio/music [png_dir]` (LUFS, LRA, true peak, 100–250 Hz
+  share, >6 kHz share, loop-seam jump, size; spectrogram PNG per full stem).

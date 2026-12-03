@@ -1,0 +1,29 @@
+{
+ "cue": "boss",
+ "bpm": 140,
+ "beats_per_bar": 3.5,
+ "bars": 32,
+ "loop_seconds": 48.0,
+ "loop_samples": 2116800,
+ "gain_db": 11.43,
+ "stems": {
+  "quiet": {
+   "gain_db": 11.43,
+   "file": "boss_quiet.ogg",
+   "lufs": -23.8,
+   "kb": 743
+  },
+  "full": {
+   "gain_db": 11.43,
+   "file": "boss_full.ogg",
+   "lufs": -16.0,
+   "kb": 784
+  },
+  "voice": {
+   "gain_db": 11.43,
+   "file": "boss_voice.ogg",
+   "lufs": -15.5,
+   "kb": 714
+  }
+ }
+}

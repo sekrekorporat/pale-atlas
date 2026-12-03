@@ -1,0 +1,29 @@
+{
+ "cue": "end",
+ "bpm": 60,
+ "beats_per_bar": 3,
+ "bars": 24,
+ "loop_seconds": 72.0,
+ "loop_samples": 3175200,
+ "gain_db": 18.13,
+ "stems": {
+  "quiet": {
+   "gain_db": 18.13,
+   "file": "end_quiet.ogg",
+   "lufs": -22.2,
+   "kb": 1157
+  },
+  "full": {
+   "gain_db": 18.13,
+   "file": "end_full.ogg",
+   "lufs": -16.1,
+   "kb": 1098
+  },
+  "voice": {
+   "gain_db": 16.35,
+   "file": "end_voice.ogg",
+   "lufs": -15.5,
+   "kb": 1067
+  }
+ }
+}

@@ -1,0 +1,29 @@
+{
+ "cue": "dungeon",
+ "bpm": 72,
+ "beats_per_bar": 4,
+ "bars": 24,
+ "loop_seconds": 80.0,
+ "loop_samples": 3528000,
+ "gain_db": 18.65,
+ "stems": {
+  "quiet": {
+   "gain_db": 18.65,
+   "file": "dungeon_quiet.ogg",
+   "lufs": -20.8,
+   "kb": 1091
+  },
+  "full": {
+   "gain_db": 18.65,
+   "file": "dungeon_full.ogg",
+   "lufs": -16.1,
+   "kb": 1172
+  },
+  "voice": {
+   "gain_db": 18.43,
+   "file": "dungeon_voice.ogg",
+   "lufs": -15.5,
+   "kb": 1188
+  }
+ }
+}

@@ -5,22 +5,25 @@
  "bars": 32,
  "loop_seconds": 80.0,
  "loop_samples": 3528000,
- "gain_db": 11.28,
+ "gain_db": 11.71,
  "stems": {
   "quiet": {
+   "gain_db": 11.71,
    "file": "field_quiet.ogg",
-   "lufs": -19.0,
-   "kb": 1226
+   "lufs": -18.8,
+   "kb": 1234
   },
   "full": {
+   "gain_db": 11.71,
    "file": "field_full.ogg",
    "lufs": -16.0,
-   "kb": 1354
+   "kb": 1368
   },
   "voice": {
+   "gain_db": 11.71,
    "file": "field_voice.ogg",
-   "lufs": -17.9,
-   "kb": 1219
+   "lufs": -17.5,
+   "kb": 1231
   }
  }
 }

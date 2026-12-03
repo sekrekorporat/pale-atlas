@@ -10,6 +10,10 @@ import mido
 
 NOTE = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}
 STEMS = ("quiet", "full", "voice")
+# Mix pass (M2): the GM strings/cello/choir pile up at 100-250 Hz (muddy, heavy low end in the spectrograms).
+# Rumble cut below 35 Hz, a broad -3 dB dip at 170 Hz, a little air back at 8 kHz. Applied to every stem
+# before loudness is measured, so the -16 LUFS target still holds.
+MIX_EQ = "highpass=f=35:poles=2,equalizer=f=170:t=o:w=1.2:g=-3.5,equalizer=f=320:t=o:w=1:g=-1,highshelf=f=8000:g=1.5"
 SF2 = os.environ.get("PALE_SF2", "/usr/share/sounds/sf2/FluidR3_GM.sf2")
 
 
@@ -139,18 +143,22 @@ def render(song, outdir, workdir, target_lufs=-16.0, quality=4):
               "-o", "synth.chorus.active=0",
               "-F", raw, SF2, mid])
         _run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", raw,
-              "-af", f"atrim=start_sample={L}:end_sample={2 * L},asetpts=N/SR/TB", cut])
+              "-af", f"atrim=start_sample={L}:end_sample={2 * L},asetpts=N/SR/TB,{MIX_EQ}", cut])
         wavs[stem] = cut
     gain = target_lufs - measure_lufs(wavs["full"])
     info = {"cue": song.cue, "bpm": song.bpm, "beats_per_bar": song.bpb, "bars": song.bars,
             "loop_seconds": round(L / sr, 4), "loop_samples": L, "gain_db": round(gain, 2), "stems": {}}
     for stem, w in wavs.items():
         ogg = os.path.join(outdir, f"{song.cue}_{stem}.ogg")
+        # Mix rule (M2): no stem may end up louder than the full stem's target, so layer crossfades never jump
+        # up in level (the voice stems of dungeon/end came out 4-5 LU hot before this).
+        g = gain if stem == "full" else min(gain, target_lufs + 0.5 - measure_lufs(w))
+        info["stems"][stem] = {"gain_db": round(g, 2)}
         _run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", w,
-              "-af", f"volume={gain:.2f}dB,alimiter=limit=0.89:level=false",
+              "-af", f"volume={g:.2f}dB,alimiter=limit=0.84:level=false",
               "-c:a", "libvorbis", "-q:a", str(quality), ogg])
-        info["stems"][stem] = {"file": os.path.basename(ogg), "lufs": round(measure_lufs(ogg), 1),
-                               "kb": os.path.getsize(ogg) // 1024}
+        info["stems"][stem].update({"file": os.path.basename(ogg), "lufs": round(measure_lufs(ogg), 1),
+                                    "kb": os.path.getsize(ogg) // 1024})
     with open(os.path.join(outdir, f"{song.cue}.json"), "w") as f:
         json.dump(info, f, indent=1)
     return info

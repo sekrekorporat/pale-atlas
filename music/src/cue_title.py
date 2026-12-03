@@ -23,7 +23,7 @@ bar_chords = CH[:8] + CH + CH[8:]  # 32 bars
 
 pa = S.track("piano_arp", 0, 0, {"quiet", "full", "voice"}, vol=96, pan=58)
 pm = S.track("piano_theme", 1, 0, {"quiet", "full"}, vol=100, pan=70, vel_scale={"full": 1.1})
-vc = S.track("cello", 2, 42, {"quiet", "full", "voice"}, vol=82, pan=40, vel_scale={"quiet": .75, "voice": .7})
+vc = S.track("cello", 2, 42, {"quiet", "full", "voice"}, vol=66, pan=40, vel_scale={"quiet": .75, "voice": .7})
 st = S.track("strings", 3, 48, {"full"}, vol=84, pan=80)
 ch = S.track("choir", 4, 52, {"voice"}, vol=104, pan=64)
 oo = S.track("oohs", 5, 53, {"voice"}, vol=70, pan=90)
