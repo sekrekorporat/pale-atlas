@@ -250,6 +250,7 @@ func _physics_process(delta: float) -> void:
 	elif state == State.MOVE and not is_on_floor() and velocity.y < -2.0:
 		state = State.AIR
 	_update_lock()
+	_animate(delta)
 	_check_waystones(delta)
 	if global_position.y < -30.0:
 		respawn()
@@ -512,6 +513,34 @@ func respawn() -> void:
 	iframes = 1.0
 	state = State.MOVE
 	hp_changed.emit(health.hp, health.max_hp)
+
+var _anim_t := 0.0
+
+## Procedural body motion until there are real animations: lean into swings, lean back on wind-up,
+## a small bob while running, a forward tilt in the air.
+func _animate(delta: float) -> void:
+	if state == State.DEAD:
+		return
+	var flat_speed := Vector2(velocity.x, velocity.z).length()
+	var lean := 0.0
+	var bob := 0.0
+	match state:
+		State.ATTACK:
+			lean = -0.18 if phase == 0 else (0.32 if phase == 1 else 0.12)
+			if attack_kind == "heavy" and phase == 0:
+				lean = -0.3
+		State.DODGE:
+			lean = 0.35
+		State.HURT:
+			lean = -0.25
+		State.AIR:
+			lean = 0.1
+		_:
+			lean = clampf(flat_speed / run_speed, 0.0, 1.0) * 0.12
+			_anim_t += delta * (6.0 + flat_speed * 1.6)
+			bob = absf(sin(_anim_t)) * 0.07 * clampf(flat_speed / run_speed, 0.0, 1.0)
+	body.rotation.x = lerpf(body.rotation.x, lean, clampf(18.0 * delta, 0.0, 1.0))
+	body.position.y = lerpf(body.position.y, bob, clampf(20.0 * delta, 0.0, 1.0))
 
 ## Standing near a lit waystone makes it the respawn point and slowly restores health (C7).
 func _check_waystones(delta: float) -> void:
