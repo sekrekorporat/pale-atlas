@@ -39,6 +39,13 @@
   with a `chapter1_done` horizon wash). Boss numbers are first-pass: tune on a real GPU (dive damage 12, wave 10,
   shots 9; Teo dies in ~10 hits). Ember lock-on helps hit the circling moth: tell players "lantern flare" in a HUD tip.
   Water is only visual (no slow-down). Respawn mid-boss keeps the moth's hp (lenient on purpose).
+- Looked at it (Chromium shots 06:16–06:25, local build): nave top-down reads well after the lighting pass (colour
+  ambient 0.5/0.56/0.6, fog 0.01 — the sky-ambient version was washed out white); brazier marks are billboard
+  Label3D above the bowls so they read from the top camera; moth renders with lock-on + HP; Smudge fire fills the
+  nave fast (fine for a dungeon, maybe one Smudge fewer). Known: on fresh-save `?qa=` URLs the field's HUD intro text
+  shows over the Belfry (normal play has seen it already). The HUD title still says "combat prototype (phase 1)".
+- Live: Pages 5bdaf1c (G4 + fixes). Next run: phase-3 shot (`?qa=moth`, hard to reach in a 2-min shot run; maybe add
+  `?qa=shaft` that calls collapse()), chalk herons, played chapter hook at Saltgrass, HUD title/controls card refresh.
 
 ## Session g3 — GAME track G3, P3 vertical slice part 1 (4 Dec 04:30–04:50, scheduled run)
 - P1/P2 leftovers: none listed in HANDOFF (G2 closed them; by-eye GPU tuning + skeletal animation stay for P5).
