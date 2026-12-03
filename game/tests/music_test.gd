@@ -1,0 +1,120 @@
+## Headless music test (M3): cue data + stems, bar-synced layer and cue crossfades, the automatic scene/combat/boss
+## hooks of the Music autoload, and the web size budget for all music OGG.
+extends Node
+
+var fails := 0
+
+
+func check(ok: bool, what: String) -> void:
+	print(("ok   " if ok else "FAIL ") + what)
+	if not ok:
+		fails += 1
+
+
+func frames(n: int) -> void:
+	for i in n:
+		await get_tree().process_frame
+
+
+func wait_until(cond: Callable, max_frames: int) -> bool:
+	for i in max_frames:
+		if cond.call():
+			return true
+		await get_tree().process_frame
+	return cond.call()
+
+
+func near_bar_line(t: float, bar: float) -> bool:
+	var r := fmod(t, bar)
+	return r < 0.05 or bar - r < 0.05
+
+
+func _ready() -> void:
+	var M = get_node("/root/Music")
+	M.auto = false
+	# 1. data: every cue has a json and three stems whose length matches the loop
+	var total := 0
+	for c in M.CUES:
+		check(M.has_cue(c), "cue json " + c)
+		for l in M.LAYERS:
+			var s: AudioStream = M.stream(c, l)
+			var ok: bool = s != null and absf(s.get_length() - M.loop_seconds(c)) < 0.06
+			check(ok, "stem %s/%s length %.2f vs loop %.2f" % [c, l, s.get_length() if s else -1.0, M.loop_seconds(c)])
+			if s is AudioStreamOggVorbis:
+				check(s.loop, "stem %s/%s loops" % [c, l])
+	for f in DirAccess.get_files_at("res://audio/music"):
+		if f.ends_with(".ogg"):
+			total += FileAccess.open("res://audio/music/" + f, FileAccess.READ).get_length()
+	check(total <= 25 * 1024 * 1024, "music OGG total %.1f MB <= 25 MB" % (total / 1048576.0))
+	check(is_equal_approx(M.bar_seconds("boss"), 60.0 / 140.0 * 3.5), "7/8 boss bar = 1.5 s")
+
+	# 2. first cue starts at once, quiet audible
+	M.play("hub", "quiet")
+	check(M.cue == "hub" and M.is_playing(), "play(hub) starts at once")
+	await frames(10)
+	check(M._set.size() == 3, "3 stems playing together")
+	check(M._set["quiet"].volume_linear > 0.99 and M._set["full"].volume_linear < 0.01, "quiet audible, full silent")
+
+	# 3. layer change waits for the bar line, then crossfades
+	await wait_until(func(): return fmod(M.position(), M.bar_seconds()) > 0.3, 300)
+	M.set_layer("full")
+	check(M.pending().get("value", "") == "full" and M.layer == "quiet", "set_layer(full) waits for the next bar")
+	var got: bool = await wait_until(func(): return M.layer == "full", 200)
+	check(got, "layer switched to full")
+	check(near_bar_line(M.last_switch_at, M.bar_seconds()), "switch on a bar line (at %.3f s, bar %.3f s)" % [M.last_switch_at, M.bar_seconds()])
+	await frames(int((M.FADE + 0.3) * 60))
+	check(M._set["full"].volume_linear > 0.99 and M._set["quiet"].volume_linear < 0.01, "crossfade done: full up, quiet down")
+
+	# 4. cue change on the bar, old stems fade and are freed; layer carries over
+	M.play("field")
+	check(M.cue == "hub", "play(field) waits for the bar")
+	got = await wait_until(func(): return M.cue == "field", 200)
+	check(got and near_bar_line(M.last_switch_at, M.bar_seconds("hub")), "cue switched to field on a hub bar line")
+	await frames(int((M.CUE_FADE + 0.5) * 60))
+	var players := 0
+	for ch in M.get_children():
+		if ch is AudioStreamPlayer and not ch.is_queued_for_deletion():
+			players += 1
+	check(players == 3, "old hub stems freed (%d players left)" % players)
+	check(M._set["full"].volume_linear > 0.99, "field starts on the full layer it inherited")
+
+	# 5. automatic hooks: scene cue, combat layer, boss cue
+	M.stop(0.0)
+	M.set_layer("quiet")
+	set_meta("music_cue", "field")
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	var arena := main.get_node("Arena") as Arena
+	arena.autostart = false
+	add_child(main)
+	var player := main.get_node("Player") as Player
+	player.global_position = arena.global_position + Vector3(0, 1, 60)
+	M.auto = true
+	got = await wait_until(func(): return M.cue == "field" and M.layer == "quiet", 120)
+	check(got, "scene meta music_cue -> field, quiet layer")
+	arena.spawn_wave()
+	player.global_position = arena.global_position + Vector3(0, 1, 6)
+	var fighting := func() -> bool:
+		player.iframes = 1.0
+		return M.layer == "full"
+	got = await wait_until(fighting, 400)
+	check(got, "enemies near the player -> full layer")
+	for e in get_tree().get_nodes_in_group("enemies"):
+		e.queue_free()
+	player.global_position = arena.global_position + Vector3(0, 1, 60)
+	await frames(30)
+	check(M.layer == "full", "full layer is held a moment after combat")
+	got = await wait_until(func(): return M.layer == "quiet", int((M.HOLD_SECONDS + 3 * M.bar_seconds() + 1) * 60))
+	check(got, "back to quiet after the hold")
+	var boss := Node3D.new()
+	boss.add_to_group("boss")
+	add_child(boss)
+	got = await wait_until(func(): return M.cue == "boss", 400)
+	check(got and near_bar_line(M.last_switch_at, M.bar_seconds("field")), "boss in the scene -> boss cue on a bar line")
+	boss.queue_free()
+	got = await wait_until(func(): return M.cue == "field", 400)
+	check(got, "boss gone -> back to field")
+	M.auto = false
+	M.stop(0.0)
+	print("music checks failed: ", fails)
+	print("PASS" if fails == 0 else "FAIL")
+	get_tree().quit(0 if fails == 0 else 1)
