@@ -16,6 +16,9 @@ with sync_playwright() as p:
     logs = []
     pg.on("console", lambda m: logs.append(f"{m.type}: {m.text}"))
     pg.on("pageerror", lambda e: logs.append(f"pageerror: {e}"))
+    # Sync Playwright only delivers console events while one of its calls runs, so never time.sleep() here.
+    def sl(sec):
+        pg.wait_for_timeout(int(sec * 1000))
     pg.goto(url, wait_until="load", timeout=120000)
     t0 = time.time()
     started = False
@@ -23,19 +26,19 @@ with sync_playwright() as p:
         if any("Godot Engine v" in l for l in logs):
             started = True
             break
-        time.sleep(1)
-    time.sleep(6)
+        sl(1)
+    sl(6)
     pg.screenshot(path=f"{out}/start.png")
     pg.mouse.click(640, 360)
-    pg.keyboard.down("w"); time.sleep(2.5); pg.keyboard.up("w")
-    pg.keyboard.press("Space"); time.sleep(1.5)
+    pg.keyboard.down("w"); sl(2.5); pg.keyboard.up("w")
+    pg.keyboard.press("Space"); sl(1.5)
     pg.screenshot(path=f"{out}/moved.png")
     # Combat inputs (use ?qa=arena in the URL to start next to the enemies): lock on, light x3, heavy, ember.
-    pg.keyboard.press("Tab"); time.sleep(1.0)
+    pg.keyboard.press("Tab"); sl(1.0)
     for k in ["j", "j", "j"]:
-        pg.keyboard.down(k); time.sleep(0.4); pg.keyboard.up(k)
+        pg.keyboard.down(k); sl(0.4); pg.keyboard.up(k)
     pg.screenshot(path=f"{out}/combo.png")
-    pg.keyboard.down("e"); time.sleep(0.4); pg.keyboard.up("e"); time.sleep(0.6)
+    pg.keyboard.down("e"); sl(0.4); pg.keyboard.up("e"); sl(0.6)
     pg.screenshot(path=f"{out}/fight.png")
     blank = pg.evaluate("""() => { const c=document.querySelector('canvas'); if(!c) return 'no canvas';
       return c.width+'x'+c.height; }""")

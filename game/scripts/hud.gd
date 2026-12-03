@@ -36,7 +36,7 @@ func _ready() -> void:
 	intro = Label.new()
 	intro.text = INTRO
 	intro.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	intro.position = Vector2(240, 250)
+	intro.position = Vector2(240, 150)
 	intro.size = Vector2(800, 160)
 	intro.add_theme_font_size_override("font_size", 22)
 	intro.add_theme_color_override("font_color", Color(0.96, 0.94, 0.88))
@@ -44,6 +44,8 @@ func _ready() -> void:
 	intro.add_theme_constant_override("outline_size", 6)
 	intro.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(intro)
+	if Arena._qa_flag("arena"):
+		_t = 9.0 # QA screenshots skip the intro lines
 	var box := VBoxContainer.new()
 	box.position = Vector2(24, 640)
 	box.add_theme_constant_override("separation", 6)

@@ -21,7 +21,6 @@ func _ready() -> void:
 		var p := get_tree().get_first_node_in_group("player") as Node3D
 		if p:
 			p.global_position = global_position + Vector3(0, 1, 7)
-			print("qa=arena: player moved to ", p.global_position)
 
 static func _qa_flag(name: String) -> bool:
 	var args := " ".join(OS.get_cmdline_user_args())
