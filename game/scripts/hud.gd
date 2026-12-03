@@ -10,13 +10,27 @@ var player: Player
 var _t := 0.0
 var _last_hp := -1.0
 var hurt_flash: ColorRect
+var pause_card: Label
+var _was_captured := false
 
 func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	pause_card = Label.new()
+	pause_card.text = "— paused —\nclick to return"
+	pause_card.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	pause_card.set_anchors_preset(Control.PRESET_CENTER)
+	pause_card.position = Vector2(560, 330)
+	pause_card.size = Vector2(160, 60)
+	pause_card.add_theme_color_override("font_outline_color", Color(0.1, 0.1, 0.12))
+	pause_card.add_theme_constant_override("outline_size", 6)
+	pause_card.add_theme_font_size_override("font_size", 22)
+	pause_card.visible = false
 	hurt_flash = ColorRect.new()
 	hurt_flash.set_anchors_preset(Control.PRESET_FULL_RECT)
 	hurt_flash.color = Color(0.55, 0.12, 0.2, 0.0)
 	hurt_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(hurt_flash)
+	add_child(pause_card)
 	var box := VBoxContainer.new()
 	box.position = Vector2(24, 640)
 	box.add_theme_constant_override("separation", 6)
@@ -50,14 +64,27 @@ func _bar(color: Color, size: Vector2) -> ProgressBar:
 	b.add_theme_stylebox_override("background", bg)
 	return b
 
+## Pause when the mouse is released (Esc, or the browser tab losing pointer lock) after it was captured once.
+func _unhandled_input(event: InputEvent) -> void:
+	if get_tree().paused and event is InputEventMouseButton and event.pressed:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		get_viewport().set_input_as_handled()
+
 func _process(delta: float) -> void:
+	var captured := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+	if captured:
+		_was_captured = true
+	var want_pause := _was_captured and not captured
+	if get_tree().paused != want_pause:
+		get_tree().paused = want_pause
+	pause_card.visible = want_pause
 	_t += delta
 	if not is_instance_valid(player):
 		player = get_tree().get_first_node_in_group("player") as Player
 	if player and player.health:
 		hp_bar.value = player.health.hp / player.health.max_hp
 		if _last_hp >= 0.0 and player.health.hp < _last_hp - 0.5:
-			hurt_flash.color.a = 0.28
+			hurt_flash.color.a = 0.2
 		_last_hp = player.health.hp
 		hurt_flash.color.a = maxf(hurt_flash.color.a - delta * 1.2, 0.0)
 		ember_bar.value = 1.0 - player.ember_cd / player.ember_cooldown

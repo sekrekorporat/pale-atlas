@@ -161,7 +161,8 @@ current = true
 fov = 65.0
 
 [node name="Arena" type="Node3D" parent="."]
-position = Vector3(0, 0, -14)
+position = Vector3(0, 0, -26)
+radius = 11.0
 script = ExtResource("3_arena")
 
 [node name="HUD" type="CanvasLayer" parent="."]
