@@ -73,6 +73,16 @@ var sword_pivot: Node3D
 var slash_arc: MeshInstance3D
 var _slash_mat: StandardMaterial3D
 var lock_marker: MeshInstance3D
+# P2 camera modes (CameraZone). view_cam is the camera that renders; it blends between the orbit rig's camera
+# (the SpringArm one) and the fixed transform of the current zone.
+const CAM_BLEND_TIME := 0.6
+var cam_mode: int = CameraZone.Mode.ORBIT
+var cam_zone: CameraZone
+var cam_blend := 1.0
+var view_cam: Camera3D
+var _zones: Array = []
+var _prev_mode: int = CameraZone.Mode.ORBIT
+var _prev_zone: CameraZone
 
 func _ready() -> void:
 	InputSetup.ensure()
@@ -98,6 +108,15 @@ func _ready() -> void:
 	hurtbox.hit_taken.connect(_on_hit)
 	_build_sword()
 	_build_lock_marker()
+	view_cam = Camera3D.new()
+	view_cam.name = "ViewCam"
+	view_cam.top_level = true
+	view_cam.fov = camera.fov
+	view_cam.near = camera.near
+	view_cam.far = camera.far
+	add_child(view_cam)
+	view_cam.global_transform = camera.global_transform
+	view_cam.make_current()
 
 func _build_sword() -> void:
 	sword_pivot = Node3D.new()
@@ -244,12 +263,21 @@ func _physics_process(delta: float) -> void:
 		State.DEAD:
 			velocity.x = 0.0
 			velocity.z = 0.0
+	if cam_mode == CameraZone.Mode.SIDE and is_instance_valid(cam_zone):
+		var ln := cam_zone.lane_normal()
+		velocity -= ln * velocity.dot(ln)
 	move_and_slide()
 	if state == State.AIR and is_on_floor():
 		state = State.MOVE
 	elif state == State.MOVE and not is_on_floor() and velocity.y < -2.0:
 		state = State.AIR
+	if cam_mode == CameraZone.Mode.SIDE and is_instance_valid(cam_zone):
+		# Lane lock: pull back onto the lane line (no sideways drift, knockback included).
+		var n := cam_zone.lane_normal()
+		var off := (global_position - cam_zone.global_position).dot(n)
+		global_position -= n * off * clampf(12.0 * delta, 0.0, 1.0)
 	_update_lock()
+	_update_view(delta)
 	_animate(delta)
 	_check_waystones(delta)
 	if global_position.y < -30.0:
@@ -257,7 +285,13 @@ func _physics_process(delta: float) -> void:
 
 func _input_dir() -> Vector3:
 	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
-	var dir := cam_yaw.global_basis * Vector3(input.x, 0.0, input.y)
+	if cam_mode == CameraZone.Mode.SIDE and is_instance_valid(cam_zone):
+		# K2: side-scroll = left/right along the lane only (jump is separate).
+		return cam_zone.lane_axis() * clampf(input.x, -1.0, 1.0)
+	var basis := cam_yaw.global_basis
+	if cam_mode == CameraZone.Mode.TOP and is_instance_valid(cam_zone):
+		basis = cam_zone.top_basis() # 8-way, relative to the fixed screen
+	var dir := basis * Vector3(input.x, 0.0, input.y)
 	dir.y = 0.0
 	return dir.normalized() * minf(input.length(), 1.0)
 
@@ -474,7 +508,7 @@ func _try_magic() -> void:
 	var dir := _facing()
 	if is_instance_valid(lock_target):
 		dir = (lock_target.global_position + Vector3(0, 0.6, 0)) - (global_position + Vector3(0, 0.4, 0))
-	elif _input_dir().length() < 0.1:
+	elif _input_dir().length() < 0.1 and cam_mode == CameraZone.Mode.ORBIT:
 		dir = -cam_yaw.global_basis.z
 		dir.y = 0.0
 	EmberShot.spawn(get_parent(), global_position + Vector3(0, 0.4, 0) + _facing() * 0.6, dir, lock_target)
@@ -584,6 +618,8 @@ func _lock_score(n: Node3D, cam_fwd: Vector3) -> float:
 	return d.length() + ang * 6.0
 
 func toggle_lock() -> void:
+	if cam_mode != CameraZone.Mode.ORBIT:
+		return # K3: lock-on is off in fixed camera modes
 	if is_instance_valid(lock_target):
 		lock_target = null
 	else:
@@ -592,6 +628,8 @@ func toggle_lock() -> void:
 	lock_changed.emit(lock_target)
 
 func switch_lock(direction: int) -> void:
+	if cam_mode != CameraZone.Mode.ORBIT:
+		return
 	var c := lock_candidates()
 	if c.is_empty():
 		return
@@ -635,5 +673,56 @@ func _update_camera(delta: float) -> void:
 			cam_pitch.rotation.x = lerpf(cam_pitch.rotation.x, -0.38, clampf(3.0 * delta, 0.0, 1.0))
 	# Shake decays in real time so hit-stop doesn't freeze it.
 	shake = maxf(shake - delta * 1.6, 0.0)
-	camera.h_offset = randf_range(-1.0, 1.0) * shake * 0.35
-	camera.v_offset = randf_range(-1.0, 1.0) * shake * 0.35
+	if view_cam:
+		view_cam.h_offset = randf_range(-1.0, 1.0) * shake * 0.35
+		view_cam.v_offset = randf_range(-1.0, 1.0) * shake * 0.35
+
+# ---------------------------------------------------------------- camera modes (P2)
+
+func enter_cam_zone(z: CameraZone) -> void:
+	if not _zones.has(z):
+		_zones.append(z)
+	_set_zone(z)
+
+func exit_cam_zone(z: CameraZone) -> void:
+	_zones.erase(z)
+	_zones = _zones.filter(func(x): return is_instance_valid(x))
+	_set_zone(_zones.back() if _zones.size() > 0 else null)
+
+func camera_mode_name() -> String:
+	return ["orbit", "side", "top"][cam_mode]
+
+func _set_zone(z: CameraZone) -> void:
+	if z == cam_zone:
+		return
+	_prev_mode = cam_mode
+	_prev_zone = cam_zone
+	cam_zone = z
+	cam_mode = z.mode if z else CameraZone.Mode.ORBIT
+	# Start the new blend from wherever the view is now (handles a switch in the middle of a blend).
+	cam_blend = 0.0
+	if cam_mode == CameraZone.Mode.ORBIT and _prev_zone and view_cam:
+		# Hand the orbit rig the yaw the fixed camera was looking along, so the blend back is short.
+		var f := -view_cam.global_basis.z
+		f.y = 0.0
+		if f.length() > 0.1:
+			cam_yaw.rotation.y = atan2(-f.x, -f.z)
+	if cam_mode != CameraZone.Mode.ORBIT and is_instance_valid(lock_target):
+		lock_target = null
+		lock_changed.emit(null)
+
+func _mode_transform(mode: int, zone: CameraZone) -> Transform3D:
+	if mode == CameraZone.Mode.ORBIT or not is_instance_valid(zone):
+		return camera.global_transform
+	return zone.view_transform(global_position)
+
+func _update_view(delta: float) -> void:
+	if view_cam == null:
+		return
+	var target := _mode_transform(cam_mode, cam_zone)
+	if cam_blend < 1.0:
+		cam_blend = minf(cam_blend + delta / CAM_BLEND_TIME, 1.0)
+		var from := _mode_transform(_prev_mode, _prev_zone)
+		var w := smoothstep(0.0, 1.0, cam_blend)
+		target = from.interpolate_with(target, w)
+	view_cam.global_transform = target

@@ -4,6 +4,7 @@
 [ext_resource type="Script" path="res://scripts/hud.gd" id="2_hud"]
 [ext_resource type="Script" path="res://scripts/arena.gd" id="3_arena"]
 [ext_resource type="Script" path="res://scripts/story/prologue.gd" id="4_prologue"]
+[ext_resource type="Script" path="res://scripts/camera/camera_zone.gd" id="5_zone"]
 
 [sub_resource type="ProceduralSkyMaterial" id="sky_mat"]
 sky_top_color = Color(0.78, 0.8, 0.82, 1)
@@ -168,6 +169,57 @@ script = ExtResource("3_arena")
 
 [node name="Prologue" type="Node" parent="."]
 script = ExtResource("4_prologue")
+
+[node name="CameraZones" type="Node3D" parent="."]
+
+[node name="SideLane" type="Area3D" parent="CameraZones"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 30, 0, 8)
+script = ExtResource("5_zone")
+mode = 1
+size = Vector3(20, 6, 4)
+qa_name = "side"
+
+[node name="TopRoom" type="Area3D" parent="CameraZones"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 50, 0, 8)
+script = ExtResource("5_zone")
+mode = 2
+size = Vector3(14, 6, 14)
+qa_name = "top"
+
+[node name="LaneBackWall" type="CSGBox3D" parent="CameraZones"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 30, 1.5, 5.6)
+use_collision = true
+size = Vector3(20, 3, 0.8)
+
+[node name="LaneStep1" type="CSGBox3D" parent="CameraZones"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 26, 0.25, 8)
+use_collision = true
+size = Vector3(1.2, 0.5, 3)
+
+[node name="LaneStep2" type="CSGBox3D" parent="CameraZones"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 33, 0.5, 8)
+use_collision = true
+size = Vector3(1.6, 1.0, 3)
+
+[node name="RoomWallN" type="CSGBox3D" parent="CameraZones"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 50, 0.4, 0.8)
+use_collision = true
+size = Vector3(14, 0.8, 0.6)
+
+[node name="RoomWallS" type="CSGBox3D" parent="CameraZones"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 50, 0.4, 15.2)
+use_collision = true
+size = Vector3(14, 0.8, 0.6)
+
+[node name="RoomWallE" type="CSGBox3D" parent="CameraZones"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 56.8, 0.4, 8)
+use_collision = true
+size = Vector3(0.6, 0.8, 14)
+
+[node name="RoomPillar" type="CSGBox3D" parent="CameraZones"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 52, 0.75, 10)
+use_collision = true
+size = Vector3(1.4, 1.5, 1.4)
 
 [node name="HUD" type="CanvasLayer" parent="."]
 script = ExtResource("2_hud")
