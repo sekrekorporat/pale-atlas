@@ -10,6 +10,7 @@ var player: Player
 var log_t := 0.0
 var leash_center := Vector3.ZERO
 var leash_r := 0.0
+var _lock_off := false
 const MOVES := ["move_left", "move_right", "move_forward", "move_back"]
 
 func _ready() -> void:
@@ -165,7 +166,7 @@ func fight_step(dt: float, use_ember := true) -> void:
 	_dodge_t -= dt
 	var tgt: Node3D = player.lock_target
 	if not is_instance_valid(tgt):
-		if not player.lock_candidates().is_empty() and player.cam_mode == CameraZone.Mode.ORBIT:
+		if not _lock_off and not player.lock_candidates().is_empty() and player.cam_mode == CameraZone.Mode.ORBIT:
 			player.toggle_lock()
 			tgt = player.lock_target
 		if not is_instance_valid(tgt):
@@ -186,18 +187,36 @@ func fight_step(dt: float, use_ember := true) -> void:
 	var to := tgt.global_position - player.global_position
 	to.y = 0.0
 	var dist := to.length()
-	# leash: don't chase out of the arena (keeps the clip on the fight, not on a walk up the road)
-	if leash_r > 0.0 and tgt.global_position.distance_to(leash_center) > leash_r + 1.5:
-		var home := leash_center - player.global_position
-		home.y = 0.0
-		if home.length() > leash_r * 0.5:
-			steer(home)
+	# leash: don't chase out of the arena (keeps the clip on the fight, not on a walk up the road). Prefer an enemy
+	# inside the leash; with none, circle the centre (a moving target for the glyph-shots) and throw embers.
+	if leash_r > 0.0 and tgt.global_position.distance_to(leash_center) > leash_r:
+		var inside: Node3D = null
+		var bd := 1e9
+		for e in get_tree().get_nodes_in_group("enemies"):
+			var n := e as Node3D
+			if n == null or (n.get("health") and n.health.is_dead()):
+				continue
+			var dd := n.global_position.distance_to(player.global_position)
+			if n.global_position.distance_to(leash_center) <= leash_r and dd < bd:
+				bd = dd
+				inside = n
+		if inside != null:
+			if is_instance_valid(player.lock_target):
+				player.toggle_lock()
+				_lock_off = true # free camera from here on, or the lock would flip back to the far one every frame
+			tgt = inside
+			to = tgt.global_position - player.global_position
+			to.y = 0.0
+			dist = to.length()
 		else:
-			stop()
-		if use_ember and _ember_t <= 0.0:
-			player.press("magic")
-			_ember_t = 1.1
-		return
+			var rel := player.global_position - leash_center
+			rel.y = 0.0
+			var want := leash_center + rel.normalized().rotated(Vector3.UP, 0.5) * 5.0 if rel.length() > 0.5 else leash_center + Vector3(5, 0, 0)
+			steer(want - player.global_position)
+			if use_ember and _ember_t <= 0.0:
+				player.press("magic")
+				_ember_t = 1.1
+			return
 	if dist > 2.0:
 		steer(to)
 		if use_ember and _ember_t <= 0.0 and dist > 4.5:
@@ -278,7 +297,7 @@ func _combat() -> void:
 	await wait(1.0)
 	note("fight")
 	leash_center = Vector3(0, 0, -26)
-	leash_r = 9.0
+	leash_r = 12.0
 	await fight(19.0)
 	await wait(0.5)
 
@@ -306,23 +325,23 @@ func _belfry() -> void:
 	for i in 3:
 		var b: Vector3 = bel.BRAZIERS[i]
 		var stand := b + Vector3(-1.5 if b.x > 0 else 1.5, 0, 0.3)
-		var t := 0.0
-		while player.global_position.distance_to(Vector3(stand.x, player.global_position.y, stand.z)) > 0.5 and t < 7.0:
-			steer(stand - player.global_position)
-			keep_alive(60.0)
-			await get_tree().physics_frame
-			t += 1.0 / 60.0
-		stop()
-		# the opening lines may still be up: F closes them first, then lights the brazier
-		for k in 8:
-			if not dialogue_busy():
+		# keep trying until THIS brazier burns: a press can be eaten by a dialogue line, or a Smudge can shove Teo
+		# out of range (lighting the next one first would be the wrong order and reset the puzzle)
+		for attempt in 14:
+			if bel.braziers[i]["lit"] or bel.is_drained():
 				break
+			var t := 0.0
+			while player.global_position.distance_to(Vector3(stand.x, player.global_position.y, stand.z)) > 0.5 and t < 7.0:
+				steer(stand - player.global_position)
+				keep_alive(60.0)
+				await get_tree().physics_frame
+				t += 1.0 / 60.0
+			stop()
+			await wait(0.2)
 			await tap("interact")
-			await wait(0.25)
-		await wait(0.25)
-		await tap("interact")
-		note("lit %d" % i)
-		await wait(0.7)
+			await wait(0.3)
+		note("lit %d %s" % [i, str(bel.braziers[i]["lit"] or bel.is_drained())])
+		await wait(0.4)
 	await wait(4.5)
 
 func _moth(to_shaft: bool) -> void:

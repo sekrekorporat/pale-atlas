@@ -28,7 +28,10 @@ human-like characters, real scenery) now runs as its own developer ⇄ evaluator
   fps/pos/cam/state line only with `qa=debug`; whole card hidden while a demo runs.
 - **Belfry**: `_area_card()` now replaces the previous card (the boss title used to print over "The Drowned Belfry"
   on `qa=moth`).
-- Clips sent to Parvez (album in 🤖 Sekre, reply to msg 36448); copies in /work/pa_show/clips/.
+- Six clips sent to Parvez 07:16 (album msgs 36468–36473 in 🤖 Sekre, reply to msg 36448); copies in
+  /work/pa_show/clips/. The belfry demo retries each brazier until it burns (a press eaten by a dialogue line made
+  the first take light II before I, i.e. the wrong-order reset). MJPEG from Movie Maker is full-range (yuvj420p):
+  the script converts to TV-range yuv420p.
 - **For the art loop (not started here)**: CC0 sources already found. (1) Quaternius *Universal Animation Library*
   (CC0, Godot-ready glTF, ~4 MB: idle/walk/jog/sprint/roll/sword combos/hit/death...) at
   github.com/J-Ponzo/gltf-universal-animation-library (`glTF/AnimationLibrary_Godot_Standard.gltf`); UAL1.glb/UAL2.glb
@@ -43,7 +46,8 @@ human-like characters, real scenery) now runs as its own developer ⇄ evaluator
   but **no animation clips**, so prefer the UAL-rig outfits above). Mirror: github.com/trebeljahr/quaternius-showcase
   `public/glb/<pack>/<Model>.glb` (file list in /work/pale-atlas-assets-src/qtree.txt). poly.pizza is behind
   Cloudflare here.
-- Known gaps: combat demo rarely triggers a perfect evade (bot dodges only when a hare is in LUNGE within 2.6 m);
+- Known gaps: combat demo rarely triggers a perfect evade (bot dodges when a hare is in LUNGE within 4.2 m; it is
+  leashed to 12 m around the arena centre and circles + throws embers when only far enemies are left);
   the side-view shaft reads dark and small in the clip (camera far, little contrast): worth a light + a closer SIDE
   camera in the art pass. Still open from g4's list: `?qa=shaft`, chalk herons, played chapter hook at Saltgrass,
   Mirela NPC on the Belfry stairs, hedged SideLane, then P4.

@@ -35,7 +35,7 @@ for try in 1 2 3 4; do
   echo "try $try failed, again"; sleep 2
 done
 [ -s "$AVI" ] || { tail -20 "$OUT/$DEMO.log"; echo "no movie written"; exit 1; }
-ffmpeg -y -loglevel error -i "$AVI" -c:v libx264 -preset medium -crf 23 -pix_fmt yuv420p \
+ffmpeg -y -loglevel error -i "$AVI" -vf "scale=in_range=full:out_range=tv,format=yuv420p" -color_range tv -c:v libx264 -preset medium -crf 22 \
   -c:a aac -b:a 128k -movflags +faststart "$OUT/$DEMO.mp4"
 rm -f "$AVI"
 ls -la "$OUT/$DEMO.mp4"
