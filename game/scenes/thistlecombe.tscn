@@ -1,0 +1,118 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/player.gd" id="1_player"]
+[ext_resource type="Script" path="res://scripts/hud.gd" id="2_hud"]
+[ext_resource type="Script" path="res://scripts/story/thistlecombe.gd" id="6_hub"]
+
+[sub_resource type="ProceduralSkyMaterial" id="sky_mat"]
+sky_top_color = Color(0.78, 0.8, 0.82, 1)
+sky_horizon_color = Color(0.93, 0.92, 0.88, 1)
+ground_bottom_color = Color(0.2, 0.21, 0.22, 1)
+ground_horizon_color = Color(0.86, 0.85, 0.82, 1)
+sun_angle_max = 20.0
+
+[sub_resource type="Sky" id="sky"]
+sky_material = SubResource("sky_mat")
+
+[sub_resource type="Environment" id="env"]
+background_mode = 2
+sky = SubResource("sky")
+ambient_light_source = 3
+ambient_light_energy = 0.35
+tonemap_exposure = 0.85
+tonemap_mode = 2
+fog_enabled = true
+fog_light_color = Color(0.9, 0.9, 0.88, 1)
+fog_density = 0.018
+
+[sub_resource type="StandardMaterial3D" id="ground_mat"]
+albedo_color = Color(0.3, 0.32, 0.27, 1)
+roughness = 1.0
+
+[sub_resource type="StandardMaterial3D" id="stone_mat"]
+albedo_color = Color(0.46, 0.44, 0.41, 1)
+roughness = 0.95
+
+[sub_resource type="StandardMaterial3D" id="player_mat"]
+albedo_color = Color(0.16, 0.17, 0.2, 1)
+roughness = 0.7
+
+[sub_resource type="StandardMaterial3D" id="lamp_mat"]
+albedo_color = Color(1, 0.82, 0.5, 1)
+emission_enabled = true
+emission = Color(1, 0.75, 0.4, 1)
+emission_energy_multiplier = 2.0
+
+[sub_resource type="CapsuleShape3D" id="player_shape"]
+radius = 0.4
+height = 1.8
+
+[sub_resource type="CapsuleMesh" id="player_mesh"]
+material = SubResource("player_mat")
+radius = 0.4
+height = 1.8
+
+[sub_resource type="BoxMesh" id="nose_mesh"]
+material = SubResource("lamp_mat")
+size = Vector3(0.18, 0.18, 0.3)
+
+[sub_resource type="SphereShape3D" id="cam_probe"]
+radius = 0.25
+
+[node name="Thistlecombe" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("env")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 12, 0)
+rotation_degrees = Vector3(-50, 30, 0)
+light_color = Color(1, 0.96, 0.9, 1)
+light_energy = 0.8
+shadow_enabled = true
+
+[node name="Player" type="CharacterBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 4)
+script = ExtResource("1_player")
+
+[node name="Collision" type="CollisionShape3D" parent="Player"]
+shape = SubResource("player_shape")
+
+[node name="Body" type="Node3D" parent="Player"]
+
+[node name="Mesh" type="MeshInstance3D" parent="Player/Body"]
+mesh = SubResource("player_mesh")
+
+[node name="Nose" type="MeshInstance3D" parent="Player/Body"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.45, 0.38)
+mesh = SubResource("nose_mesh")
+
+[node name="CamYaw" type="Node3D" parent="Player"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.7, 0)
+
+[node name="CamPitch" type="Node3D" parent="Player/CamYaw"]
+rotation_degrees = Vector3(-18, 0, 0)
+
+[node name="SpringArm3D" type="SpringArm3D" parent="Player/CamYaw/CamPitch"]
+shape = SubResource("cam_probe")
+spring_length = 5.0
+margin = 0.2
+
+[node name="Camera3D" type="Camera3D" parent="Player/CamYaw/CamPitch/SpringArm3D"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+current = true
+fov = 65.0
+
+[node name="HUD" type="CanvasLayer" parent="."]
+script = ExtResource("2_hud")
+
+[node name="Info" type="Label" parent="HUD"]
+offset_left = 16.0
+offset_top = 12.0
+offset_right = 640.0
+offset_bottom = 120.0
+theme_override_colors/font_color = Color(0.15, 0.15, 0.17, 1)
+theme_override_font_sizes/font_size = 16
+
+[node name="Hub" type="Node3D" parent="."]
+script = ExtResource("6_hub")

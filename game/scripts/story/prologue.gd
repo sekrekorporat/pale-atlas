@@ -38,6 +38,13 @@ func _ready() -> void:
 		arena.wave_cleared.connect(func(w: int): beat("wave_%d" % w))
 	_place_mirela()
 	_dim_waystone()
+	_wash_out()
+	if get_tree().current_scene == get_parent():
+		Save.enter_area(Save.FIELD)
+	if Save.flag("saltgrass_lit"):
+		# Loaded game: the stone is already lit, colour is back, no kindling dialogue again.
+		done["waystone"] = true
+		_kindle_waystone(true)
 	if Arena._qa_flag("waystone") and player:
 		# QA shortcut: ?qa=waystone starts next to the waystone so the first dialogue plays at once.
 		var w := get_tree().get_first_node_in_group("waystones") as Node3D
@@ -63,11 +70,20 @@ func _dim_waystone() -> void:
 	if _lamp_light:
 		_lamp_light.light_energy = 0.0
 
-func _kindle_waystone() -> void:
+func _kindle_waystone(instant := false) -> void:
 	var w := get_tree().get_first_node_in_group("waystones") as Node3D
 	if w == null:
 		return
 	w.set_meta("lit", true)
+	Save.set_flag("saltgrass_lit")
+	_colour_flood(w.global_position, instant)
+	if instant:
+		if _lamp_mat:
+			_lamp_mat.emission_energy_multiplier = 2.0
+			_lamp_mat.albedo_color = Color(1, 0.82, 0.5)
+		if _lamp_light:
+			_lamp_light.light_energy = 1.5
+		return
 	Fx.puff(get_parent(), w.global_position + Vector3(0, 1.9, 0), Color(1, 0.8, 0.5, 0.9), 2.5, 0.6)
 	var t := create_tween().set_parallel(true)
 	if _lamp_mat:
@@ -134,3 +150,57 @@ func _process(_delta: float) -> void:
 		for w in get_tree().get_nodes_in_group("waystones"):
 			if (w as Node3D).global_position.distance_to(player.global_position) < 4.0:
 				beat("waystone")
+
+# ---------- waystone lighting (SPEC S2): the Downs start washed out; kindling floods colour back in a ring ----------
+const WASHED_SAT := 0.3
+const GRASS := Color(0.34, 0.42, 0.2)
+var env: Environment
+var _ground_mat: StandardMaterial3D
+var _grey_ground := Color(0.3, 0.32, 0.27)
+
+func _wash_out() -> void:
+	var we := get_parent().get_node_or_null("WorldEnvironment") as WorldEnvironment
+	if we and we.environment:
+		env = (we.environment as Environment).duplicate()
+		env.adjustment_enabled = true
+		env.adjustment_saturation = WASHED_SAT
+		we.environment = env
+	var g := get_parent().get_node_or_null("Level/Ground") as CSGBox3D
+	if g and g.material:
+		_ground_mat = g.material.duplicate()
+		_grey_ground = _ground_mat.albedo_color
+		g.material = _ground_mat
+
+func saturation() -> float:
+	return env.adjustment_saturation if env else 1.0
+
+func _colour_flood(at: Vector3, instant: bool) -> void:
+	if instant:
+		if env:
+			env.adjustment_saturation = 1.0
+		if _ground_mat:
+			_ground_mat.albedo_color = GRASS
+		return
+	var t := create_tween().set_parallel(true)
+	if env:
+		t.tween_property(env, "adjustment_saturation", 1.0, 3.0).set_delay(0.4)
+	if _ground_mat:
+		t.tween_property(_ground_mat, "albedo_color", GRASS, 3.0).set_delay(0.4)
+	# A gold ring of colour rolling outward over the grass.
+	var ring := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.9
+	tm.outer_radius = 1.0
+	ring.mesh = tm
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_color = Color(1, 0.85, 0.45, 0.8)
+	ring.material_override = m
+	get_parent().add_child(ring)
+	ring.global_position = Vector3(at.x, 0.05, at.z)
+	ring.scale = Vector3(1, 0.05, 1)
+	var r := create_tween().set_parallel(true)
+	r.tween_property(ring, "scale", Vector3(45, 0.05, 45), 3.4).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	r.tween_property(m, "albedo_color:a", 0.0, 3.4)
+	r.chain().tween_callback(ring.queue_free)

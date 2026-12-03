@@ -5,7 +5,7 @@ config_version=5
 
 config/name="Pale Atlas"
 config/description="An original melancholy action RPG (working title)."
-run/main_scene="res://scenes/main.tscn"
+run/main_scene="res://scenes/title.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 
 [display]
@@ -24,3 +24,4 @@ textures/vram_compression/import_etc2_astc=true
 [autoload]
 
 Music="*res://scripts/music_director.gd"
+Save="*res://scripts/save_game.gd"
