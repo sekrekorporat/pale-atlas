@@ -37,11 +37,44 @@ func _ready() -> void:
 	if arena:
 		arena.wave_cleared.connect(func(w: int): beat("wave_%d" % w))
 	_place_mirela()
+	_dim_waystone()
 	if Arena._qa_flag("waystone") and player:
 		# QA shortcut: ?qa=waystone starts next to the waystone so the first dialogue plays at once.
 		var w := get_tree().get_first_node_in_group("waystones") as Node3D
 		if w:
 			player.global_position = Vector3(w.global_position.x, 1.0, w.global_position.z + 3.0)
+
+var _lamp_mat: StandardMaterial3D
+var _lamp_light: OmniLight3D
+
+## The test waystone starts cold: grey lamp, no light, no healing (player checks the "lit" meta).
+func _dim_waystone() -> void:
+	var w := get_tree().get_first_node_in_group("waystones") as Node3D
+	if w == null:
+		return
+	w.set_meta("lit", false)
+	var lamp := w.get_parent().get_node_or_null("WaystoneLamp") as CSGShape3D
+	_lamp_light = w.get_parent().get_node_or_null("LampLight") as OmniLight3D
+	if lamp and lamp.material:
+		_lamp_mat = lamp.material.duplicate() # the lamp material is shared with the player's ember
+		lamp.material = _lamp_mat
+		_lamp_mat.emission_energy_multiplier = 0.0
+		_lamp_mat.albedo_color = Color(0.5, 0.48, 0.45)
+	if _lamp_light:
+		_lamp_light.light_energy = 0.0
+
+func _kindle_waystone() -> void:
+	var w := get_tree().get_first_node_in_group("waystones") as Node3D
+	if w == null:
+		return
+	w.set_meta("lit", true)
+	Fx.puff(get_parent(), w.global_position + Vector3(0, 1.9, 0), Color(1, 0.8, 0.5, 0.9), 2.5, 0.6)
+	var t := create_tween().set_parallel(true)
+	if _lamp_mat:
+		t.tween_property(_lamp_mat, "emission_energy_multiplier", 2.0, 1.5)
+		t.tween_property(_lamp_mat, "albedo_color", Color(1, 0.82, 0.5), 1.5)
+	if _lamp_light:
+		t.tween_property(_lamp_light, "light_energy", 1.5, 1.5)
 
 ## Greybox Mirela beside the first waystone: a warm-brown capsule with a satchel and an eye patch.
 func _place_mirela() -> void:
@@ -90,6 +123,8 @@ func beat(id: String) -> void:
 	if done.has(id) or not LINES.has(id):
 		return
 	done[id] = true
+	if id == "waystone":
+		_kindle_waystone()
 	DialogueBox.say(get_tree(), LINES[id])
 
 func _process(_delta: float) -> void:

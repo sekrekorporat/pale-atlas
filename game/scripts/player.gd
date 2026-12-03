@@ -519,6 +519,8 @@ func _check_waystones(delta: float) -> void:
 		return
 	for w in get_tree().get_nodes_in_group("waystones"):
 		var n := w as Node3D
+		if n.has_meta("lit") and not n.get_meta("lit"):
+			continue
 		var flat := n.global_position - global_position
 		flat.y = 0.0
 		if flat.length() < 2.6:
