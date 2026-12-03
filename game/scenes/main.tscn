@@ -1,7 +1,8 @@
-[gd_scene load_steps=14 format=3]
+[gd_scene load_steps=15 format=3]
 
 [ext_resource type="Script" path="res://scripts/player.gd" id="1_player"]
 [ext_resource type="Script" path="res://scripts/hud.gd" id="2_hud"]
+[ext_resource type="Script" path="res://scripts/arena.gd" id="3_arena"]
 
 [sub_resource type="ProceduralSkyMaterial" id="sky_mat"]
 sky_top_color = Color(0.78, 0.8, 0.82, 1)
@@ -63,7 +64,8 @@ radius = 0.25
 environment = SubResource("env")
 
 [node name="Sun" type="DirectionalLight3D" parent="."]
-transform = Transform3D(0.866, 0.000, -0.500, -0.383, 0.643, -0.663, 0.321, 0.766, 0.557, 0, 12, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 12, 0)
+rotation_degrees = Vector3(-50, 30, 0)
 light_color = Color(1, 0.96, 0.9, 1)
 light_energy = 0.9
 shadow_enabled = true
@@ -145,7 +147,7 @@ mesh = SubResource("nose_mesh")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.7, 0)
 
 [node name="CamPitch" type="Node3D" parent="Player/CamYaw"]
-transform = Transform3D(1, 0, 0, 0, 0.966, -0.259, 0, 0.259, 0.966, 0, 0, 0)
+rotation_degrees = Vector3(-18, 0, 0)
 
 [node name="SpringArm3D" type="SpringArm3D" parent="Player/CamYaw/CamPitch"]
 shape = SubResource("cam_probe")
@@ -156,6 +158,10 @@ margin = 0.2
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
 current = true
 fov = 65.0
+
+[node name="Arena" type="Node3D" parent="."]
+position = Vector3(0, 0, -14)
+script = ExtResource("3_arena")
 
 [node name="HUD" type="CanvasLayer" parent="."]
 script = ExtResource("2_hud")

@@ -1,6 +1,25 @@
-## Phase 0 player: a capsule that runs and jumps relative to a third-person
-## orbit camera (mouse or right stick). Combat comes in Phase 1.
+## Teo: third-person player with Phase 1 combat.
+## States: MOVE (ground), AIR, ATTACK, DODGE, HURT, DEAD.
+## Light combo (3 hits) / heavy attack with wind-up, active and recovery windows, an input buffer,
+## dodge with i-frames that can cancel attack recovery, lock-on, and the ember shot (magic).
+class_name Player
 extends CharacterBody3D
+
+signal hp_changed(hp: float, max_hp: float)
+signal died
+signal lock_changed(target: Node3D)
+
+enum State { MOVE, AIR, ATTACK, DODGE, HURT, DEAD }
+
+## name: [damage, windup, active, recover, lunge speed, knockback, arc degrees, reach]
+const LIGHT := [
+	[10.0, 0.08, 0.10, 0.20, 3.5, 3.0, 120.0, 2.1],
+	[12.0, 0.08, 0.10, 0.22, 3.5, 3.0, 130.0, 2.1],
+	[20.0, 0.14, 0.12, 0.36, 6.0, 9.0, 200.0, 2.4],
+]
+const HEAVY := [32.0, 0.34, 0.14, 0.48, 4.0, 12.0, 160.0, 2.7]
+const BUFFER_TIME := 0.25
+const COMBO_RESET := 0.45
 
 @export var run_speed := 6.5
 @export var accel := 10.0
@@ -9,54 +28,483 @@ extends CharacterBody3D
 @export var mouse_sensitivity := 0.0028
 @export var stick_sensitivity := 2.6
 @export var pitch_min := -1.2
-@export var pitch_max := 0.35
+@export var pitch_max := 0.25
+@export var max_hp := 100.0
+@export var dodge_speed := 13.0
+@export var dodge_time := 0.32
+@export var iframe_time := 0.30
+@export var ember_cooldown := 0.55
 
 @onready var cam_yaw: Node3D = $CamYaw
 @onready var cam_pitch: Node3D = $CamYaw/CamPitch
+@onready var arm: SpringArm3D = $CamYaw/CamPitch/SpringArm3D
+@onready var camera: Camera3D = $CamYaw/CamPitch/SpringArm3D/Camera3D
 @onready var body: Node3D = $Body
 
 var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity", 9.8)
+var state := State.MOVE
+var health: Health
+var hurtbox: Hurtbox
+var lock_target: Node3D
+var spawn_point := Vector3.ZERO
+
+# attack state
+var attack: Array = []
+var attack_kind := ""
+var combo_step := 0
+var phase := 0 # 0 windup, 1 active, 2 recover
+var phase_t := 0.0
+var hit_ids := {}
+var combo_timer := 0.0
+var buffered := ""
+var buffer_t := 0.0
+# dodge / hurt / magic
+var dodge_dir := Vector3.ZERO
+var state_t := 0.0
+var iframes := 0.0
+var ember_cd := 0.0
+var shake := 0.0
+var sword_pivot: Node3D
+var slash_arc: MeshInstance3D
+var _slash_mat: StandardMaterial3D
+var lock_marker: MeshInstance3D
 
 func _ready() -> void:
 	InputSetup.ensure()
+	add_to_group("player")
+	spawn_point = global_position
+	collision_layer = Layers.bit(Layers.PLAYER_BODY)
+	collision_mask = Layers.mask([Layers.WORLD, Layers.ENEMY_BODY])
+	arm.add_excluded_object(get_rid())
+	health = Health.new()
+	health.max_hp = max_hp
+	add_child(health)
+	health.died.connect(_on_died)
+	health.damaged.connect(func(_a, _s): hp_changed.emit(health.hp, health.max_hp))
+	health.healed.connect(func(_a): hp_changed.emit(health.hp, health.max_hp))
+	hurtbox = Hurtbox.new()
+	hurtbox.name = "Hurtbox"
+	add_child(hurtbox)
+	var hs := CapsuleShape3D.new()
+	hs.radius = 0.35
+	hs.height = 1.6
+	hurtbox.setup(health, 1, hs)
+	hurtbox.hit_taken.connect(_on_hit)
+	_build_sword()
+	_build_lock_marker()
+
+func _build_sword() -> void:
+	sword_pivot = Node3D.new()
+	sword_pivot.position = Vector3(0.0, 0.15, 0.0)
+	body.add_child(sword_pivot)
+	var blade := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.06, 0.05, 1.15)
+	bm.material = Fx.unshaded(Color(0.85, 0.85, 0.9), 0.2)
+	blade.mesh = bm
+	blade.position = Vector3(0.45, 0.0, 0.75)
+	sword_pivot.add_child(blade)
+	var ember := MeshInstance3D.new()
+	var em := BoxMesh.new()
+	em.size = Vector3(0.03, 0.06, 0.5)
+	em.material = Fx.unshaded(Color(1.0, 0.65, 0.3), 2.5)
+	ember.mesh = em
+	ember.position = Vector3(0.45, 0.03, 0.6)
+	sword_pivot.add_child(ember)
+	sword_pivot.rotation.y = deg_to_rad(70)
+	# Slash arc: a flat half-ring shown during active frames.
+	slash_arc = MeshInstance3D.new()
+	var tor := TorusMesh.new()
+	tor.inner_radius = 1.3
+	tor.outer_radius = 2.0
+	tor.rings = 24
+	tor.ring_segments = 4
+	_slash_mat = StandardMaterial3D.new()
+	_slash_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_slash_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_slash_mat.albedo_color = Color(1, 0.96, 0.85, 0.0)
+	_slash_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	tor.material = _slash_mat
+	slash_arc.mesh = tor
+	slash_arc.scale = Vector3(1, 0.05, 1)
+	slash_arc.position = Vector3(0, 0.15, 0)
+	slash_arc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	body.add_child(slash_arc)
+
+func _build_lock_marker() -> void:
+	lock_marker = MeshInstance3D.new()
+	var m := TorusMesh.new()
+	m.inner_radius = 0.28
+	m.outer_radius = 0.36
+	m.rings = 16
+	m.ring_segments = 4
+	m.material = Fx.unshaded(Color(1, 0.7, 0.35), 2.0)
+	lock_marker.mesh = m
+	lock_marker.rotation_degrees = Vector3(90, 0, 0)
+	lock_marker.visible = false
+	lock_marker.top_level = true
+	add_child(lock_marker)
+
+# ---------------------------------------------------------------- input
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.pressed:
+	if event is InputEventMouseButton and event.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	elif event.is_action_pressed("pause"):
+		get_viewport().set_input_as_handled()
+		return
+	if event.is_action_pressed("pause"):
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		_turn_camera(-event.relative.x * mouse_sensitivity, -event.relative.y * mouse_sensitivity)
+	elif event.is_action_pressed("attack_light"):
+		press("light")
+	elif event.is_action_pressed("attack_heavy"):
+		press("heavy")
+	elif event.is_action_pressed("dodge"):
+		press("dodge")
+	elif event.is_action_pressed("magic"):
+		press("magic")
+	elif event.is_action_pressed("lock_on"):
+		toggle_lock()
+	elif event.is_action_pressed("lock_switch"):
+		switch_lock(1)
+
+## Single entry point for actions (keyboard, pad and tests all go through here).
+func press(action: String) -> void:
+	match action:
+		"light", "heavy", "dodge":
+			buffered = action
+			buffer_t = BUFFER_TIME
+		"magic":
+			_try_magic()
+		"jump":
+			if state == State.MOVE and is_on_floor():
+				velocity.y = jump_velocity
+				state = State.AIR
 
 func _turn_camera(yaw: float, pitch: float) -> void:
 	cam_yaw.rotation.y += yaw
 	cam_pitch.rotation.x = clampf(cam_pitch.rotation.x + pitch, pitch_min, pitch_max)
 
+# ---------------------------------------------------------------- main loop
+
 func _physics_process(delta: float) -> void:
-	var look := Input.get_vector("look_left", "look_right", "look_up", "look_down")
-	if look != Vector2.ZERO:
-		_turn_camera(-look.x * stick_sensitivity * delta, -look.y * stick_sensitivity * delta)
+	_update_camera(delta)
+	buffer_t = maxf(buffer_t - delta, 0.0)
+	if buffer_t <= 0.0:
+		buffered = ""
+	combo_timer = maxf(combo_timer - delta, 0.0)
+	ember_cd = maxf(ember_cd - delta, 0.0)
+	iframes = maxf(iframes - delta, 0.0)
+	health.invulnerable = iframes > 0.0 or state == State.DEAD
+	if Input.is_action_just_pressed("jump"):
+		press("jump")
 
 	if not is_on_floor():
 		velocity.y -= gravity * delta
-	elif Input.is_action_just_pressed("jump"):
-		velocity.y = jump_velocity
+	match state:
+		State.MOVE, State.AIR:
+			_state_move(delta)
+		State.ATTACK:
+			_state_attack(delta)
+		State.DODGE:
+			_state_dodge(delta)
+		State.HURT:
+			_state_hurt(delta)
+		State.DEAD:
+			velocity.x = 0.0
+			velocity.z = 0.0
+	move_and_slide()
+	if state == State.AIR and is_on_floor():
+		state = State.MOVE
+	elif state == State.MOVE and not is_on_floor() and velocity.y < -2.0:
+		state = State.AIR
+	_update_lock()
+	if global_position.y < -30.0:
+		respawn()
 
+func _input_dir() -> Vector3:
 	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var dir := cam_yaw.global_basis * Vector3(input.x, 0.0, input.y)
 	dir.y = 0.0
-	dir = dir.normalized() * minf(input.length(), 1.0)
+	return dir.normalized() * minf(input.length(), 1.0)
 
+func _state_move(delta: float) -> void:
+	var dir := _input_dir()
 	var target := dir * run_speed
 	var k := accel * (1.0 if is_on_floor() else air_control) * delta
 	var flat := Vector2(velocity.x, velocity.z).lerp(Vector2(target.x, target.z), clampf(k, 0.0, 1.0))
 	velocity.x = flat.x
 	velocity.z = flat.y
-	move_and_slide()
-
 	if dir.length() > 0.1:
-		body.rotation.y = lerp_angle(body.rotation.y, atan2(dir.x, dir.z), clampf(12.0 * delta, 0.0, 1.0))
+		_face(dir, delta, 12.0)
+	if buffered == "dodge":
+		_start_dodge()
+	elif buffered == "light" or buffered == "heavy":
+		_start_attack(buffered)
 
-	if global_position.y < -30.0:
-		global_position = Vector3(0, 2, 0)
-		velocity = Vector3.ZERO
+func _face(dir: Vector3, delta: float, rate: float) -> void:
+	if dir.length() > 0.01:
+		body.rotation.y = lerp_angle(body.rotation.y, atan2(dir.x, dir.z), clampf(rate * delta, 0.0, 1.0))
+
+func _facing() -> Vector3:
+	return Vector3(sin(body.rotation.y), 0, cos(body.rotation.y))
+
+# ---------------------------------------------------------------- attacks
+
+func _start_attack(kind: String) -> void:
+	buffered = ""
+	buffer_t = 0.0
+	if kind == "heavy":
+		attack = HEAVY
+		combo_step = 0
+	else:
+		if combo_timer <= 0.0 or combo_step >= LIGHT.size():
+			combo_step = 0
+		attack = LIGHT[combo_step]
+		combo_step += 1
+	attack_kind = kind
+	phase = 0
+	phase_t = attack[1]
+	hit_ids.clear()
+	state = State.ATTACK
+	# Snap toward the lock target, or the stick direction, at the start of a swing.
+	var want := _input_dir()
+	if is_instance_valid(lock_target):
+		want = lock_target.global_position - global_position
+		want.y = 0.0
+	if want.length() > 0.05:
+		body.rotation.y = atan2(want.x, want.z)
+	sword_pivot.rotation.y = deg_to_rad(70 if combo_step % 2 == 1 else -70)
+
+func _state_attack(delta: float) -> void:
+	phase_t -= delta
+	var lunge: float = attack[4]
+	var fwd := _facing()
+	var arc: float = attack[6]
+	match phase:
+		0: # wind-up: slow down, raise the blade
+			velocity.x = lerpf(velocity.x, 0.0, 0.3)
+			velocity.z = lerpf(velocity.z, 0.0, 0.3)
+			if phase_t <= 0.0:
+				phase = 1
+				phase_t = attack[2]
+				_slash_mat.albedo_color.a = 0.55
+		1: # active: lunge, sweep the blade, test hits every frame
+			velocity.x = fwd.x * lunge
+			velocity.z = fwd.z * lunge
+			var p := 1.0 - phase_t / float(attack[2])
+			var side := 1.0 if combo_step % 2 == 1 else -1.0
+			sword_pivot.rotation.y = deg_to_rad(side * lerpf(arc * 0.5, -arc * 0.5, clampf(p, 0.0, 1.0)))
+			_apply_hits()
+			if phase_t <= 0.0:
+				phase = 2
+				phase_t = attack[3]
+		2: # recovery: can be cancelled by dodge, or chained by the next buffered light attack
+			_slash_mat.albedo_color.a = maxf(_slash_mat.albedo_color.a - delta * 4.0, 0.0)
+			velocity.x = lerpf(velocity.x, 0.0, 0.25)
+			velocity.z = lerpf(velocity.z, 0.0, 0.25)
+			if buffered == "dodge":
+				_end_attack()
+				_start_dodge()
+				return
+			var chain_open := phase_t < float(attack[3]) * 0.6
+			if chain_open and buffered == "light" and attack_kind == "light" and combo_step < LIGHT.size():
+				combo_timer = COMBO_RESET
+				_start_attack("light")
+				return
+			if chain_open and buffered == "heavy":
+				_start_attack("heavy")
+				return
+			if phase_t <= 0.0:
+				_end_attack()
+
+func _end_attack() -> void:
+	_slash_mat.albedo_color.a = 0.0
+	combo_timer = COMBO_RESET
+	if combo_step >= LIGHT.size():
+		combo_step = 0
+	state = State.MOVE if is_on_floor() else State.AIR
+
+## Hit everything in the swing's arc this frame (once per swing per target). Cuts white glyph-shots.
+func _apply_hits() -> void:
+	var reach: float = attack[7]
+	var half_arc := deg_to_rad(float(attack[6]) * 0.5 + 15.0)
+	var fwd := _facing()
+	var origin := global_position
+	var landed := false
+	for hb in get_tree().get_nodes_in_group("hurtbox"):
+		var h := hb as Hurtbox
+		if h == null or h.team == 1 or not h.monitorable:
+			continue
+		var owner3d := h.get_parent() as Node3D
+		if owner3d == null or hit_ids.has(owner3d.get_instance_id()):
+			continue
+		if not _in_arc(owner3d.global_position, origin, fwd, reach + 0.4, half_arc):
+			continue
+		hit_ids[owner3d.get_instance_id()] = true
+		var kb := (owner3d.global_position - origin)
+		kb.y = 0.0
+		kb = kb.normalized() * float(attack[5])
+		if h.take_hit(float(attack[0]), kb, self, 1):
+			landed = true
+	for s in get_tree().get_nodes_in_group("glyph_shots"):
+		var shot := s as GlyphShot
+		if shot and _in_arc(shot.global_position, origin, fwd, reach + 0.3, half_arc):
+			shot.cut()
+	if landed:
+		shake = 0.18 if attack_kind == "light" else 0.35
+		Fx.hit_stop(get_tree(), 55 if attack_kind == "light" else 90)
+
+func _in_arc(p: Vector3, origin: Vector3, fwd: Vector3, reach: float, half_arc: float) -> bool:
+	var d := p - origin
+	if absf(d.y) > 2.2:
+		return false
+	d.y = 0.0
+	var dist := d.length()
+	if dist > reach:
+		return false
+	if dist < 0.6:
+		return true
+	return fwd.angle_to(d / dist) <= half_arc
+
+# ---------------------------------------------------------------- dodge, magic, hurt
+
+func _start_dodge() -> void:
+	buffered = ""
+	buffer_t = 0.0
+	var dir := _input_dir()
+	if dir.length() < 0.1:
+		dir = -_facing() # no stick: backstep
+	dodge_dir = dir.normalized()
+	state = State.DODGE
+	state_t = dodge_time
+	iframes = iframe_time
+	health.invulnerable = true
+	body.scale = Vector3(1.0, 0.75, 1.0)
+
+func _state_dodge(delta: float) -> void:
+	state_t -= delta
+	var k := clampf(state_t / dodge_time, 0.0, 1.0)
+	velocity.x = dodge_dir.x * dodge_speed * (0.4 + 0.6 * k)
+	velocity.z = dodge_dir.z * dodge_speed * (0.4 + 0.6 * k)
+	if state_t <= 0.0:
+		body.scale = Vector3.ONE
+		state = State.MOVE if is_on_floor() else State.AIR
+
+func _try_magic() -> void:
+	if ember_cd > 0.0 or state == State.DEAD or state == State.HURT:
+		return
+	ember_cd = ember_cooldown
+	var dir := _facing()
+	if is_instance_valid(lock_target):
+		dir = (lock_target.global_position + Vector3(0, 0.6, 0)) - (global_position + Vector3(0, 0.4, 0))
+	elif _input_dir().length() < 0.1:
+		dir = -cam_yaw.global_basis.z
+		dir.y = 0.0
+	EmberShot.spawn(get_parent(), global_position + Vector3(0, 0.4, 0) + _facing() * 0.6, dir, lock_target)
+
+func _on_hit(_amount: float, kb: Vector3, _source: Node) -> void:
+	shake = 0.3
+	if state == State.DEAD:
+		return
+	_slash_mat.albedo_color.a = 0.0
+	state = State.HURT
+	state_t = 0.35
+	iframes = 0.6 # short mercy window after a hit
+	velocity.x = kb.x
+	velocity.z = kb.z
+
+func _state_hurt(delta: float) -> void:
+	state_t -= delta
+	velocity.x = lerpf(velocity.x, 0.0, 0.15)
+	velocity.z = lerpf(velocity.z, 0.0, 0.15)
+	if state_t <= 0.0:
+		state = State.MOVE
+
+func _on_died() -> void:
+	state = State.DEAD
+	died.emit()
+	body.rotation.x = deg_to_rad(-80)
+	await get_tree().create_timer(1.6).timeout
+	respawn()
+
+func respawn() -> void:
+	global_position = spawn_point + Vector3(0, 0.5, 0)
+	velocity = Vector3.ZERO
+	body.rotation.x = 0.0
+	body.scale = Vector3.ONE
+	health.reset()
+	iframes = 1.0
+	state = State.MOVE
+	hp_changed.emit(health.hp, health.max_hp)
+
+# ---------------------------------------------------------------- lock-on + camera
+
+func lock_candidates() -> Array:
+	var out := []
+	for e in get_tree().get_nodes_in_group("enemies"):
+		var n := e as Node3D
+		if n == null or not n.is_inside_tree():
+			continue
+		if n.has_method("get") and n.get("health") and n.health.is_dead():
+			continue
+		var d := global_position.distance_to(n.global_position)
+		if d < 22.0:
+			out.append(n)
+	var cam_fwd := -cam_yaw.global_basis.z
+	out.sort_custom(func(a, b): return _lock_score(a, cam_fwd) < _lock_score(b, cam_fwd))
+	return out
+
+func _lock_score(n: Node3D, cam_fwd: Vector3) -> float:
+	var d := n.global_position - global_position
+	d.y = 0.0
+	var ang := cam_fwd.angle_to(d.normalized()) if d.length() > 0.01 else 0.0
+	return d.length() + ang * 6.0
+
+func toggle_lock() -> void:
+	if is_instance_valid(lock_target):
+		lock_target = null
+	else:
+		var c := lock_candidates()
+		lock_target = c[0] if c.size() > 0 else null
+	lock_changed.emit(lock_target)
+
+func switch_lock(_direction: int) -> void:
+	var c := lock_candidates()
+	if c.is_empty():
+		return
+	var i := c.find(lock_target)
+	lock_target = c[(i + 1) % c.size()]
+	lock_changed.emit(lock_target)
+
+func _update_lock() -> void:
+	if is_instance_valid(lock_target):
+		var dead: bool = lock_target.get("health") != null and lock_target.health.is_dead()
+		if dead or global_position.distance_to(lock_target.global_position) > 26.0:
+			lock_target = null
+			var c := lock_candidates()
+			if c.size() > 0 and dead:
+				lock_target = c[0]
+			lock_changed.emit(lock_target)
+	lock_marker.visible = is_instance_valid(lock_target)
+	if lock_marker.visible:
+		lock_marker.global_position = lock_target.global_position + Vector3(0, 2.0, 0)
+		lock_marker.rotation.y += 0.05
+
+func _update_camera(delta: float) -> void:
+	var look := Input.get_vector("look_left", "look_right", "look_up", "look_down")
+	if look != Vector2.ZERO:
+		_turn_camera(-look.x * stick_sensitivity * delta, -look.y * stick_sensitivity * delta)
+	if is_instance_valid(lock_target):
+		# Frame player + target: turn the camera so the target sits ahead and a little off-centre.
+		var to := lock_target.global_position - global_position
+		to.y = 0.0
+		if to.length() > 0.5:
+			var want_yaw := atan2(-to.x, -to.z)
+			cam_yaw.rotation.y = lerp_angle(cam_yaw.rotation.y, want_yaw, clampf(6.0 * delta, 0.0, 1.0))
+			cam_pitch.rotation.x = lerpf(cam_pitch.rotation.x, -0.38, clampf(3.0 * delta, 0.0, 1.0))
+	# Shake decays in real time so hit-stop doesn't freeze it.
+	shake = maxf(shake - delta * 1.6, 0.0)
+	camera.h_offset = randf_range(-1.0, 1.0) * shake * 0.35
+	camera.v_offset = randf_range(-1.0, 1.0) * shake * 0.35

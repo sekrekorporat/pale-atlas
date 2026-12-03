@@ -1,0 +1,53 @@
+## Phase 1 test arena: spawns waves of Pale-born around a centre point, next wave when cleared.
+## Wave n: hares = 2 + n, smudges = 1 + n / 2 (capped). Spawns are kept away from the player.
+class_name Arena
+extends Node3D
+
+@export var radius := 14.0
+@export var first_wave_delay := 2.0
+@export var autostart := true
+
+var wave := 0
+var _enemies: Array[Node] = []
+var _pending := false
+
+func _ready() -> void:
+	add_to_group("arena")
+	if autostart:
+		_next_wave_later(first_wave_delay)
+
+func alive_count() -> int:
+	var n := 0
+	for e in _enemies:
+		if is_instance_valid(e) and not e.health.is_dead():
+			n += 1
+	return n
+
+func _process(_delta: float) -> void:
+	if wave > 0 and not _pending and alive_count() == 0:
+		_next_wave_later(2.5)
+
+func _next_wave_later(t: float) -> void:
+	_pending = true
+	await get_tree().create_timer(t).timeout
+	spawn_wave()
+	_pending = false
+
+func spawn_wave() -> void:
+	wave += 1
+	_enemies = _enemies.filter(func(e): return is_instance_valid(e))
+	var hares := mini(2 + wave, 6)
+	var smudges := mini(1 + wave / 2, 3)
+	var player := get_tree().get_first_node_in_group("player") as Node3D
+	for i in hares + smudges:
+		var e: Enemy = ChalkHare.new() if i < hares else Smudge.new()
+		var pos := Vector3.ZERO
+		for tries in 12:
+			var a := randf() * TAU
+			pos = global_position + Vector3(cos(a), 0, sin(a)) * randf_range(radius * 0.5, radius)
+			if player == null or pos.distance_to(player.global_position) > 7.0:
+				break
+		get_parent().add_child(e)
+		e.global_position = pos + Vector3(0, 0.3, 0)
+		Fx.puff(get_parent(), pos + Vector3(0, 0.8, 0), Color(0.95, 0.95, 0.9), 1.2, 0.4)
+		_enemies.append(e)

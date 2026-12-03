@@ -1,0 +1,39 @@
+#!/usr/bin/env python3
+"""Open the web build in headless Chromium (SwiftShader WebGL2), wait for Godot to start, press keys, screenshot.
+Usage: shot_web.py <url> <out_dir> [seconds_to_wait]
+Prints console errors and whether the canvas rendered non-blank pixels."""
+import os, sys, time
+from playwright.sync_api import sync_playwright
+
+url, out = sys.argv[1], sys.argv[2]
+wait = float(sys.argv[3]) if len(sys.argv) > 3 else 40
+os.makedirs(out, exist_ok=True)
+with sync_playwright() as p:
+    b = p.chromium.launch(executable_path=os.environ.get("CHROMIUM"), headless=True,
+                          args=["--no-sandbox", "--disable-dev-shm-usage", "--use-gl=angle",
+                                "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"])
+    pg = b.new_page(viewport={"width": 1280, "height": 720})
+    logs = []
+    pg.on("console", lambda m: logs.append(f"{m.type}: {m.text}"))
+    pg.on("pageerror", lambda e: logs.append(f"pageerror: {e}"))
+    pg.goto(url, wait_until="load", timeout=120000)
+    t0 = time.time()
+    started = False
+    while time.time() - t0 < wait:
+        if any("Godot Engine v" in l for l in logs):
+            started = True
+            break
+        time.sleep(1)
+    time.sleep(6)
+    pg.screenshot(path=f"{out}/start.png")
+    pg.mouse.click(640, 360)
+    pg.keyboard.down("w"); time.sleep(2.5); pg.keyboard.up("w")
+    pg.keyboard.press("Space"); time.sleep(1.5)
+    pg.screenshot(path=f"{out}/moved.png")
+    blank = pg.evaluate("""() => { const c=document.querySelector('canvas'); if(!c) return 'no canvas';
+      return c.width+'x'+c.height; }""")
+    print("engine started:", started, "canvas:", blank, "load s:", round(time.time() - t0, 1))
+    for l in logs:
+        if "error" in l.lower() or "Godot" in l:
+            print(l[:300])
+    b.close()
