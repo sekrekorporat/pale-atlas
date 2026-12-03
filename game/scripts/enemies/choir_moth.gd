@@ -251,10 +251,15 @@ func _update_waves(delta: float) -> void:
 					hb.take_hit(10.0, flat.normalized() * 6.0, self, 2)
 
 # ---------- phases ----------
+var _hint_cd := 0.0
+
 func _on_evaded(source: Node) -> void:
 	if phase == 1 and source is EmberShot and stunned <= 0.0:
 		stun()
 		(source as EmberShot)._end()
+	elif phase == 1 and source is Player and t > _hint_cd:
+		_hint_cd = t + 4.0 # tutorial nudge: the blade can't reach it, the lantern can
+		Fx.text(get_parent(), global_position + Vector3(0, 2.4, 0), "out of reach: flare the lantern (ember)", Color(1, 0.85, 0.6))
 
 func stun() -> void:
 	stunned = STUN_TIME
