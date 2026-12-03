@@ -9,6 +9,8 @@ extends Node3D
 ## The first wave wakes when the player comes this close to the arena centre.
 @export var wake_distance := 13.0
 
+signal wave_cleared(wave: int)
+
 var wave := 0
 var _enemies: Array[Node] = []
 var _pending := false
@@ -44,7 +46,8 @@ func _process(_delta: float) -> void:
 			_next_wave_later(first_wave_delay)
 		return
 	if wave > 0 and not _pending and alive_count() == 0:
-		_next_wave_later(2.5)
+		wave_cleared.emit(wave)
+		_next_wave_later(4.0)
 
 func _next_wave_later(t: float) -> void:
 	_pending = true

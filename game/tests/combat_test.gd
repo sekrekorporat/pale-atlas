@@ -123,3 +123,6 @@ func run() -> void:
 	await wait(1.0)
 	check(player.health.hp > hp_before, "waystone heals (%.0f -> %.0f)" % [hp_before, player.health.hp])
 	check(player.spawn_point.distance_to(ws.global_position) < 3.0, "waystone sets respawn point")
+	var box := get_tree().get_first_node_in_group("dialogue_box") as DialogueBox
+	check(box != null and box.is_busy() and box.current_speaker == "Mirela", "Mirela speaks at the waystone")
+	check(main.get_node_or_null("Mirela") != null, "Mirela greybox placed")

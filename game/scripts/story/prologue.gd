@@ -1,0 +1,95 @@
+## Prologue beats for the combat test field: Mirela waits at the old waystone and comments on what happens.
+## Lines are original (see docs/STORY.md: Mirela is dry, rude to everyone, gentle only with paper).
+## Beats fire once each. This is greybox narrative, the dialogue system itself is reused by P3 (S1).
+extends Node
+
+const LINES := {
+	"waystone": [
+		["Mirela", "Took your time. That stone's been cold since Tuesday."],
+		["Mirela", "Hold the ember to it. Let it take."],
+		["Mirela", "...Good. That hill's back on my map. Past the stone it's all blank paper."],
+		["Mirela", "Things live out there now. Chalk things. Don't pet them."],
+	],
+	"wave_1": [
+		["Mirela", "They come apart like wet paper. Doesn't mean they hurt less."],
+		["Teo", "Were they always out there?"],
+		["Mirela", "Ask me something I can draw."],
+	],
+	"first_fall": [
+		["Mirela", "Up. The Lamp doesn't care how tired you are. Neither do I."],
+	],
+	"wave_3": [
+		["Mirela", "That's three. Even the blank gets bored eventually."],
+		["Mirela", "Go home and sleep, courier. I'll ink the hill in."],
+	],
+}
+
+var done := {}
+var player: Player
+var arena: Arena
+
+func _ready() -> void:
+	await get_tree().process_frame
+	player = get_tree().get_first_node_in_group("player") as Player
+	arena = get_tree().get_first_node_in_group("arena") as Arena
+	if player:
+		player.died.connect(func(): beat("first_fall"))
+	if arena:
+		arena.wave_cleared.connect(func(w: int): beat("wave_%d" % w))
+	_place_mirela()
+
+## Greybox Mirela beside the first waystone: a warm-brown capsule with a satchel and an eye patch.
+func _place_mirela() -> void:
+	var w := get_tree().get_first_node_in_group("waystones") as Node3D
+	if w == null:
+		return
+	var m := Node3D.new()
+	m.name = "Mirela"
+	get_parent().add_child.call_deferred(m)
+	await get_tree().process_frame
+	m.global_position = Vector3(w.global_position.x + 2.0, 0.0, w.global_position.z + 1.2)
+	m.rotation.y = deg_to_rad(20)
+	var coat := MeshInstance3D.new()
+	var cm := CapsuleMesh.new()
+	cm.radius = 0.38
+	cm.height = 1.7
+	cm.material = Fx.unshaded(Color(0.42, 0.3, 0.22))
+	coat.mesh = cm
+	coat.position.y = 0.85
+	m.add_child(coat)
+	var patch := MeshInstance3D.new()
+	var pm := BoxMesh.new()
+	pm.size = Vector3(0.14, 0.1, 0.06)
+	pm.material = Fx.unshaded(Color(0.08, 0.08, 0.09))
+	patch.mesh = pm
+	patch.position = Vector3(0.12, 1.4, 0.35)
+	m.add_child(patch)
+	var satchel := MeshInstance3D.new()
+	var sm := BoxMesh.new()
+	sm.size = Vector3(0.3, 0.35, 0.14)
+	sm.material = Fx.unshaded(Color(0.62, 0.55, 0.4))
+	satchel.mesh = sm
+	satchel.position = Vector3(-0.42, 0.75, 0.05)
+	m.add_child(satchel)
+	var tag := Label3D.new()
+	tag.text = "Mirela"
+	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	tag.font_size = 28
+	tag.outline_size = 6
+	tag.position.y = 2.0
+	tag.modulate = Color(1, 0.85, 0.65)
+	m.add_child(tag)
+
+func beat(id: String) -> void:
+	if done.has(id) or not LINES.has(id):
+		return
+	done[id] = true
+	DialogueBox.say(get_tree(), LINES[id])
+
+func _process(_delta: float) -> void:
+	if player == null:
+		return
+	if not done.has("waystone"):
+		for w in get_tree().get_nodes_in_group("waystones"):
+			if (w as Node3D).global_position.distance_to(player.global_position) < 4.0:
+				beat("waystone")

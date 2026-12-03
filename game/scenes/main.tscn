@@ -1,8 +1,9 @@
-[gd_scene load_steps=15 format=3]
+[gd_scene load_steps=16 format=3]
 
 [ext_resource type="Script" path="res://scripts/player.gd" id="1_player"]
 [ext_resource type="Script" path="res://scripts/hud.gd" id="2_hud"]
 [ext_resource type="Script" path="res://scripts/arena.gd" id="3_arena"]
+[ext_resource type="Script" path="res://scripts/story/prologue.gd" id="4_prologue"]
 
 [sub_resource type="ProceduralSkyMaterial" id="sky_mat"]
 sky_top_color = Color(0.78, 0.8, 0.82, 1)
@@ -164,6 +165,9 @@ fov = 65.0
 position = Vector3(0, 0, -26)
 radius = 11.0
 script = ExtResource("3_arena")
+
+[node name="Prologue" type="Node" parent="."]
+script = ExtResource("4_prologue")
 
 [node name="HUD" type="CanvasLayer" parent="."]
 script = ExtResource("2_hud")

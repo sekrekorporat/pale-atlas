@@ -16,6 +16,7 @@ const KEYS := {
 	"magic": [KEY_E],
 	"lock_on": [KEY_TAB],
 	"lock_switch": [KEY_Q],
+	"interact": [KEY_F],
 }
 const MOUSE := {
 	"attack_light": MOUSE_BUTTON_LEFT,
