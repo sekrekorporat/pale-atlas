@@ -31,7 +31,7 @@ msg 36244), developed overnight until 08:00 on 4 Dec, "storyline and game", plus
 - [x] tools/check.sh: headless import + 300-frame smoke run fails on any SCRIPT ERROR.
 
 ### P1 Combat feel — FIRST PASS DONE 3 Dec 23:10 (session 0); tuning + gaps open, see below
-Status: C1–C8 implemented in a first pass, `game/tests/combat_test.tscn` (17 checks) and `arena_test.tscn` pass;
+Status: C1–C8 implemented in a first pass, `game/tests/combat_test.tscn` (18 checks) and `arena_test.tscn` pass;
 extras: perfect evade, dodge afterimages, death shards, enemy wind-up telegraphs, waystone checkpoint + kindling. Open gaps:
 dodge cooldown 0.12 s and stick-flick switch added 23:15; waystones now set respawn + heal (C7, 23:25), swing is a rotating box blade + arc (no animation), feel not yet tuned by eye
 on a real GPU. Numbers live in the `LIGHT`/`HEAVY` tables at the top of `player.gd`.
