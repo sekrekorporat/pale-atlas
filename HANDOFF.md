@@ -1,5 +1,37 @@
 # PALE ATLAS — handoff (newest session on top)
 
+## Session g3 — GAME track G3, P3 vertical slice part 1 (4 Dec 04:30–04:50, scheduled run)
+- P1/P2 leftovers: none listed in HANDOFF (G2 closed them; by-eye GPU tuning + skeletal animation stay for P5).
+- **Title screen** `scenes/title.tscn` + `scripts/ui/title_screen.gd`, now `run/main_scene`. New game (fresh save →
+  Thistlecombe) / Continue (greyed without a save; loads the saved area) / Options (Music bus volume slider, Delete
+  save). Music plays the **title** cue (scene name). Any `?qa=<flag>` skips it: arena/waystone/side/top/field → field,
+  `?qa=hub` → Thistlecombe, so old QA URLs and shot_web.py still work.
+- **Save/load** autoload **`Save`** (`scripts/save_game.gd`): one JSON slot `user://pale_atlas_save.json` (IndexedDB on
+  web). `data = {version, scene, flags, saved_at}`; `Save.flag(name)`, `Save.set_flag(name)` (writes at once),
+  `Save.enter_area(path)`, `Save.travel(path)`, `Save.continue_game()`, `Save.new_game()`, `Save.delete()`. Broken or
+  missing files fall back to a fresh game (parsed with `JSON.new().parse`, which doesn't print an ERROR line that
+  check.sh would catch). Teo restarts an area at its entrance, so no positions are saved. Flags in use:
+  has_lantern, bell_quest, talked_<npc>, saltgrass_lit, intro_seen.
+- **Thistlecombe hub** `scenes/thistlecombe.tscn` (Player/HUD/sky copied from main.tscn) + `scripts/story/thistlecombe.gd`
+  (node "Hub") builds the greybox in code: chalk hill, ring of 6 flint cottages with roofs around the dry well,
+  washing lines, map-shop sign + the bench (for the joke ending later), the west fence whose posts fade to white,
+  a white "blank" wall beyond. NPCs in group "npcs": **Mirela** (hands over the lantern → main quest), **Oona**
+  (boat-bell side quest), **Children** Pip + Wren (Pale tag; Wren can't find the word "river"). Talk = F within
+  2.6 m (prompt label); second talk gives a short repeat line. Quest log top right (`quest_lines()` from Save flags).
+  West road (x < −30): blocked with a Teo line until has_lantern, then `Save.travel(main.tscn)`. Area name card.
+  Music: hub cue by scene name.
+- **Saltgrass waystone lighting** (prologue.gd): the field now starts washed out (Environment adjustment saturation
+  0.3 + grey ground); kindling tweens saturation → 1 and the ground → green-gold over 3 s with a gold ring rolling
+  out to ~45 m, and sets `saltgrass_lit`. A loaded game with the flag starts lit, no repeat dialogue. HUD intro text
+  shows once per save (intro_seen), last line now "Thistlecombe still has its colours. For now."
+- Sunken lane = the existing SIDE CameraZone `SideLane` in main.tscn (G2); not yet dressed as hedges.
+- Test `tests/slice_test.tscn` (21 checks: save round trip, broken save, title buttons, 3 NPCs, prompt, gate closed/
+  open, dialogue, flags, quest log, washed out → restored, loaded-lit) → PASS; check.sh all green.
+- Next (G4 / later): no way back from the field to Thistlecombe yet (add an east-road exit in main.tscn or a
+  waystone "travel" option in the pause menu); dress the SideLane as a hedged sunken lane; chalk deer; grey watcher
+  on the horizon after kindling; touch/pad prompt glyph for talk (interact is only F; pad A = jump). G4 scenes:
+  name them belfry*.tscn so Music picks the dungeon cue, and use `Save.travel()` + flags for progress.
+
 ## Session m3 — MUSIC track M3 (+ M2 wrap-up) (4 Dec 04:00–04:15, scheduled run)
 - M2 wrap-up: M2 (01:30) was cut off by a sandbox outage mid-render. M3 re-rendered all 6 cues with the M2 mix pass and
   committed them. `music/src/qa.py` now: every stem −15.3…−23.7 LUFS, true peak ≤ −1.5 dBTP, 100–250 Hz share ≤ 19 %

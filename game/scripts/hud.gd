@@ -17,7 +17,7 @@ var waystone_btn: Button
 var _forced := false
 var _was_captured := false
 var intro: Label
-const INTRO := "Beyond the beam of the Lamp, the world is going white.\nRoads, rivers, whole towns — and then the words for them.\n\nTeo carries an ember to the old waystone."
+const INTRO := "Beyond the beam of the Lamp, the world is going white.\nRoads, rivers, whole towns — and then the words for them.\n\nThistlecombe still has its colours. For now."
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -39,8 +39,10 @@ func _ready() -> void:
 	intro.add_theme_constant_override("outline_size", 6)
 	intro.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(intro)
-	if Arena._qa_flag("arena") or Arena._qa_flag("waystone"):
-		_t = 9.0 # QA screenshots skip the intro lines
+	if Arena._qa_flag("arena") or Arena._qa_flag("waystone") or Save.flag("intro_seen"):
+		_t = 9.0 # QA screenshots and later areas skip the intro lines
+	elif get_tree().current_scene == get_parent():
+		Save.set_flag("intro_seen")
 	var box := VBoxContainer.new()
 	box.position = Vector2(24, 640)
 	box.add_theme_constant_override("separation", 6)
