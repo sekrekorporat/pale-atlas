@@ -20,3 +20,5 @@
     combo A/B/C + recoveries, sword dash, knockback, lantern / folded-arms idles, yes/no), same retarget.
   - Teo's clothes (jacket, trousers, boots, belt, bracers, scarf), the wickblade and the courier lantern: our own,
     generated in code (`tools/assets/build_character.py`, `game/scripts/actors/wickblade.gd`).
+  - Cloth weave and leather grain detail textures (`game/assets/characters/shared/detail_*.png`): our own,
+    generated in code (`tools/assets/make_details.py`), no external source.
