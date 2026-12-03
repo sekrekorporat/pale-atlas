@@ -6,6 +6,8 @@ extends Node3D
 @export var radius := 14.0
 @export var first_wave_delay := 2.0
 @export var autostart := true
+## The first wave wakes when the player comes this close to the arena centre.
+@export var wake_distance := 13.0
 
 var wave := 0
 var _enemies: Array[Node] = []
@@ -13,8 +15,6 @@ var _pending := false
 
 func _ready() -> void:
 	add_to_group("arena")
-	if autostart:
-		_next_wave_later(first_wave_delay)
 
 func alive_count() -> int:
 	var n := 0
@@ -24,6 +24,11 @@ func alive_count() -> int:
 	return n
 
 func _process(_delta: float) -> void:
+	if wave == 0 and autostart and not _pending:
+		var p := get_tree().get_first_node_in_group("player") as Node3D
+		if p and p.global_position.distance_to(global_position) < wake_distance:
+			_next_wave_later(first_wave_delay)
+		return
 	if wave > 0 and not _pending and alive_count() == 0:
 		_next_wave_later(2.5)
 

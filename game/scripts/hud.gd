@@ -56,7 +56,7 @@ func _process(delta: float) -> void:
 		var arena := get_tree().get_first_node_in_group("arena")
 		var wave := ""
 		if arena:
-			wave = "wave %d · %d left" % [arena.wave, arena.alive_count()]
+			wave = "walk past the waystone to wake the Pale" if arena.wave == 0 else "wave %d · %d left" % [arena.wave, arena.alive_count()]
 		status.text = "%s\n%s" % [wave, lock]
 	var controls := "PALE ATLAS — combat prototype (phase 1)\nWASD move · Space jump · Shift dodge (i-frames)\nLMB/J light combo · RMB/K heavy · E ember shot · Tab/MMB lock-on · Q switch\nClick to capture mouse · Esc releases\nWhite glyphs can be cut · dark glyphs must be dodged"
 	info.text = "%s\n%d fps" % [controls, Engine.get_frames_per_second()]
