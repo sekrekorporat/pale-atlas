@@ -1,6 +1,6 @@
 # PALE ATLAS — handoff (newest session on top)
 
-## Session art01 — ART loop iteration 1, "Pipeline + Teo" (4 Dec 07:00–, developer run; Parvez: "go AAA")
+## Session art01 — ART loop iteration 1, "Pipeline + Teo" (4 Dec 07:00–07:50, developer run; Parvez: "go AAA")
 Loop files: `/work/pale-atlas-ops/loop/` (LOOP.md, PLAN.md, state.json, iter_01/{plan,dev,eval}.md, shots/).
 - **Art bible** `docs/ART.md` (mood, palette with hex values, character rules, animation rules, guard-rails).
 - **Asset pipeline** `tools/assets/` (README there): `itch_get.py` (free itch.io packs without an account),
@@ -21,6 +21,9 @@ Loop files: `/work/pale-atlas-ops/loop/` (LOOP.md, PLAN.md, state.json, iter_01/
   their state (`ATTACK_CLIPS` table, Roll, Hit_Chest, Death01). The wickblade is slung on the back
   (`spine_03`) and drawn into `hand_r` on attack/hit for `SWORD_OUT_TIME` 5 s (`Sword_Idle` while out).
   Hit logic, windows and the slash arc are unchanged. Dodge no longer squashes the body or leaves capsule ghosts.
+  Locomotion playback speed = real speed / the clip's measured stride speed (`STRIDE_WALK/JOG/SPRINT` in
+  player.gd, measured with `tools/assets/stride_speed.py`), so feet do not slide. Re-measure when a clip or
+  `MODEL_SCALE` changes.
 - Glow enabled in the three scene environments, emissives only (`glow_hdr_threshold` 1.08, `glow_bloom` 0): ember
   strip, lantern and waystone lamps bloom, the white Pale does not wash out. Keep emission energy ≥ 1.3 to bloom.
 - Clothes carry own tiling detail maps (`tools/assets/make_details.py` → `game/assets/characters/shared/`: twill weave
@@ -29,6 +32,10 @@ Loop files: `/work/pale-atlas-ops/loop/` (LOOP.md, PLAN.md, state.json, iter_01/
   ETC2). After adding a texture: `godot --headless --path game --import`, `fix_imports.py`, import again.
 - Test: `tests/anim_test.tscn` (33 checks: rig, clips, state → clip for idle/run/air/light/heavy/dodge/hurt/dead,
   draw + sheathe). All older tests unchanged and green.
+- Shipped: main `b61e7f1`, gh-pages `d1e8f23`, `index.pck` 30.0 MB (20.1 MB before). Report for the evaluator:
+  `/work/pale-atlas-ops/loop/iter_01/dev.md`; QA shots of the five views in `iter_01/shots/`.
+- Look check without the web export: `tools/assets/look.sh <out_dir>` (≈2–3 min, 15 PNGs: idle, run, three lights,
+  heavy, roll, jump, face, sheathed). Do not run it while `shot_web.py` is running: both starve on this CPU.
 - **Not done / next (iteration 2 = combat animation pass)**: swing clips are only time-scaled by eye
   (`ATTACK_CLIPS`), not frame-matched to wind-up/active/recover; no Jump_Start/Jump_Land; roll is the middle of
   `Roll` at 2.6×; no mesh afterimage; garments are one colour × a tiling detail map (no seams, pockets, stitching yet);
