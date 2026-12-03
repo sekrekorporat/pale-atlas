@@ -53,7 +53,7 @@ func _place_mirela() -> void:
 	var cm := CapsuleMesh.new()
 	cm.radius = 0.38
 	cm.height = 1.7
-	cm.material = Fx.unshaded(Color(0.42, 0.3, 0.22))
+	cm.material = Fx.unshaded(Color(0.24, 0.16, 0.11))
 	coat.mesh = cm
 	coat.position.y = 0.85
 	m.add_child(coat)
@@ -74,7 +74,8 @@ func _place_mirela() -> void:
 	var tag := Label3D.new()
 	tag.text = "Mirela"
 	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	tag.font_size = 28
+	tag.font_size = 32
+	tag.pixel_size = 0.01
 	tag.outline_size = 6
 	tag.position.y = 2.0
 	tag.modulate = Color(1, 0.85, 0.65)

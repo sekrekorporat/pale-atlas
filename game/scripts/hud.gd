@@ -36,7 +36,7 @@ func _ready() -> void:
 	intro = Label.new()
 	intro.text = INTRO
 	intro.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	intro.position = Vector2(240, 150)
+	intro.position = Vector2(240, 200)
 	intro.size = Vector2(800, 160)
 	intro.add_theme_font_size_override("font_size", 22)
 	intro.add_theme_color_override("font_color", Color(0.96, 0.94, 0.88))
