@@ -73,6 +73,13 @@ var sword_pivot: Node3D
 ## The rigged character model (docs/ART.md). Animation follows `state` in _animate_model().
 var model: Humanoid
 var sword: Node3D
+var _hand_slot: BoneAttachment3D
+var _back_slot: BoneAttachment3D
+var _hand_xf: Transform3D
+var _back_xf: Transform3D
+## Seconds the wickblade stays in hand after the last swing or hit; at 0 Teo slings it on his back.
+const SWORD_OUT_TIME := 5.0
+var sword_out_t := 0.0
 const MODEL := "res://assets/characters/teo/teo.gltf"
 const MODEL_SCALE := 0.93
 ## light 1-3 and heavy: [clip, speed, start time]. Timed by eye so the swing lands in the active window.
@@ -174,11 +181,18 @@ func _build_model() -> void:
 	body.add_child(model)
 	sword_pivot.visible = false
 	sword = Wickblade.build()
-	var hand := model.attach("hand_r")
-	hand.add_child(sword)
+	_hand_slot = model.attach("hand_r")
+	_back_slot = model.attach("spine_03")
 	# Rest pose is a T-pose, palms down, character facing +Z: grip across the palm, blade pointing forward.
 	var palm := model.bone_rest_pos("hand_r").lerp(model.bone_rest_pos("middle_01_r"), 0.75) + Vector3(0, -0.035, 0)
-	sword.transform = model.rest_local("hand_r", Transform3D(Basis.IDENTITY, palm))
+	_hand_xf = model.rest_local("hand_r", Transform3D(Basis.IDENTITY, palm))
+	# On the back: grip over the right shoulder (his right is -X), blade down toward the left hip, ember spine out.
+	var bz := Vector3(0.52, -0.85, 0.0).normalized()
+	var by := Vector3(0, 0, -1)
+	_back_xf = model.rest_local("spine_03", Transform3D(Basis(by.cross(bz), by, bz),
+		model.bone_rest_pos("spine_03") + Vector3(-0.2, 0.2, -0.15)))
+	_back_slot.add_child(sword)
+	sword.transform = _back_xf
 	var lamp := Wickblade.build_lantern()
 	var hip := model.attach("pelvis")
 	hip.add_child(lamp)
@@ -381,6 +395,7 @@ func _start_attack(kind: String) -> void:
 	slash_arc.scale = Vector3(1.0 if combo_step % 2 == 1 else -1.0, 1.0, 1.0)
 	_slash_mat.albedo_color = Color(1.0, 0.72, 0.4, 0.0) if kind == "heavy" else Color(1, 0.96, 0.85, 0.0)
 	if model:
+		_draw_sword()
 		var c: Array = ATTACK_CLIPS["heavy" if kind == "heavy" else "light%d" % combo_step]
 		model.play(c[0], 0.06, c[1], c[2], true)
 
@@ -563,6 +578,7 @@ func _on_hit(_amount: float, kb: Vector3, _source: Node) -> void:
 	state = State.HURT
 	if model:
 		model.play("Hit_Chest", 0.04, 1.0, 0.0, true)
+		_draw_sword()
 	state_t = 0.35
 	iframes = 0.6 # short mercy window after a hit
 	velocity.x = kb.x
@@ -593,6 +609,8 @@ func respawn() -> void:
 	body.scale = Vector3.ONE
 	health.reset()
 	iframes = 1.0
+	if model:
+		_sheathe_sword()
 	state = State.MOVE
 	hp_changed.emit(health.hp, health.max_hp)
 
@@ -605,6 +623,10 @@ func _animate(delta: float) -> void:
 		return
 	var flat_speed := Vector2(velocity.x, velocity.z).length()
 	if model:
+		if sword_out_t > 0.0 and state != State.ATTACK:
+			sword_out_t -= delta
+			if sword_out_t <= 0.0:
+				_sheathe_sword()
 		_animate_model(flat_speed)
 	var lean := 0.0
 	var bob := 0.0
@@ -635,7 +657,7 @@ func _animate_model(flat_speed: float) -> void:
 	match state:
 		State.MOVE:
 			if flat_speed < 0.35:
-				model.play("Idle", 0.2)
+				model.play("Sword_Idle" if sword_out_t > 0.0 else "Idle", 0.25)
 			elif flat_speed < 2.4:
 				model.play("Walk", 0.2, clampf(flat_speed / 1.5, 0.6, 1.6))
 			elif flat_speed < 5.0:
@@ -644,6 +666,21 @@ func _animate_model(flat_speed: float) -> void:
 				model.play("Sprint", 0.18, clampf(flat_speed / 7.2, 0.8, 1.2))
 		State.AIR:
 			model.play("Jump", 0.12)
+
+func _draw_sword() -> void:
+	sword_out_t = SWORD_OUT_TIME
+	if sword.get_parent() != _hand_slot:
+		sword.reparent(_hand_slot, false)
+		sword.transform = _hand_xf
+
+func _sheathe_sword() -> void:
+	sword_out_t = 0.0
+	if sword.get_parent() != _back_slot:
+		sword.reparent(_back_slot, false)
+		sword.transform = _back_xf
+
+func sword_in_hand() -> bool:
+	return model != null and sword.get_parent() == _hand_slot
 
 ## The clip the model is playing ("" with the greybox capsule). Tests and debug overlays read this.
 func anim_name() -> String:

@@ -8,7 +8,7 @@ var p: Player
 ## [physics frame, action to press ("" = none), shot name ("" = none)]
 var plan := [[20, "", "idle"], [47, "", "run"], [52, "light", ""], [60, "", "light1_active"], [70, "light", ""], [80, "", "light2_active"],
 	[90, "light", ""], [103, "", "light3_active"], [150, "heavy", ""], [162, "", "heavy_windup"], [175, "", "heavy_active"],
-	[230, "dodge", ""], [236, "", "roll_a"], [246, "", "roll_b"], [290, "", "front_idle"], [300, "", "end"]]
+	[230, "dodge", ""], [236, "", "roll_a"], [246, "", "roll_b"], [290, "", "front_idle"], [620, "", "front_sheathed"], [650, "", "run_sheathed"], [654, "", "end"]]
 
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
@@ -26,7 +26,9 @@ func _physics_process(_d: float) -> void:
 	if f == 262:
 		p.cam_yaw.rotation.y = p.body.rotation.y + 0.5 # look at his face
 		p.cam_pitch.rotation.x = -0.15
-	if f > 22 and f < 48:
+	if f == 632:
+		p.cam_yaw.rotation.y = p.body.rotation.y + PI * 0.85
+	if (f > 22 and f < 48) or f > 626:
 		Input.action_press("move_forward")
 	else:
 		Input.action_release("move_forward")
@@ -36,5 +38,5 @@ func _physics_process(_d: float) -> void:
 				p.press(s[1])
 			if s[2] != "":
 				get_viewport().get_texture().get_image().save_png("%s/ig_%s.png" % [out_dir, s[2]])
-	if f > 304:
+	if f > 656:
 		get_tree().quit()

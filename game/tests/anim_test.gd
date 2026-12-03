@@ -28,8 +28,8 @@ func _ready() -> void:
 	check("65-bone rig", p.model.skeleton.get_bone_count() == 65)
 	check("greybox capsule hidden", not (p.get_node("Body/Mesh") as Node3D).visible and not (p.get_node("Body/Nose") as Node3D).visible)
 	check("old box blade hidden", not p.sword_pivot.visible)
-	check("wickblade follows the right hand", p.sword != null and p.sword.get_parent() is BoneAttachment3D
-		and (p.sword.get_parent() as BoneAttachment3D).bone_name == "hand_r")
+	check("wickblade slung on the back at rest", p.sword != null and p.sword.get_parent() is BoneAttachment3D
+		and (p.sword.get_parent() as BoneAttachment3D).bone_name == "spine_03" and not p.sword_in_hand())
 	for clip in ["Idle", "Walk", "Jog_Fwd", "Sprint", "Jump", "Roll", "Hit_Chest", "Death01",
 			"Sword_Regular_A", "Sword_Regular_B", "Sword_Regular_C", "Sword_Attack", "Idle_Talking", "Sitting_Idle"]:
 		check("clip " + clip, p.model.has_clip(clip))
@@ -57,6 +57,7 @@ func _ready() -> void:
 	p.press("light")
 	await frames(3)
 	check("light 1 clip", p.state == Player.State.ATTACK and p.anim_name() == "Sword_Regular_A")
+	check("wickblade drawn into the right hand", p.sword_in_hand() and (p.sword.get_parent() as BoneAttachment3D).bone_name == "hand_r")
 	await frames(14)
 	p.press("light")
 	await frames(14)
@@ -66,7 +67,10 @@ func _ready() -> void:
 	await frames(3)
 	check("heavy clip", p.anim_name() == "Sword_Attack")
 	await frames(80)
-	check("idle after the swing", p.state == Player.State.MOVE and p.anim_name() == "Idle")
+	check("sword idle after the swing", p.state == Player.State.MOVE and p.anim_name() == "Sword_Idle")
+	p.sword_out_t = 0.05
+	await frames(20)
+	check("sheathed again after a quiet moment", not p.sword_in_hand() and p.anim_name() == "Idle")
 	# dodge
 	p.press("dodge")
 	await frames(3)

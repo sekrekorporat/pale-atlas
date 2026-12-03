@@ -40,7 +40,7 @@ follows the aim; smudge warning ring that shrinks in 0.45 s, colour = next patte
 violet dark spiral), [x] hit reactions (squash-and-recoil punch on every hit; a strong hit, knockback >= 9 = light
 finisher or heavy, breaks a hare wind-up with a "break" text), [x] pause menu (Esc / pad Start or pointer-lock loss:
 Resume, Return to the last waystone, controls list; focus on Resume for pads). `game/tests/feel_test.tscn` (10 checks).
-Still open: by-eye tuning on a real GPU (SwiftShader runs ~2 fps), skeletal animation (P5).
+Still open: by-eye tuning on a real GPU (SwiftShader runs ~2 fps). Skeletal animation: done for Teo in P5 A1.
 - C1 Player state machine: idle/run/jump/fall/attack/dodge/hurt/dead, readable in code (`player.gd` or `player_states/`).
 - C2 Light combo (3 hits, X / left click) and heavy attack (Y / right click) with wind-up, active frames, recovery;
   hit-stop (~60 ms) and camera shake on hit; attacks can be chained within an input buffer window (~0.25 s).
@@ -80,6 +80,16 @@ Still open: by-eye tuning on a real GPU (SwiftShader runs ~2 fps), skeletal anim
 
 ### P5 Assets and audio
 - Low-poly CC0 models (Kenney/Quaternius) or our own; own shaders for the Pale (desaturate + paper-white edge).
+- **Art loop (4 Dec, Parvez "go AAA")**: 10 developer/evaluator iterations, plan in `/work/pale-atlas-ops/loop/PLAN.md`,
+  art bible `docs/ART.md`, pipeline `tools/assets/README.md`.
+  - [x] A1 Pipeline + Teo (iteration 1, run art01): CC0 Quaternius base body + animation libraries fetched and
+        credited; `tools/assets/` builders (clothes as skinned shells, world-space retarget); `Humanoid` actor;
+        Teo is a rigged, dressed model whose animation follows the Player state (`tests/anim_test.tscn`, 31 checks);
+        wickblade in his right hand, courier lantern on his belt.
+  - [ ] A2 Combat animation pass (swing clips frame-matched to the LIGHT/HEAVY windows, hit reactions, mesh afterimage).
+  - [ ] A3 Mirela + Thistlecombe folk as Humanoids (own recipes), talk/sit/idle clips.
+  - [ ] A4–A6 Scenery: field, hub, Belfry with PBR materials and set dressing. [ ] A7 lighting/atmosphere/post.
+  - [ ] A8 Enemies as models. [ ] A9 VFX + UI. [ ] A10 perf + polish + proof.
 - Music track (see docs/MUSIC.md): original, composed in code (MIDI via `mido`) and rendered with FluidSynth + a free
   soundfont, or synthesized. Adaptive layers per area (quiet / full / vocal-like). Cues: title, Thistlecombe,
   Saltgrass Downs, Drowned Belfry, Choir Moth boss, chapter end.
