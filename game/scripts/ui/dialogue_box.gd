@@ -46,9 +46,9 @@ func _ready() -> void:
 	sb.content_margin_top = 12
 	sb.content_margin_bottom = 14
 	panel.add_theme_stylebox_override("panel", sb)
-	panel.position = Vector2(300, 560)
-	panel.custom_minimum_size = Vector2(680, 96)
-	panel.size = Vector2(680, 96)
+	panel.position = Vector2(380, 540)
+	panel.custom_minimum_size = Vector2(620, 96)
+	panel.size = Vector2(620, 96)
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(panel)
 	var v := VBoxContainer.new()
@@ -59,7 +59,7 @@ func _ready() -> void:
 	v.add_child(name_label)
 	text_label = Label.new()
 	text_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	text_label.custom_minimum_size = Vector2(636, 0)
+	text_label.custom_minimum_size = Vector2(576, 0)
 	text_label.add_theme_color_override("font_color", Color(0.95, 0.94, 0.9))
 	text_label.add_theme_font_size_override("font_size", 19)
 	v.add_child(text_label)
@@ -78,6 +78,7 @@ func _next() -> void:
 	text_label.text = str(line[1])
 	text_label.visible_characters = 0
 	shown = 0.0
+	panel.reset_size()
 	hold = HOLD_BASE + text_label.text.length() * HOLD_PER_CHAR
 	panel.visible = true
 
