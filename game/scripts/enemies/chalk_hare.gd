@@ -9,6 +9,11 @@ var t := 0.0
 var wander_dir := Vector3.FORWARD
 var lunge_dir := Vector3.ZERO
 var _hit_done := false
+## Lunge lane: a pink strip on the ground showing where the lunge will go, drawn during the wind-up (P1 gap:
+## readable telegraphs). It fills in as the wind-up runs out, so the dodge timing can be read from it.
+var lane: MeshInstance3D
+var _lane_mat: StandardMaterial3D
+const LANE_LEN := 3.1 # 11 m/s * 0.28 s lunge
 
 func _init() -> void:
 	max_hp = 30.0
@@ -49,10 +54,33 @@ func _build_body() -> Shape3D:
 	eye.radius = 0.05
 	eye.height = 0.1
 	add_part(eye, Vector3(0.1, 0.66, 0.47), Vector3.ZERO, Fx.unshaded(Color(0.15, 0.1, 0.2)))
+	_lane_mat = StandardMaterial3D.new()
+	_lane_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_lane_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_lane_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_lane_mat.albedo_color = Color(TELL_COLOR, 0.0)
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(0.75, LANE_LEN)
+	lane = MeshInstance3D.new()
+	lane.mesh = pm
+	lane.material_override = _lane_mat
+	lane.position = Vector3(0, 0.04, LANE_LEN * 0.5 + 0.2)
+	lane.visible = false
+	add_child(lane)
 	var s := CapsuleShape3D.new()
 	s.radius = 0.35
 	s.height = 0.9
 	return s
+
+func _update_lane() -> void:
+	if not lane:
+		return
+	lane.visible = state == WINDUP
+	if lane.visible:
+		# Lane follows the aim, not the squashed body; alpha ramps up so the last moment is the brightest.
+		lane.rotation.y = atan2(lunge_dir.x, lunge_dir.z)
+		lane.position = Vector3(lunge_dir.x, 0, lunge_dir.z) * (LANE_LEN * 0.5 + 0.2) + Vector3(0, 0.04, 0)
+		_lane_mat.albedo_color.a = lerpf(0.25, 0.75, clampf(1.0 - t / 0.45, 0.0, 1.0))
 
 func _think(delta: float) -> void:
 	var p := find_player()
@@ -106,6 +134,23 @@ func _think(delta: float) -> void:
 			_move(Vector3.ZERO, delta)
 			if t <= 0.0:
 				state = CHASE
+
+## A strong hit (light finisher or heavy, knockback >= 9) breaks a wind-up: the lunge is cancelled.
+func _on_hit(amount: float, kb: Vector3, source: Node) -> void:
+	super(amount, kb, source)
+	if state == WINDUP and kb.length() >= 9.0:
+		state = RECOVER
+		t = 0.6
+		body_root.scale = Vector3.ONE
+		Fx.text(get_parent(), global_position + Vector3(0, 1.1, 0), "break", Color(1.0, 0.8, 0.6))
+
+func _physics_process(delta: float) -> void:
+	super(delta)
+	if health.is_dead() or stagger > 0.0:
+		if lane:
+			lane.visible = false
+		return
+	_update_lane()
 
 func _move(v: Vector3, delta: float) -> void:
 	velocity.x = lerpf(velocity.x, v.x, clampf(8.0 * delta, 0, 1))

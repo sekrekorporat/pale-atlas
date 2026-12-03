@@ -10,23 +10,18 @@ var player: Player
 var _t := 0.0
 var _last_hp := -1.0
 var hurt_flash: ColorRect
-var pause_card: Label
+## Pause menu (P1 gap): Esc / Start, or the mouse being released, opens it. Resume · Return to waystone · controls.
+var pause_card: PanelContainer
+var resume_btn: Button
+var waystone_btn: Button
+var _forced := false
 var _was_captured := false
 var intro: Label
 const INTRO := "Beyond the beam of the Lamp, the world is going white.\nRoads, rivers, whole towns — and then the words for them.\n\nTeo carries an ember to the old waystone."
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	pause_card = Label.new()
-	pause_card.text = "— paused —\nclick to return"
-	pause_card.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	pause_card.set_anchors_preset(Control.PRESET_CENTER)
-	pause_card.position = Vector2(560, 330)
-	pause_card.size = Vector2(160, 60)
-	pause_card.add_theme_color_override("font_outline_color", Color(0.1, 0.1, 0.12))
-	pause_card.add_theme_constant_override("outline_size", 6)
-	pause_card.add_theme_font_size_override("font_size", 22)
-	pause_card.visible = false
+	_build_menu()
 	hurt_flash = ColorRect.new()
 	hurt_flash.set_anchors_preset(Control.PRESET_FULL_RECT)
 	hurt_flash.color = Color(0.55, 0.12, 0.2, 0.0)
@@ -79,19 +74,83 @@ func _bar(color: Color, size: Vector2) -> ProgressBar:
 	b.add_theme_stylebox_override("background", bg)
 	return b
 
-## Pause when the mouse is released (Esc, or the browser tab losing pointer lock) after it was captured once.
-func _unhandled_input(event: InputEvent) -> void:
-	if get_tree().paused and event is InputEventMouseButton and event.pressed:
+func _build_menu() -> void:
+	pause_card = PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.08, 0.08, 0.1, 0.82)
+	sb.border_color = Color(0.93, 0.9, 0.82, 0.6)
+	sb.set_border_width_all(1)
+	sb.set_content_margin_all(22)
+	pause_card.add_theme_stylebox_override("panel", sb)
+	pause_card.position = Vector2(440, 190)
+	pause_card.custom_minimum_size = Vector2(400, 0)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	pause_card.add_child(v)
+	var title := Label.new()
+	title.text = "— the lamp is shaded —"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 22)
+	title.add_theme_color_override("font_color", Color(0.96, 0.94, 0.88))
+	v.add_child(title)
+	resume_btn = Button.new()
+	resume_btn.text = "Resume"
+	resume_btn.pressed.connect(resume)
+	v.add_child(resume_btn)
+	waystone_btn = Button.new()
+	waystone_btn.text = "Return to the last waystone"
+	waystone_btn.pressed.connect(return_to_waystone)
+	v.add_child(waystone_btn)
+	var keys := Label.new()
+	keys.text = "WASD move · Space jump · Shift dodge\nLMB/J light · RMB/K heavy · E ember\nTab lock-on · Q switch target · Esc menu\nPad: X light · Y heavy · B dodge · RB ember · R3 lock"
+	keys.add_theme_font_size_override("font_size", 14)
+	keys.add_theme_color_override("font_color", Color(0.8, 0.78, 0.72))
+	keys.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(keys)
+	pause_card.visible = false
+
+func is_menu_open() -> bool:
+	return pause_card.visible
+
+func open_menu() -> void:
+	_forced = true
+
+func resume() -> void:
+	_forced = false
+	if _was_captured:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if get_tree():
+		get_tree().paused = false
+	pause_card.visible = false
+
+func return_to_waystone() -> void:
+	if is_instance_valid(player) and not player.health.is_dead():
+		player.respawn()
+	resume()
+
+## Pause when the mouse is released (Esc, or the browser tab losing pointer lock) after it was captured once,
+## or when Esc / Start is pressed (pads never capture the mouse). Esc / Start again resumes.
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("pause"):
+		if get_tree().paused:
+			resume()
+		else:
+			open_menu()
+		get_viewport().set_input_as_handled()
+		return
+	if get_tree().paused and event is InputEventMouseButton and event.pressed:
+		resume()
 		get_viewport().set_input_as_handled()
 
 func _process(delta: float) -> void:
 	var captured := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 	if captured:
 		_was_captured = true
-	var want_pause := _was_captured and not captured
+	var want_pause := _forced or (_was_captured and not captured)
 	if get_tree().paused != want_pause:
 		get_tree().paused = want_pause
+		if want_pause:
+			resume_btn.grab_focus.call_deferred() # pads/keyboard can pick an option
 	pause_card.visible = want_pause
 	_t += delta
 	if not is_instance_valid(player):

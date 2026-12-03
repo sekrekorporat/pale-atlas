@@ -1,0 +1,59 @@
+## G1 feel checks: hare lunge lane shows during the wind-up and points at the player; a heavy-strength hit
+## breaks the wind-up; the pause menu opens/closes, pauses the tree and "return to waystone" respawns.
+extends Node
+
+var fails: Array[String] = []
+
+func check(name: String, ok: bool) -> void:
+	print(("ok   " if ok else "FAIL ") + name)
+	if not ok:
+		fails.append(name)
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	var arena := main.get_node("Arena")
+	arena.process_mode = Node.PROCESS_MODE_DISABLED
+	add_child(main)
+	var player := main.get_node("Player") as Player
+	var hud := main.get_node("HUD")
+	await get_tree().physics_frame
+	player.global_position = Vector3(30, 1, 30)
+	await get_tree().physics_frame
+	var hare := ChalkHare.new()
+	main.add_child(hare)
+	hare.global_position = player.global_position + Vector3(2.0, 0, 0)
+	var saw_lane := false
+	var lane_dir_ok := false
+	for i in 60:
+		await get_tree().physics_frame
+		player.iframes = 1.0
+		if hare.state == ChalkHare.WINDUP and hare.lane.visible:
+			saw_lane = true
+			var to_p := (player.global_position - hare.global_position)
+			to_p.y = 0
+			var lane_off := hare.lane.position
+			lane_off.y = 0
+			lane_dir_ok = lane_off.normalized().dot(to_p.normalized()) > 0.8
+			break
+	check("lane visible in wind-up", saw_lane)
+	check("lane points at player", lane_dir_ok)
+	hare.health.max_hp = 999.0
+	hare.health.reset()
+	hare.hurtbox.take_hit(5.0, Vector3(12, 0, 0), player, 1)
+	check("strong hit breaks wind-up", hare.state == ChalkHare.RECOVER)
+	await get_tree().physics_frame
+	check("lane hidden after break", not hare.lane.visible)
+	# Pause menu
+	player.spawn_point = Vector3(0, 0, 0)
+	player.global_position = Vector3(20, 1, 20)
+	hud.open_menu()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	check("menu opens + pauses", hud.is_menu_open() and get_tree().paused)
+	hud.return_to_waystone()
+	await get_tree().process_frame
+	check("return to waystone", player.global_position.distance_to(Vector3(0, 0.5, 0)) < 1.0)
+	check("resumed", not get_tree().paused and not hud.is_menu_open())
+	print("PASS" if fails.is_empty() else "FAIL " + str(fails))
+	get_tree().quit(0 if fails.is_empty() else 1)
