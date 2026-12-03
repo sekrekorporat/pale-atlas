@@ -21,6 +21,7 @@ var _mats: Array[StandardMaterial3D] = []
 var _flash := 0.0
 ## Telegraph: while > 0 the body pulses pink before an attack, so players can read it and dodge.
 var _tell := 0.0
+var _punch: Tween
 var _base_em: Array[Color] = []
 const TELL_COLOR := Color(1.0, 0.42, 0.55)
 
@@ -125,8 +126,18 @@ func _on_hit(amount: float, kb: Vector3, _source: Node) -> void:
 	knock = Vector3(kb.x, 0, kb.z)
 	stagger = maxf(stagger, 0.18 + kb.length() * 0.02)
 	Fx.number(get_parent(), global_position + Vector3(0, 1.4, 0), amount)
+	# Hit reaction: a quick squash-and-recoil punch on the body (skipped if this hit killed it).
+	if not health.is_dead():
+		if _punch and _punch.is_valid():
+			_punch.kill()
+		_punch = create_tween()
+		var squash := clampf(0.1 + kb.length() * 0.015, 0.1, 0.3)
+		_punch.tween_property(body_root, "scale", Vector3(1.0 + squash, 1.0 - squash, 1.0 + squash), 0.04)
+		_punch.tween_property(body_root, "scale", Vector3.ONE, 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 func _on_died() -> void:
+	if _punch and _punch.is_valid():
+		_punch.kill()
 	defeated.emit(self)
 	collision_layer = 0
 	hurtbox.set_deferred("monitorable", false)

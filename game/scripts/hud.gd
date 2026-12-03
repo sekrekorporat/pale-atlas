@@ -152,6 +152,7 @@ func _process(delta: float) -> void:
 		if want_pause:
 			resume_btn.grab_focus.call_deferred() # pads/keyboard can pick an option
 	pause_card.visible = want_pause
+	info.visible = not want_pause # the menu has its own controls list
 	_t += delta
 	if not is_instance_valid(player):
 		player = get_tree().get_first_node_in_group("player") as Player
