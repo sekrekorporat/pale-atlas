@@ -82,6 +82,11 @@ const SWORD_OUT_TIME := 5.0
 var sword_out_t := 0.0
 const MODEL := "res://assets/characters/teo/teo.gltf"
 const MODEL_SCALE := 0.93
+## Ground speed (m/s) at which each locomotion clip's planted foot stands still, measured with
+## tools/assets/stride_speed.py (× MODEL_SCALE). Playback speed = real speed / this, so feet do not slide.
+const STRIDE_WALK := 0.95
+const STRIDE_JOG := 5.6
+const STRIDE_SPRINT := 7.4
 ## light 1-3 and heavy: [clip, speed, start time]. Timed by eye so the swing lands in the active window.
 const ATTACK_CLIPS := {
 	"light1": ["Sword_Regular_A", 1.15, 0.0], "light2": ["Sword_Regular_B", 1.3, 0.0],
@@ -658,12 +663,12 @@ func _animate_model(flat_speed: float) -> void:
 		State.MOVE:
 			if flat_speed < 0.35:
 				model.play("Sword_Idle" if sword_out_t > 0.0 else "Idle", 0.25)
-			elif flat_speed < 2.4:
-				model.play("Walk", 0.2, clampf(flat_speed / 1.5, 0.6, 1.6))
-			elif flat_speed < 5.0:
-				model.play("Jog_Fwd", 0.18, clampf(flat_speed / 3.6, 0.7, 1.4))
+			elif flat_speed < 2.0:
+				model.play("Walk", 0.2, clampf(flat_speed / STRIDE_WALK, 0.7, 1.9))
+			elif flat_speed < 6.0:
+				model.play("Jog_Fwd", 0.18, clampf(flat_speed / STRIDE_JOG, 0.55, 1.2))
 			else:
-				model.play("Sprint", 0.18, clampf(flat_speed / 7.2, 0.8, 1.2))
+				model.play("Sprint", 0.18, clampf(flat_speed / STRIDE_SPRINT, 0.8, 1.2))
 		State.AIR:
 			model.play("Jump", 0.12)
 
