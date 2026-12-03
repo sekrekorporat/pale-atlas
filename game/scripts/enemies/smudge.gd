@@ -10,6 +10,11 @@ var spiral_angle := 0.0
 var spiral_tick := 0.0
 var bob := 0.0
 var strokes: Array[MeshInstance3D] = []
+## Ground warning ring: shrinks onto the smudge in the last 0.45 s before a pattern. Its colour says what comes:
+## white = fan of white shots (cut them), grey = mixed ring, violet = dark spiral (dodge). P1 gap: readable tells.
+var warn_ring: MeshInstance3D
+var _ring_mat: StandardMaterial3D
+const RING_COLORS := [Color(1, 1, 1, 0.8), Color(0.62, 0.6, 0.66, 0.8), Color(0.45, 0.2, 0.6, 0.85)]
 
 func _init() -> void:
 	max_hp = 50.0
@@ -69,6 +74,7 @@ func _think(delta: float) -> void:
 				_fire(Vector3(cos(a), 0, sin(a)), GlyphShot.DARK, 4.5)
 		return
 	cooldown -= delta
+	_update_ring()
 	if cooldown > 0.0:
 		if cooldown < 0.45:
 			telegraph(cooldown + 0.02)
@@ -87,6 +93,34 @@ func _think(delta: float) -> void:
 			spiral_angle = randf() * TAU
 	pattern += 1
 	cooldown = 2.4
+
+func _make_ring() -> void:
+	_ring_mat = StandardMaterial3D.new()
+	_ring_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_ring_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.9
+	tm.outer_radius = 1.0
+	tm.rings = 32
+	tm.ring_segments = 4
+	warn_ring = MeshInstance3D.new()
+	warn_ring.mesh = tm
+	warn_ring.material_override = _ring_mat
+	warn_ring.position = Vector3(0, 0.05, 0)
+	warn_ring.scale = Vector3(1, 0.05, 1)
+	warn_ring.visible = false
+	add_child(warn_ring)
+
+func _update_ring() -> void:
+	if not warn_ring:
+		_make_ring()
+	var on := cooldown > 0.0 and cooldown < 0.45 and spiral_time <= 0.0
+	warn_ring.visible = on
+	if on:
+		var k := cooldown / 0.45 # 1 → 0
+		var r := lerpf(0.7, 2.6, k)
+		warn_ring.scale = Vector3(r, 0.05, r)
+		_ring_mat.albedo_color = RING_COLORS[pattern % 3]
 
 func _fire(dir: Vector3, kind: int, speed: float) -> void:
 	GlyphShot.spawn(get_parent(), global_position + Vector3(0, 1.1, 0) + dir * 0.7, dir, kind, speed, 8.0)

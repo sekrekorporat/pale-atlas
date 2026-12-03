@@ -40,6 +40,10 @@ with sync_playwright() as p:
     pg.screenshot(path=f"{out}/combo.png")
     pg.keyboard.down("e"); sl(0.4); pg.keyboard.up("e"); sl(0.6)
     pg.screenshot(path=f"{out}/fight.png")
+    sl(2.5)
+    pg.screenshot(path=f"{out}/fight2.png")
+    pg.keyboard.press("Escape"); sl(1.5)
+    pg.screenshot(path=f"{out}/menu.png")
     blank = pg.evaluate("""() => { const c=document.querySelector('canvas'); if(!c) return 'no canvas';
       return c.width+'x'+c.height; }""")
     print("engine started:", started, "canvas:", blank, "load s:", round(time.time() - t0, 1))

@@ -44,6 +44,19 @@ func _ready() -> void:
 	check("strong hit breaks wind-up", hare.state == ChalkHare.RECOVER)
 	await get_tree().physics_frame
 	check("lane hidden after break", not hare.lane.visible)
+	# Smudge warning ring: appears in the last 0.45 s, colour = upcoming pattern (2 = dark spiral)
+	var sm := Smudge.new()
+	main.add_child(sm)
+	sm.global_position = player.global_position + Vector3(-6, 0, 0)
+	await get_tree().physics_frame
+	sm.pattern = 2
+	sm.cooldown = 0.3
+	await get_tree().physics_frame
+	check("smudge ring shows before pattern", sm.warn_ring.visible)
+	check("ring colour = dark spiral", sm._ring_mat.albedo_color.is_equal_approx(Smudge.RING_COLORS[2]))
+	for i in 30:
+		await get_tree().physics_frame
+	check("ring hidden after firing", not sm.warn_ring.visible)
 	# Pause menu
 	player.spawn_point = Vector3(0, 0, 0)
 	player.global_position = Vector3(20, 1, 20)
