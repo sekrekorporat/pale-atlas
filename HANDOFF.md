@@ -48,6 +48,10 @@
   it adds itself to the current scene); `story/prologue.gd` (node "Prologue" in main.tscn) places a greybox Mirela
   next to the waystone and plays original lines on beats: first waystone, wave 1 cleared, first death, wave 3 cleared
   (Arena now emits `wave_cleared(wave)`). QA: `?qa=waystone` starts beside the waystone.
+- 23:50: perfect evade (`Health.evaded` signal; a hit in the first 0.15 s of a dodge → 0.45 s slow-mo at 0.3×,
+  free ember shot, "evade" text; `player.perfect_dodges` counts them), dodge afterimages, `Fx.shards` on enemy
+  death, `Fx.text`. The test waystone starts cold (meta "lit"=false) and kindles when Teo reaches it; only lit
+  waystones heal/set respawn.
 - Next for G1: SPEC P1 open gaps (feel tuning, swing/hit visuals, enemy variety, maybe a proper dodge roll look),
   then P2 camera zones. Music autoload is the M track's job (do not touch music files).
 
