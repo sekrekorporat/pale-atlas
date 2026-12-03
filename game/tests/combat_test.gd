@@ -113,3 +113,13 @@ func run() -> void:
 	check(smudge.health.hp < before, "ember shot damages locked enemy (%.0f)" % (before - smudge.health.hp))
 	player.press("magic")
 	check(player.ember_cd > 0.0, "ember shot has a cooldown")
+
+	# waystone: becomes the respawn point and heals
+	smudge.queue_free()
+	player.lock_target = null
+	var ws := get_tree().get_first_node_in_group("waystones") as Node3D
+	player.global_position = ws.global_position + Vector3(0, -0.5, 2.0)
+	var hp_before := player.health.hp
+	await wait(1.0)
+	check(player.health.hp > hp_before, "waystone heals (%.0f -> %.0f)" % [hp_before, player.health.hp])
+	check(player.spawn_point.distance_to(ws.global_position) < 3.0, "waystone sets respawn point")

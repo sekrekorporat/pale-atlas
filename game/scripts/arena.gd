@@ -15,6 +15,20 @@ var _pending := false
 
 func _ready() -> void:
 	add_to_group("arena")
+	if _qa_flag("arena"):
+		# QA shortcut for screenshots: index.html?qa=arena (web) or `-- qa=arena` (desktop) starts in the fight.
+		await get_tree().process_frame
+		var p := get_tree().get_first_node_in_group("player") as Node3D
+		if p:
+			p.global_position = global_position + Vector3(0, 1, 7)
+
+static func _qa_flag(name: String) -> bool:
+	var args := " ".join(OS.get_cmdline_user_args())
+	if OS.has_feature("web"):
+		var q = JavaScriptBridge.eval("window.location.search", true)
+		if q is String:
+			args += " " + q
+	return args.contains("qa=" + name)
 
 func alive_count() -> int:
 	var n := 0

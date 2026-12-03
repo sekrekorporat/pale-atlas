@@ -8,8 +8,15 @@ var ember_bar: ProgressBar
 var status: Label
 var player: Player
 var _t := 0.0
+var _last_hp := -1.0
+var hurt_flash: ColorRect
 
 func _ready() -> void:
+	hurt_flash = ColorRect.new()
+	hurt_flash.set_anchors_preset(Control.PRESET_FULL_RECT)
+	hurt_flash.color = Color(0.55, 0.12, 0.2, 0.0)
+	hurt_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(hurt_flash)
 	var box := VBoxContainer.new()
 	box.position = Vector2(24, 640)
 	box.add_theme_constant_override("separation", 6)
@@ -49,6 +56,10 @@ func _process(delta: float) -> void:
 		player = get_tree().get_first_node_in_group("player") as Player
 	if player and player.health:
 		hp_bar.value = player.health.hp / player.health.max_hp
+		if _last_hp >= 0.0 and player.health.hp < _last_hp - 0.5:
+			hurt_flash.color.a = 0.28
+		_last_hp = player.health.hp
+		hurt_flash.color.a = maxf(hurt_flash.color.a - delta * 1.2, 0.0)
 		ember_bar.value = 1.0 - player.ember_cd / player.ember_cooldown
 		var lock := ""
 		if is_instance_valid(player.lock_target):

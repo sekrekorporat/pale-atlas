@@ -79,7 +79,7 @@ use_collision = true
 size = Vector3(120, 1, 120)
 material = SubResource("ground_mat")
 
-[node name="Waystone" type="CSGCylinder3D" parent="Level"]
+[node name="Waystone" type="CSGCylinder3D" parent="Level" groups=["waystones"]]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, -8)
 use_collision = true
 radius = 0.7

@@ -30,6 +30,13 @@ with sync_playwright() as p:
     pg.keyboard.down("w"); time.sleep(2.5); pg.keyboard.up("w")
     pg.keyboard.press("Space"); time.sleep(1.5)
     pg.screenshot(path=f"{out}/moved.png")
+    # Combat inputs (use ?qa=arena in the URL to start next to the enemies): lock on, light x3, heavy, ember.
+    pg.keyboard.press("Tab"); time.sleep(1.0)
+    for k in ["j", "j", "j"]:
+        pg.keyboard.down(k); time.sleep(0.4); pg.keyboard.up(k)
+    pg.screenshot(path=f"{out}/combo.png")
+    pg.keyboard.down("e"); time.sleep(0.4); pg.keyboard.up("e"); time.sleep(0.6)
+    pg.screenshot(path=f"{out}/fight.png")
     blank = pg.evaluate("""() => { const c=document.querySelector('canvas'); if(!c) return 'no canvas';
       return c.width+'x'+c.height; }""")
     print("engine started:", started, "canvas:", blank, "load s:", round(time.time() - t0, 1))

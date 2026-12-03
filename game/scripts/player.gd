@@ -223,6 +223,7 @@ func _physics_process(delta: float) -> void:
 	elif state == State.MOVE and not is_on_floor() and velocity.y < -2.0:
 		state = State.AIR
 	_update_lock()
+	_check_waystones(delta)
 	if global_position.y < -30.0:
 		respawn()
 
@@ -444,6 +445,22 @@ func respawn() -> void:
 	iframes = 1.0
 	state = State.MOVE
 	hp_changed.emit(health.hp, health.max_hp)
+
+## Standing near a lit waystone makes it the respawn point and slowly restores health (C7).
+func _check_waystones(delta: float) -> void:
+	if state == State.DEAD:
+		return
+	for w in get_tree().get_nodes_in_group("waystones"):
+		var n := w as Node3D
+		var flat := n.global_position - global_position
+		flat.y = 0.0
+		if flat.length() < 2.6:
+			var p := n.global_position
+			p.y = global_position.y
+			spawn_point = p - flat.normalized() * 1.8
+			if health.hp < health.max_hp:
+				health.heal(25.0 * delta)
+			return
 
 # ---------------------------------------------------------------- lock-on + camera
 
