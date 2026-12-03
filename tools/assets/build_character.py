@@ -158,12 +158,16 @@ def main():
         inside = np.zeros(nv, bool); inside[used] = True
         # straight hems: boundary vertices near a cut plane are moved onto it
         base = wP.copy()
+        best = np.full(nv, 0.07)  # each boundary vertex goes to its nearest cut plane, if within 7 cm
         for axis, expr in gd.get("snap", []):
             val = float(eval(expr, {"__builtins__": {}}, env))
+            dist = np.abs(y - val) if axis == "y" else np.abs(np.abs(x) - val)
+            m = bverts & (dist < best)
+            best[m] = dist[m]
             if axis == "y":
-                m = bverts & (np.abs(y - val) < 0.07); base[m, 1] = val
+                base[m, 1] = val; base[m, 0] = wP[m, 0]
             else:
-                m = bverts & (np.abs(np.abs(x) - val) < 0.07); base[m, 0] = np.sign(x[m]) * val
+                base[m, 0] = np.sign(x[m]) * val; base[m, 1] = wP[m, 1]
         # smooth (boundary fixed)
         Q = base.copy()
         lam = gd.get("lambda", 0.5)

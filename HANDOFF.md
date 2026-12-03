@@ -1,5 +1,34 @@
 # PALE ATLAS — handoff (newest session on top)
 
+## Session art01 — ART loop iteration 1, "Pipeline + Teo" (4 Dec 07:00–, developer run; Parvez: "go AAA")
+Loop files: `/work/pale-atlas-ops/loop/` (LOOP.md, PLAN.md, state.json, iter_01/{plan,dev,eval}.md, shots/).
+- **Art bible** `docs/ART.md` (mood, palette with hex values, character rules, animation rules, guard-rails).
+- **Asset pipeline** `tools/assets/` (README there): `itch_get.py` (free itch.io packs without an account),
+  `gltfio.py`, `build_character.py` (recipe → dressed character: clothes are skinned shell meshes generated from the
+  body by bone weights + height, body slimmed, hair merged, skin under clothes removed), `build_anims.py`
+  (world-space retarget of the animation library onto the base rig), `build_all.sh`, `preview.gd` (turnaround),
+  `look.sh` (in-game PNGs in ~1–2 min with native Godot + llvmpipe under Xvfb; `game/dev/look.tscn`).
+  Raw packs (CC0, Quaternius: Universal Base Characters, Universal Animation Library 1 + 2) are in
+  `/work/pale-atlas-assets-src`, not in git. CREDITS.md has all three.
+- **Teo** `game/assets/characters/teo/` (≈14.8k tris, 65 bones, skin 1K albedo/normal/roughness; jacket, trousers,
+  boots, belt, bracers, ember scarf from `tools/assets/recipes/teo.json`), clips in
+  `game/assets/characters/anims/humanoid_anims.gltf` (31 clips, 1.5 MB). Godot drops the `_Loop` suffix: the clips
+  are `Idle`, `Walk`, `Jog_Fwd`, `Sprint`, `Jump`, `Idle_Talking`, `Sitting_Idle`, ...
+- **Code**: `scripts/actors/humanoid.gd` (class Humanoid: `create(path, scale)`, `play(clip, blend, speed, from,
+  restart)`, `attach(bone)`, one shared AnimationLibrary), `scripts/actors/wickblade.gd` (sword + courier lantern
+  from primitives). `player.gd`: `_build_model()` hides the capsule (`Body/Mesh`, `Body/Nose`, old box blade stay in
+  the scenes, hidden), `_animate_model()` picks Idle/Walk/Jog/Sprint/Jump by state + speed, one-shots start with
+  their state (`ATTACK_CLIPS` table, Roll, Hit_Chest, Death01). The wickblade is slung on the back
+  (`spine_03`) and drawn into `hand_r` on attack/hit for `SWORD_OUT_TIME` 5 s (`Sword_Idle` while out).
+  Hit logic, windows and the slash arc are unchanged. Dodge no longer squashes the body or leaves capsule ghosts.
+- Glow enabled in the three scene environments (ember, lantern and waystones bloom).
+- Test: `tests/anim_test.tscn` (33 checks: rig, clips, state → clip for idle/run/air/light/heavy/dodge/hurt/dead,
+  draw + sheathe). All older tests unchanged and green.
+- **Not done / next (iteration 2 = combat animation pass)**: swing clips are only time-scaled by eye
+  (`ATTACK_CLIPS`), not frame-matched to wind-up/active/recover; no Jump_Start/Jump_Land; roll is the middle of
+  `Roll` at 2.6×; no mesh afterimage; garments are flat PBR colours (fabric detail maps planned for iteration 3);
+  Teo's face is the pack's adult male face; Mirela/NPCs/enemies are still greybox.
+
 ## Session show1 — clip recorder + demo driver (4 Dec 06:49–07:30, background job for Parvez msg 36448)
 Scope note: this run was cut to "record + post clips only" at ~06:58 because the art pass (Parvez msgs 36461/36463:
 human-like characters, real scenery) now runs as its own developer ⇄ evaluator loop (/work/pale-atlas-ops/loop/LOOP.md).
