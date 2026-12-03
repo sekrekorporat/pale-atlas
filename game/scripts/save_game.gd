@@ -7,6 +7,7 @@ extends Node
 const VERSION := 1
 const HUB := "res://scenes/thistlecombe.tscn"
 const FIELD := "res://scenes/main.tscn"
+const BELFRY := "res://scenes/belfry.tscn"
 const TITLE := "res://scenes/title.tscn"
 
 var path := "user://pale_atlas_save.json"

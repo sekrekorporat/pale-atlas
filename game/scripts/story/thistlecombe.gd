@@ -211,6 +211,10 @@ static func quest_lines() -> PackedStringArray:
 		out.append("· Light the Saltgrass waystone (west road)")
 	else:
 		out.append("· Saltgrass waystone lit ✓")
+		if Save.flag("chapter1_done"):
+			out.append("· Drowned Belfry cleared ✓")
+		else:
+			out.append("· Clear the Drowned Belfry (north road from the waystone)")
 	if Save.flag("bell_quest"):
 		out.append("· Find Tamsin's boat bell (marsh)")
 	return out

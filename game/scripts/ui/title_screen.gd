@@ -1,6 +1,6 @@
 ## Title screen (SPEC S5): "PALE ATLAS", New game / Continue / Options. Music autoload plays the title cue (scene
 ## name). Continue is greyed out without a save. Options: music volume and a "delete save" button.
-## QA: any ?qa=<flag> skips the title (arena/waystone/side/top → field, hub → Thistlecombe) so old QA URLs keep working.
+## QA: any ?qa=<flag> skips the title (arena/waystone/side/top → field, hub → Thistlecombe, belfry/moth → Drowned Belfry) so old QA URLs keep working.
 extends Control
 
 var new_btn: Button
@@ -81,6 +81,10 @@ func _button(parent: Node, text: String, cb: Callable) -> Button:
 	return b
 
 func _qa_redirect() -> bool:
+	for f in ["belfry", "moth"]:
+		if Arena._qa_flag(f):
+			get_tree().call_deferred("change_scene_to_file", Save.BELFRY)
+			return true
 	if Arena._qa_flag("hub"):
 		get_tree().call_deferred("change_scene_to_file", Save.HUB)
 		return true

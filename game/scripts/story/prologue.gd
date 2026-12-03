@@ -150,6 +150,13 @@ func _process(_delta: float) -> void:
 	if player.global_position.z > HOME_Z and travel_home and get_tree().current_scene == get_parent():
 		travel_home = false
 		Save.travel(Save.HUB)
+	# North road to the Drowned Belfry (G4), open once the waystone is lit.
+	if player.global_position.z < BELFRY_Z and travel_home and get_tree().current_scene == get_parent():
+		if Save.flag("saltgrass_lit"):
+			travel_home = false
+			Save.travel(Save.BELFRY)
+		else:
+			player.global_position.z = BELFRY_Z + 1.5
 	if not done.has("waystone"):
 		for w in get_tree().get_nodes_in_group("waystones"):
 			if (w as Node3D).global_position.distance_to(player.global_position) < 4.0:
@@ -211,6 +218,7 @@ func _colour_flood(at: Vector3, instant: bool) -> void:
 
 # ---------- the road back to Thistlecombe (south edge of the Downs) ----------
 const HOME_Z := 52.0
+const BELFRY_Z := -56.0
 var travel_home := true
 
 func _road_home() -> void:
@@ -228,3 +236,15 @@ func _road_home() -> void:
 	sign.modulate = Color(0.15, 0.15, 0.17, 0.85)
 	sign.position = Vector3(2.2, 1.6, 46)
 	get_parent().add_child.call_deferred(sign)
+	var north := CSGBox3D.new()
+	north.size = Vector3(3, 0.02, 30)
+	north.position = Vector3(0, 0.011, -44)
+	north.material = m
+	get_parent().add_child.call_deferred(north)
+	var sign2 := Label3D.new()
+	sign2.text = "Drowned Belfry ↑"
+	sign2.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	sign2.font_size = 56
+	sign2.modulate = Color(0.15, 0.15, 0.17, 0.85)
+	sign2.position = Vector3(2.2, 1.6, -34)
+	get_parent().add_child.call_deferred(sign2)

@@ -1,0 +1,122 @@
+## P3 part 2 checks (SPEC S3, S4): Drowned Belfry top-down camera, brazier order puzzle (wrong order resets, right
+## order drains the water and drops the gate), satchel gated by the water, Choir Moth wake-up, phase 1 immunity +
+## ember stun, phase 2 bell shockwave (hits on the floor, jump clears it), phase 3 floor collapse into the side-view
+## shaft, death → flags, Mirela line, chapter-end card, quest log.
+extends Node
+
+var fails: Array[String] = []
+
+func check(name: String, ok: bool) -> void:
+	print(("ok   " if ok else "FAIL ") + name)
+	if not ok:
+		fails.append(name)
+
+func frames(n: int) -> void:
+	for i in n:
+		await get_tree().physics_frame
+
+func _ready() -> void:
+	Save.path = "user://belfry_test_save.json"
+	Save.delete()
+	Save.data = Save._fresh()
+	var scene: Node = load("res://scenes/belfry.tscn").instantiate()
+	var bel := scene.get_node("Belfry")
+	bel.spawn_enemies = false
+	bel.travel_enabled = false
+	add_child(scene)
+	var player := scene.get_node("Player") as Player
+	await frames(3)
+	await get_tree().process_frame
+	check("player at entrance", player.global_position.distance_to(bel.ENTRANCE) < 1.5)
+	player.global_position = Vector3(0, 1, -8)
+	await frames(50)
+	check("top-down camera in the nave", player.camera_mode_name() == "top")
+	check("3 braziers", bel.braziers.size() == 3)
+	# satchel before draining
+	bel.pick_up_satchel()
+	check("satchel blocked by water", not Save.flag("belfry_satchel"))
+	# wrong order
+	bel.light(0)
+	bel.light(2)
+	check("wrong order puts all out", not bel.braziers[0]["lit"] and not bel.braziers[2]["lit"] and bel.next_brazier == 0)
+	check("not drained yet", not bel.is_drained() and bel.gate.use_collision)
+	# prompt + use by proximity
+	player.global_position = bel.BRAZIERS[0] + Vector3(0, 1, 1.4)
+	await get_tree().process_frame
+	check("prompt near brazier I", bel.nearest_use() == "brazier0" and (bel.prompt.visible or bel._dialogue_busy()))
+	bel.use(bel.nearest_use())
+	bel.light(1)
+	bel.light(2)
+	check("right order drains", bel.is_drained() and not bel.gate.use_collision)
+	await frames(160)
+	check("water level down", bel.water.position.y < 0.0)
+	bel.pick_up_satchel()
+	check("satchel picked up", Save.flag("belfry_satchel") and not bel.satchel.visible)
+	await frames(2)
+	# walk up into the chamber -> boss
+	player.global_position = Vector3(0, 1, -26)
+	await frames(3)
+	check("boss wakes in the chamber", bel.boss_started and is_instance_valid(bel.moth))
+	var moth: ChoirMoth = bel.moth
+	check("moth in boss group", moth.is_in_group("boss"))
+	await frames(10)
+	check("camera back to orbit", player.camera_mode_name() == "orbit")
+	var hp0: float = moth.health.hp
+	check("phase 1: sword can't reach it", not moth.hurtbox.take_hit(20.0, Vector3.ZERO, player, 1) and moth.health.hp == hp0)
+	var ember := EmberShot.spawn(scene, moth.global_position + Vector3(0, 3, 0), Vector3.DOWN, null)
+	moth._on_evaded(ember)
+	check("ember stuns it", moth.is_stunned())
+	check("stunned: hits land", moth.hurtbox.take_hit(20.0, Vector3.ZERO, player, 1) and moth.health.hp < hp0)
+	await frames(30)
+	check("stunned moth drops low", moth.global_position.y < bel.CHAMBER.y + 2.0)
+	# push into phase 2
+	moth.health.hurt(moth.health.hp - moth.health.max_hp * 0.6, player)
+	check("phase 2", moth.phase == 2 and not moth.health.invulnerable)
+	player.health.reset()
+	player.iframes = 0.0
+	player.global_position = bel.CHAMBER + Vector3(4, 1, 0)
+	player.velocity = Vector3.ZERO
+	moth.ring_bell()
+	var hp_p: float = player.health.hp
+	await frames(40)
+	check("bell shockwave hits Teo on the floor", player.health.hp < hp_p)
+	player.health.reset()
+	player.iframes = 0.0
+	player.global_position = bel.CHAMBER + Vector3(4, 1, 0)
+	moth.ring_bell()
+	moth.ring_cd = 99.0
+	await frames(12)
+	player.global_position.y = bel.CHAMBER.y + 3.0 # mid-jump as the wave passes
+	player.velocity = Vector3.ZERO
+	hp_p = player.health.hp
+	await frames(8)
+	check("jumping clears the shockwave", moth.waves.size() > 0 and not moth.waves[-1]["hit"])
+	# phase 3: floor collapse
+	moth.health.hurt(moth.health.hp - moth.health.max_hp * 0.3, player)
+	check("phase 3", moth.phase == 3)
+	await frames(80)
+	check("Teo dropped into the shaft", bel.collapsed and player.global_position.y < bel.LANE.y + 3.0)
+	check("side-view camera in the shaft", player.camera_mode_name() == "side")
+	check("moth follows onto the lane", absf(moth.global_position.z - bel.LANE.z) < 0.1 and moth.global_position.y < bel.LANE.y + 5.0)
+	# kill it
+	var ended := []
+	bel.chapter_ended.connect(func(): ended.append(true))
+	moth.health.hurt(moth.health.hp + 1.0, player)
+	await frames(3)
+	check("moth down flag", Save.flag("belfry_moth_down") and Save.flag("mirela_joined"))
+	check("Mirela's line plays", (get_tree().get_first_node_in_group("dialogue_box") as DialogueBox).panel.visible)
+	await frames(400)
+	check("chapter-end card", ended.size() == 1 and bel.end_card != null and Save.flag("chapter1_done"))
+	var ql: PackedStringArray
+	Save.set_flag("has_lantern")
+	Save.set_flag("saltgrass_lit")
+	ql = load("res://scripts/story/thistlecombe.gd").quest_lines()
+	check("quest log: belfry cleared", "\n".join(ql).contains("Belfry cleared"))
+	scene.queue_free()
+	await get_tree().process_frame
+	Save.delete()
+	if fails.is_empty():
+		print("PASS")
+	else:
+		print("FAILED: ", fails)
+	get_tree().quit(0 if fails.is_empty() else 1)

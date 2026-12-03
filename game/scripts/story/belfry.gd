@@ -1,0 +1,532 @@
+## The Drowned Belfry (SPEC S3/S4, docs/STORY.md "Dungeon" + "Boss"). Greybox built in code, like Thistlecombe.
+## - Flooded nave + vestry under one TOP CameraZone (second camera-mode switch). Water to the knees, floating pews.
+## - Brazier puzzle: three braziers with I / II / III cut into their plinths. Light them (F, the lantern) in that
+##   order and the water drains and the stair gate drops; a wrong one hisses and puts them all out.
+## - Lore find: the courier's satchel (N.H.) in the vestry, reachable once the water is down.
+## - Bell chamber (orbit camera, broken roof): entering wakes the Choir Moth (scripts/enemies/choir_moth.gd).
+##   Phase 3 drops the floor: everyone falls into the shaft below, a SIDE CameraZone lane over the flooded nave.
+## - Death: the moth's lines drift up through the roof; Mirela's line; chapter-end card (F → Thistlecombe).
+## Flags: belfry_water_low, belfry_satchel, belfry_moth_down, chapter1_done, mirela_joined.
+extends Node3D
+
+signal puzzle_solved
+signal chapter_ended
+
+const ENTRANCE := Vector3(0, 1, 1.5)
+const CHAMBER := Vector3(0, 0, -33)
+const CHAMBER_Z := -24.0
+const LANE := Vector3(0, -14, -33)
+const EXIT_Z := 3.6
+const USE_RANGE := 2.4
+## Plinth marks, in the order the braziers must be lit (index = order).
+const BRAZIERS := [Vector3(5.5, 0, -15), Vector3(-5.5, 0, -4), Vector3(-5.5, 0, -15)]
+const MARKS := ["I", "II", "III"]
+const SATCHEL_POS := Vector3(11, 0, -9)
+
+const LINES := {
+	"enter": [
+		["Teo", "Water to the knees. The pews are floating."],
+		["Teo", "Three braziers. Someone cut marks into the stone. One, two, three."],
+	],
+	"wrong": [["Teo", "The water hissed and took all of them. In order, then."]],
+	"drained": [["Teo", "The water's going down. Like something pulled a plug in the floor."]],
+	"satchel_wet": [["Teo", "Something under the water in there. Leather. I'll need the water lower."]],
+	"satchel": [
+		["Teo", "A courier's satchel. Older than me. Older than Mirela's floor, maybe."],
+		["Teo", "Initials on the flap. N. H."],
+		["Teo", "A letter inside, addressed to \"A.\""],
+		["Letter", "\"...the stones are warm when they shouldn't be. I've stopped counting villages. If the light is the thing that's hungry, then—\""],
+		["Teo", "Then what?"],
+	],
+	"boss": [["Teo", "...It's drawing itself. Every eye on those wings is looking at the lantern."]],
+	"down": [
+		["Teo", "Its lines aren't fading. They're drifting. Out through the roof. Toward the white."],
+		["Mirela", "...Write that down."],
+		["Mirela", "No. Don't."],
+	],
+}
+
+## Tests turn these off (no smudges, no scene changes).
+var spawn_enemies := true
+var travel_enabled := true
+
+var player: Player
+var braziers: Array[Dictionary] = []
+var next_brazier := 0
+var water: MeshInstance3D
+var gate: CSGBox3D
+var satchel: Node3D
+var chamber: Node3D
+var moth: ChoirMoth
+var boss_started := false
+var collapsed := false
+var prompt: Label
+var end_card: CanvasLayer
+var _said := {}
+var _flash: ColorRect
+
+func _ready() -> void:
+	_build_world()
+	_build_ui()
+	await get_tree().process_frame
+	player = get_tree().get_first_node_in_group("player") as Player
+	if is_inside_tree() and get_tree().current_scene == get_parent():
+		Save.enter_area(Save.BELFRY)
+	if player:
+		player.global_position = ENTRANCE
+		player.spawn_point = ENTRANCE
+	if Save.flag("belfry_water_low"):
+		_drain(true)
+	if Arena._qa_flag("moth") and player:
+		_drain(true)
+		player.global_position = Vector3(0, 1, -22)
+	if spawn_enemies and not Save.flag("belfry_water_low"):
+		for p in [Vector3(1.5, 0.2, -9), Vector3(-2.5, 0.2, -16)]:
+			var s := Smudge.new()
+			add_child(s)
+			s.global_position = p
+	_area_card("The Drowned Belfry")
+	if not Save.flag("belfry_water_low"):
+		say("enter")
+
+# ---------- world ----------
+func _mat(c: Color, alpha := 1.0) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(c.r, c.g, c.b, alpha)
+	m.roughness = 1.0
+	if alpha < 1.0:
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	return m
+
+func _box(parent: Node, pos: Vector3, size: Vector3, c: Color, collide := true) -> CSGBox3D:
+	var b := CSGBox3D.new()
+	b.size = size
+	b.position = pos
+	b.use_collision = collide
+	b.material = _mat(c)
+	parent.add_child(b)
+	return b
+
+const STONE := Color(0.42, 0.41, 0.4)
+const DARK_STONE := Color(0.3, 0.3, 0.31)
+
+func _build_world() -> void:
+	# Nave (x -8..8, z 2..-20) + vestry (x 8..14, z -6..-12).
+	_box(self, Vector3(0, -0.5, -9), Vector3(16, 1, 22), DARK_STONE)
+	_box(self, Vector3(11, -0.5, -9), Vector3(6, 1, 6), DARK_STONE)
+	_box(self, Vector3(-8.3, 2, -9), Vector3(0.6, 4, 22), STONE)
+	_box(self, Vector3(8.3, 2, -2.5), Vector3(0.6, 4, 9), STONE)     # east wall, south of the vestry door
+	_box(self, Vector3(8.3, 2, -16), Vector3(0.6, 4, 8), STONE)      # east wall, north of it
+	_box(self, Vector3(11, 2, -5.7), Vector3(6, 4, 0.6), STONE)      # vestry walls
+	_box(self, Vector3(11, 2, -12.3), Vector3(6, 4, 0.6), STONE)
+	_box(self, Vector3(14.3, 2, -9), Vector3(0.6, 4, 7.2), STONE)
+	_box(self, Vector3(-5, 2, 2.3), Vector3(6, 4, 0.6), STONE)       # south wall, entrance gap x -2..2
+	_box(self, Vector3(5, 2, 2.3), Vector3(6, 4, 0.6), STONE)
+	_box(self, Vector3(-4.75, 2, -20.3), Vector3(6.5, 4, 0.6), STONE) # north wall, stair gap x -1.5..1.5
+	_box(self, Vector3(4.75, 2, -20.3), Vector3(6.5, 4, 0.6), STONE)
+	gate = _box(self, Vector3(0, 1.5, -20.3), Vector3(3, 3, 0.4), Color(0.25, 0.22, 0.2))
+	# Stair passage up to the bell chamber.
+	_box(self, Vector3(0, -0.5, -22), Vector3(3, 1, 4), DARK_STONE)
+	_box(self, Vector3(-1.8, 1.5, -22), Vector3(0.6, 3, 4), STONE)
+	_box(self, Vector3(1.8, 1.5, -22), Vector3(0.6, 3, 4), STONE)
+	# Water (knee height) + floating pews.
+	water = MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(22, 22)
+	water.mesh = pm
+	water.material_override = _mat(Color(0.33, 0.4, 0.42), 0.55)
+	water.position = Vector3(3, 0.55, -9)
+	add_child(water)
+	for i in 6:
+		var pew := _box(water, Vector3(-4.5 + (i % 2) * 7.5 - 3, 0.05, -4.0 - i * 2.2), Vector3(3.2, 0.25, 0.7),
+			Color(0.36, 0.28, 0.2), false)
+		pew.rotation_degrees.y = [8, -14, 21, -5, 12, -26][i]
+	# TOP camera over the nave and vestry.
+	var zone := CameraZone.new()
+	zone.mode = CameraZone.Mode.TOP
+	zone.size = Vector3(23, 6, 22)
+	zone.top_height = 15.0
+	zone.top_back = 6.0
+	zone.show_floor = false
+	zone.qa_name = "belfry_top"
+	zone.position = Vector3(3, 0, -9)
+	add_child(zone)
+	for i in BRAZIERS.size():
+		_make_brazier(i)
+	_make_satchel()
+	_build_chamber()
+	_build_shaft()
+
+func _make_brazier(order: int) -> void:
+	var root := Node3D.new()
+	root.position = BRAZIERS[order]
+	add_child(root)
+	_box(root, Vector3(0, 0.5, 0), Vector3(0.8, 1.0, 0.8), STONE)
+	var bowl := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.55
+	cm.bottom_radius = 0.3
+	cm.height = 0.3
+	bowl.mesh = cm
+	bowl.material_override = _mat(Color(0.2, 0.19, 0.18))
+	bowl.position = Vector3(0, 1.15, 0)
+	root.add_child(bowl)
+	var mark := Label3D.new()
+	mark.text = MARKS[order]
+	mark.font_size = 64
+	mark.modulate = Color(0.9, 0.88, 0.82)
+	mark.position = Vector3(0, 0.6, 0.41)
+	root.add_child(mark)
+	var flame := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.28
+	sm.height = 0.7
+	flame.mesh = sm
+	flame.material_override = Fx.unshaded(Color(1.0, 0.72, 0.35), 3.0)
+	flame.position = Vector3(0, 1.55, 0)
+	flame.visible = false
+	root.add_child(flame)
+	var light := OmniLight3D.new()
+	light.light_color = Color(1, 0.7, 0.35)
+	light.omni_range = 6.0
+	light.light_energy = 1.4
+	light.position = Vector3(0, 1.8, 0)
+	light.visible = false
+	root.add_child(light)
+	braziers.append({"node": root, "flame": flame, "light": light, "lit": false})
+
+func _make_satchel() -> void:
+	satchel = Node3D.new()
+	satchel.position = SATCHEL_POS
+	add_child(satchel)
+	var bag := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.7, 0.35, 0.5)
+	bag.mesh = bm
+	bag.material_override = _mat(Color(0.42, 0.27, 0.15))
+	bag.position = Vector3(0, 0.18, 0)
+	satchel.add_child(bag)
+	var strap := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.38
+	tm.outer_radius = 0.44
+	strap.mesh = tm
+	strap.material_override = _mat(Color(0.3, 0.2, 0.12))
+	strap.rotation_degrees = Vector3(90, 0, 0)
+	strap.position = Vector3(0, 0.3, 0)
+	satchel.add_child(strap)
+	if Save.flag("belfry_satchel"):
+		satchel.visible = false
+
+func _build_chamber() -> void:
+	chamber = Node3D.new()
+	add_child(chamber)
+	_box(chamber, CHAMBER + Vector3(0, -0.5, 0), Vector3(22, 1, 20), STONE)
+	for s in [-1, 1]:
+		_box(chamber, CHAMBER + Vector3(s * 11.2, 0.5, 0), Vector3(0.5, 1, 20), DARK_STONE)
+		_box(chamber, CHAMBER + Vector3(s * 6.4, 0.5, -10.2), Vector3(9.6, 1, 0.5), DARK_STONE)
+	_box(chamber, CHAMBER + Vector3(-6.4, 0.5, 10.2), Vector3(9.6, 1, 0.5), DARK_STONE)
+	_box(chamber, CHAMBER + Vector3(6.4, 0.5, 10.2), Vector3(9.6, 1, 0.5), DARK_STONE)
+	# Broken roof beams + the great bell and two silent small ones.
+	for x in [-6.0, 6.0]:
+		_box(chamber, CHAMBER + Vector3(x, 4.5, 0), Vector3(0.5, 9, 0.5), Color(0.32, 0.26, 0.2), false)
+	_box(chamber, CHAMBER + Vector3(0, 8.8, 0), Vector3(12.5, 0.5, 0.5), Color(0.32, 0.26, 0.2), false)
+	for b in [[Vector3(0, 6.6, 0), 1.6], [Vector3(-3.6, 7.4, 0), 0.6], [Vector3(3.6, 7.4, 0), 0.6]]:
+		var bell := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = b[1] * 0.55
+		cm.bottom_radius = b[1]
+		cm.height = b[1] * 1.4
+		bell.mesh = cm
+		bell.material_override = _mat(Color(0.45, 0.5, 0.36))
+		bell.position = CHAMBER + b[0]
+		chamber.add_child(bell)
+
+func _build_shaft() -> void:
+	# Phase 3: the lane in the tower shaft below the chamber, over the flooded nave.
+	_box(self, LANE + Vector3(0, -0.5, 0), Vector3(30, 1, 4), DARK_STONE)
+	_box(self, LANE + Vector3(0, 3, -2.4), Vector3(30, 8, 0.8), STONE)
+	for s in [-1, 1]:
+		_box(self, LANE + Vector3(s * 15.4, 3, 0), Vector3(0.8, 8, 4), STONE)
+		_box(self, LANE + Vector3(s * 6.0, 0.6, 0), Vector3(2.5, 1.2, 4), STONE) # rubble steps to jump
+	var deep := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(60, 30)
+	deep.mesh = pm
+	deep.material_override = _mat(Color(0.25, 0.32, 0.35), 0.8)
+	deep.position = LANE + Vector3(0, -1.6, 6)
+	add_child(deep)
+	var zone := CameraZone.new()
+	zone.mode = CameraZone.Mode.SIDE
+	zone.size = Vector3(30, 8, 4)
+	zone.show_floor = false
+	zone.qa_name = "belfry_shaft"
+	zone.position = LANE
+	add_child(zone)
+
+func _build_ui() -> void:
+	var ui := CanvasLayer.new()
+	ui.layer = 5
+	add_child(ui)
+	prompt = Label.new()
+	prompt.position = Vector2(0, 600)
+	prompt.size = Vector2(1280, 40)
+	prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	prompt.add_theme_font_size_override("font_size", 22)
+	prompt.add_theme_color_override("font_color", Color(0.95, 0.93, 0.88))
+	prompt.add_theme_color_override("font_outline_color", Color(0.1, 0.1, 0.12))
+	prompt.add_theme_constant_override("outline_size", 6)
+	prompt.visible = false
+	ui.add_child(prompt)
+	_flash = ColorRect.new()
+	_flash.color = Color(0.96, 0.95, 0.92, 0.0)
+	_flash.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui.add_child(_flash)
+
+func _area_card(text: String) -> void:
+	var ui := CanvasLayer.new()
+	ui.layer = 6
+	add_child(ui)
+	var l := Label.new()
+	l.text = text
+	l.position = Vector2(0, 420)
+	l.size = Vector2(1280, 60)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.add_theme_font_size_override("font_size", 40)
+	l.add_theme_color_override("font_color", Color(0.93, 0.92, 0.88))
+	l.add_theme_color_override("font_outline_color", Color(0.1, 0.1, 0.12))
+	l.add_theme_constant_override("outline_size", 8)
+	ui.add_child(l)
+	var t := create_tween()
+	t.tween_interval(2.0)
+	t.tween_property(l, "modulate:a", 0.0, 1.2)
+	t.tween_callback(ui.queue_free)
+
+func say(id: String, once := true) -> void:
+	if once and _said.has(id):
+		return
+	_said[id] = true
+	DialogueBox.say(get_tree(), LINES[id])
+
+# ---------- puzzle ----------
+func light(i: int) -> void:
+	if i < 0 or i >= braziers.size() or braziers[i]["lit"] or Save.flag("belfry_water_low"):
+		return
+	_set_lit(i, true)
+	if i == next_brazier:
+		next_brazier += 1
+		if next_brazier >= braziers.size():
+			_drain(false)
+		return
+	# Wrong order: the water takes every flame.
+	for j in braziers.size():
+		if braziers[j]["lit"]:
+			Fx.puff(self, braziers[j]["node"].global_position + Vector3(0, 1.6, 0), Color(0.8, 0.82, 0.85, 0.8), 1.2, 0.4)
+			_set_lit(j, false)
+	next_brazier = 0
+	Fx.text(self, braziers[i]["node"].global_position + Vector3(0, 2.2, 0), "hsss", Color(0.8, 0.85, 0.9))
+	say("wrong")
+
+func _set_lit(i: int, on: bool) -> void:
+	braziers[i]["lit"] = on
+	braziers[i]["flame"].visible = on
+	braziers[i]["light"].visible = on
+
+func is_drained() -> bool:
+	return Save.flag("belfry_water_low")
+
+func _drain(instant: bool) -> void:
+	for i in braziers.size():
+		_set_lit(i, true)
+	next_brazier = braziers.size()
+	var first: bool = not Save.flag("belfry_water_low")
+	Save.set_flag("belfry_water_low")
+	gate.use_collision = false
+	if instant:
+		water.position.y = -0.35
+		gate.visible = false
+	else:
+		var t := create_tween()
+		t.set_parallel(true)
+		t.tween_property(water, "position:y", -0.35, 2.5)
+		t.tween_property(gate, "position:y", -1.8, 2.0)
+		if first:
+			say("drained")
+	puzzle_solved.emit()
+
+func pick_up_satchel() -> void:
+	if Save.flag("belfry_satchel"):
+		return
+	if not is_drained():
+		say("satchel_wet")
+		return
+	Save.set_flag("belfry_satchel")
+	satchel.visible = false
+	say("satchel")
+
+func nearest_use() -> String:
+	if player == null:
+		return ""
+	var p := player.global_position
+	p.y = 0.0
+	if not is_drained():
+		for i in braziers.size():
+			var b: Vector3 = braziers[i]["node"].global_position
+			b.y = 0.0
+			if not braziers[i]["lit"] and p.distance_to(b) < USE_RANGE:
+				return "brazier%d" % i
+	if satchel.visible and p.distance_to(Vector3(SATCHEL_POS.x, 0, SATCHEL_POS.z)) < USE_RANGE:
+		return "satchel"
+	return ""
+
+func use(what: String) -> void:
+	if what.begins_with("brazier"):
+		light(int(what.substr(7)))
+	elif what == "satchel":
+		pick_up_satchel()
+
+func _dialogue_busy() -> bool:
+	var box := get_tree().get_first_node_in_group("dialogue_box") as DialogueBox
+	return box != null and box.panel.visible
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not event.is_action_pressed("interact"):
+		return
+	if end_card != null:
+		get_viewport().set_input_as_handled()
+		if travel_enabled:
+			Save.travel(Save.HUB)
+		return
+	if _dialogue_busy():
+		return
+	var u := nearest_use()
+	if u != "":
+		use(u)
+		get_viewport().set_input_as_handled()
+
+# ---------- boss ----------
+func start_boss() -> void:
+	if boss_started or Save.flag("belfry_moth_down"):
+		return
+	boss_started = true
+	moth = ChoirMoth.new()
+	moth.center = CHAMBER
+	add_child(moth)
+	moth.global_position = CHAMBER + Vector3(ChoirMoth.CIRCLE_R, ChoirMoth.FLY_H, 0)
+	moth.phase_changed.connect(_on_moth_phase)
+	moth.defeated.connect(_on_moth_down)
+	if player:
+		player.spawn_point = Vector3(0, 1, CHAMBER_Z - 1.0)
+	_area_card("The Choir Moth")
+	say("boss")
+
+func _on_moth_phase(p: int) -> void:
+	if p == 3:
+		collapse()
+
+## Phase 3: the chamber floor gives way; Teo and the moth drop into the side-view shaft.
+func collapse() -> void:
+	if collapsed:
+		return
+	collapsed = true
+	if moth:
+		moth.hold = true
+	var t := create_tween()
+	t.tween_property(_flash, "color:a", 1.0, 0.25)
+	t.tween_callback(_drop_into_shaft)
+	t.tween_property(_flash, "color:a", 0.0, 0.6)
+
+func _drop_into_shaft() -> void:
+	chamber.visible = false
+	for c in chamber.get_children():
+		if c is CSGBox3D:
+			(c as CSGBox3D).use_collision = false
+	var px := 0.0
+	if player:
+		px = clampf(player.global_position.x, -11.0, 11.0)
+		player.global_position = Vector3(px, LANE.y + 1.0, LANE.z)
+		player.velocity = Vector3.ZERO
+		player.spawn_point = Vector3(-10, LANE.y + 1.0, LANE.z)
+	if moth and is_instance_valid(moth):
+		for w in moth.waves:
+			if is_instance_valid(w["mesh"]):
+				(w["mesh"] as Node).queue_free()
+		moth.waves.clear()
+		moth.center = LANE
+		moth.lane_z = LANE.z
+		moth.global_position = Vector3(-px * 0.5 + (6.0 if px < 0 else -6.0), LANE.y + 2.6, LANE.z)
+		moth.hold = false
+
+func _on_moth_down(_e: Enemy) -> void:
+	Save.set_flag("belfry_moth_down")
+	Save.set_flag("mirela_joined")
+	_drift_lines(moth.global_position)
+	if has_node("/root/Music"):
+		var m := get_node("/root/Music")
+		m.auto = false
+		m.play("end")
+	say("down")
+	var t := create_tween()
+	t.tween_interval(6.0)
+	t.tween_callback(chapter_end)
+
+## The drawn lines don't vanish: they drift up and away, like seeds.
+func _drift_lines(at: Vector3) -> void:
+	for i in 16:
+		var m := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(randf_range(0.5, 1.6), 0.03, 0.05)
+		m.mesh = bm
+		m.material_override = Fx.unshaded(Color(0.97, 0.96, 0.92, 0.9), 0.8)
+		add_child(m)
+		m.global_position = at + Vector3(randf_range(-1.5, 1.5), randf_range(0.5, 2.0), randf_range(-1, 1))
+		m.rotation = Vector3(randf() * TAU, randf() * TAU, 0)
+		var t := m.create_tween()
+		t.set_parallel(true)
+		t.tween_property(m, "global_position", m.global_position + Vector3(randf_range(-6, 6), 30, randf_range(-14, -4)), 6.0)
+		t.tween_property(m, "rotation:y", m.rotation.y + 3.0, 6.0)
+		t.chain().tween_callback(m.queue_free)
+
+func chapter_end() -> void:
+	if end_card != null:
+		return
+	Save.set_flag("belfry_moth_down")
+	Save.set_flag("chapter1_done")
+	end_card = CanvasLayer.new()
+	end_card.layer = 9
+	add_child(end_card)
+	var bg := ColorRect.new()
+	bg.color = Color(0.95, 0.94, 0.91, 1)
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.modulate.a = 0.0
+	end_card.add_child(bg)
+	var lines := [
+		["CHAPTER ONE  ·  KINDLING", 34, 230],
+		["Back outside, the Saltgrass waystone glows.", 22, 330],
+		["Where the grey figure stood on the horizon, it is white now, all the way to the ground.", 22, 366],
+		["[F]  return to Thistlecombe", 18, 520],
+	]
+	for l in lines:
+		var lab := Label.new()
+		lab.text = l[0]
+		lab.position = Vector2(0, l[2])
+		lab.size = Vector2(1280, 50)
+		lab.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		lab.add_theme_font_size_override("font_size", l[1])
+		lab.add_theme_color_override("font_color", Color(0.14, 0.14, 0.16))
+		bg.add_child(lab)
+	create_tween().tween_property(bg, "modulate:a", 1.0, 2.0)
+	chapter_ended.emit()
+
+func _process(_delta: float) -> void:
+	if player == null:
+		return
+	var u := nearest_use() if end_card == null else ""
+	prompt.visible = u != "" and not _dialogue_busy()
+	prompt.text = "[F]  pick up the satchel" if u == "satchel" else "[F]  light the brazier (%s)" % (MARKS[int(u.substr(7))] if u.begins_with("brazier") else "")
+	if not boss_started and player.global_position.z < CHAMBER_Z and player.global_position.y > -5.0:
+		start_boss()
+	if player.global_position.z > EXIT_Z and travel_enabled:
+		travel_enabled = false
+		Save.travel(Save.FIELD)
