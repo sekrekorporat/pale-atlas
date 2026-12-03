@@ -44,6 +44,10 @@
 - QA: `tools/shot_web.py "<url>?qa=arena" <dir> 170` → start/moved/combo/fight.png (~4 min under SwiftShader).
   `?qa=arena` (or `-- qa=arena` on desktop) teleports the player next to the arena. Verified 23:25 in Chromium:
   waves spawn, dark shots, combo numbers (20 on the finisher), lock ring, ember 8 dmg, hurt flash.
+- Story in the build (23:45): intro text card (HUD, first 9 s); `DialogueBox` (ui/dialogue_box.gd, no autoload —
+  it adds itself to the current scene); `story/prologue.gd` (node "Prologue" in main.tscn) places a greybox Mirela
+  next to the waystone and plays original lines on beats: first waystone, wave 1 cleared, first death, wave 3 cleared
+  (Arena now emits `wave_cleared(wave)`). QA: `?qa=waystone` starts beside the waystone.
 - Next for G1: SPEC P1 open gaps (feel tuning, swing/hit visuals, enemy variety, maybe a proper dodge roll look),
   then P2 camera zones. Music autoload is the M track's job (do not touch music files).
 

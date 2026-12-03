@@ -44,7 +44,7 @@ func _ready() -> void:
 	intro.add_theme_constant_override("outline_size", 6)
 	intro.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(intro)
-	if Arena._qa_flag("arena"):
+	if Arena._qa_flag("arena") or Arena._qa_flag("waystone"):
 		_t = 9.0 # QA screenshots skip the intro lines
 	var box := VBoxContainer.new()
 	box.position = Vector2(24, 640)

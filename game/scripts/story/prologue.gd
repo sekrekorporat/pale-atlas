@@ -37,6 +37,11 @@ func _ready() -> void:
 	if arena:
 		arena.wave_cleared.connect(func(w: int): beat("wave_%d" % w))
 	_place_mirela()
+	if Arena._qa_flag("waystone") and player:
+		# QA shortcut: ?qa=waystone starts next to the waystone so the first dialogue plays at once.
+		var w := get_tree().get_first_node_in_group("waystones") as Node3D
+		if w:
+			player.global_position = Vector3(w.global_position.x, 1.0, w.global_position.z + 3.0)
 
 ## Greybox Mirela beside the first waystone: a warm-brown capsule with a satchel and an eye patch.
 func _place_mirela() -> void:

@@ -62,6 +62,9 @@ on a real GPU. Numbers live in the `LIGHT`/`HEAVY` tables at the top of `player.
 - S4 Boss: Choir Moth, 3 phases as in STORY.md; ends the chapter with the hook scene + text card.
 - S5 Save/load (user:// JSON), pause menu, title screen with "New game / Continue / Options".
 - S6 Basic HUD: health, ember cooldown, lock-on marker, area name card.
+- Early parts already built in session 0b: dialogue box `game/scripts/ui/dialogue_box.gd` (`DialogueBox.say(tree,
+  [[speaker, line], ...])`, typewriter, auto-advance, F/jump skips), story beats `game/scripts/story/prologue.gd`
+  (greybox Mirela at the test waystone), intro text card, HUD hp/ember/lock/wave (S6 partly).
 - Accept: a new player can finish the slice in 30–40 min in the web build; nothing blocks progress.
 
 ### P4 Systems (only if the slice is fun)
