@@ -35,6 +35,12 @@ Status: C1–C8 implemented in a first pass, `game/tests/combat_test.tscn` (18 c
 extras: perfect evade, dodge afterimages, death shards, enemy wind-up telegraphs, waystone checkpoint + kindling. Open gaps:
 dodge cooldown 0.12 s and stick-flick switch added 23:15; waystones now set respawn + heal (C7, 23:25), swing is a rotating box blade + arc trail with procedural lean/bob (no skeletal animation), feel not yet tuned by eye
 on a real GPU. Numbers live in the `LIGHT`/`HEAVY` tables at the top of `player.gd`.
+G1 (4 Dec 00:50–01:10) closed these gaps: [x] readable telegraphs (hare lunge lane on the ground that fills in and
+follows the aim; smudge warning ring that shrinks in 0.45 s, colour = next pattern: white fan / grey mixed ring /
+violet dark spiral), [x] hit reactions (squash-and-recoil punch on every hit; a strong hit, knockback >= 9 = light
+finisher or heavy, breaks a hare wind-up with a "break" text), [x] pause menu (Esc / pad Start or pointer-lock loss:
+Resume, Return to the last waystone, controls list; focus on Resume for pads). `game/tests/feel_test.tscn` (10 checks).
+Still open: by-eye tuning on a real GPU (SwiftShader runs ~2 fps), skeletal animation (P5).
 - C1 Player state machine: idle/run/jump/fall/attack/dodge/hurt/dead, readable in code (`player.gd` or `player_states/`).
 - C2 Light combo (3 hits, X / left click) and heavy attack (Y / right click) with wind-up, active frames, recovery;
   hit-stop (~60 ms) and camera shake on hit; attacks can be chained within an input buffer window (~0.25 s).

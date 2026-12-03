@@ -1,5 +1,24 @@
 # PALE ATLAS — handoff (newest session on top)
 
+## Session g1 — GAME track G1, P1 feel + gaps (4 Dec 00:50–01:10, scheduled run)
+- Hare lunge lane (`ChalkHare.lane`, pink ground strip 0.75 × 3.1 m = the real lunge distance): shown only in WINDUP,
+  re-aimed every frame, alpha 0.25 → 0.75 as the wind-up runs out; hidden while staggered/dead.
+- Strong hits break a hare wind-up (`ChalkHare._on_hit`: kb >= 9 → RECOVER 0.6 s + "break" text). Light hits 1–2
+  (kb 3) only stagger, so aggression is rewarded on the finisher/heavy, not mashing.
+- Smudge warning ring (`Smudge.warn_ring`): torus that shrinks 2.6 → 0.7 m over the last 0.45 s before a pattern;
+  colour from `Smudge.RING_COLORS[pattern % 3]` (white = fan of white shots, grey = mixed ring, violet = dark spiral).
+- Enemy hit punch: `Enemy._on_hit` squashes body_root (0.1–0.3 by knockback) and springs back (TRANS_BACK, 0.18 s);
+  killed on death so the death flatten tween isn't overridden.
+- Pause menu in `hud.gd` (`open_menu()/resume()/return_to_waystone()/is_menu_open()`): Esc / Start toggles it, losing
+  pointer lock opens it, clicking outside the buttons resumes. The controls card hides while it's open.
+- `tools/shot_web.py` now also writes fight2.png (2.5 s later) and menu.png (after Esc). Verified 00:53 in Chromium:
+  menu renders centred, Resume focused, glyph-shots and lock-on fine.
+- Tests: `game/tests/feel_test.tscn` (lane, lane aim, break, ring show/colour/hide, menu pause, waystone return,
+  resume) → PASS; check.sh all green.
+- Next (G2): P2 camera zones (SPEC K1–K4; Phantom Camera is the candidate, see Session 0). P1 left: by-eye tuning on
+  a real GPU only. Known: the sky/ground is still very bright at the horizon; hares rarely show their lane in the
+  screenshot run because they're far from the player at the shot times (headless test covers it).
+
 ## Session m1 — MUSIC track M1 (3 Dec 23:15–23:45, scheduled run)
 - Tooling installed and in ~/.setup.sh: `mido` (pip), `fluidsynth` + `fluid-soundfont-gm` (FluidR3_GM.sf2, MIT; in
   CREDITS.md). ffmpeg 7.1 has libvorbis.
