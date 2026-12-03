@@ -68,7 +68,7 @@ Still open: by-eye tuning on a real GPU (SwiftShader runs ~2 fps), skeletal anim
 - [x] S3 Drowned Belfry dungeon: top-down rooms, brazier puzzle, lore satchel pickup. (G4; chalk herons still to add)
 - [x] S4 Boss: Choir Moth, 3 phases as in STORY.md; ends the chapter with the hook scene + text card. (G4; hook = text card)
 - [x] S5 Save/load (user:// JSON), pause menu, title screen with "New game / Continue / Options".
-- S6 Basic HUD: health, ember cooldown, lock-on marker, area name card.
+- [x] S6 Basic HUD: health, ember cooldown, lock-on marker, area name card. (show1: controls card rewritten, debug line behind `qa=debug`, one area card at a time)
 - Early parts already built in session 0b: dialogue box `game/scripts/ui/dialogue_box.gd` (`DialogueBox.say(tree,
   [[speaker, line], ...])`, typewriter, auto-advance, F/jump skips), story beats `game/scripts/story/prologue.gd`
   (greybox Mirela at the test waystone), intro text card, HUD hp/ember/lock/wave (S6 partly).

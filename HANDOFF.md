@@ -1,5 +1,53 @@
 # PALE ATLAS — handoff (newest session on top)
 
+## Session show1 — clip recorder + demo driver (4 Dec 06:49–07:30, background job for Parvez msg 36448)
+Scope note: this run was cut to "record + post clips only" at ~06:58 because the art pass (Parvez msgs 36461/36463:
+human-like characters, real scenery) now runs as its own developer ⇄ evaluator loop (/work/pale-atlas-ops/loop/LOOP.md).
+- **Native video recording works** (no display on this box): `tools/record_clip.sh <demo> [out_dir] [qa_flag]`.
+  Recipe: `LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s "-screen 0 1280x720x24" godot --path game --rendering-driver opengl3
+  --write-movie out.avi --fixed-fps 30 --resolution 1280x720 --quit-after N -- qa=<flag> demo=<name>` (Mesa llvmpipe,
+  GL 4.5; xvfb + libgl1-mesa-dri are in ~/.setup.sh). Movie Maker renders offline, ~195 ms/frame alone (a 20 s clip
+  ≈ 3.5 min; two at once ≈ 2× slower). The AVI is MJPEG **with the game's audio** (Music autoload plays for real because
+  the display server is x11, not headless); the script converts to H.264 yuv420p + AAC + faststart (1–2 MB per clip).
+  `HEADLESS=1 tools/record_clip.sh <demo>` runs the same timeline headless in seconds (prints `[demo t] ...` notes):
+  use it to debug a timeline before paying for a render.
+- **Start-up crash**: two Godot instances started in the same second on this project both died with
+  `The caller thread can't call the function propagate_notification()` + signal 11 and a 0-byte AVI. The script
+  retries up to 4 times (success = log has "Done recording movie"); start parallel recordings a few seconds apart.
+- **Demo driver** `game/scripts/qa/demo_driver.gd`, autoload `Demo`, inert unless the user arg `demo=<name>` is given
+  (`set_process(false)`, `active == false`). Uses its own save `user://demo_save.json`, `seed(7)`, presets story flags,
+  then plays a timeline with `tap(action)` (InputEventAction), `steer()/walk_to()` (camera-space move_* strengths for
+  orbit/top/side cameras), `cam_to()`, `read_dialogue()`, and a small combat bot `fight()` (lock on, close in,
+  light×3 + heavy, embers at range, dodge on a hare's LUNGE). Demos: `title_hub` (title → New game → Mirela),
+  `combat` (qa=arena), `waystone` (qa=field, colour flood), `belfry` (qa=belfry, braziers I/II/III, water drains),
+  `moth` (qa=moth: ember stun, sword combo, phase 2 shockwave jumps), `shaft` (qa=moth: forces phase 2 → 3, collapse
+  into the side-view shaft, kill, strokes drifting up). `moth`/`shaft` nudge boss hp so the phases fit a 15 s clip:
+  they are showreels, not balance tests. Ends with `get_tree().quit()` so the movie file closes.
+- **HUD** (`scripts/hud.gd`): controls card rewritten (no more "combat prototype (phase 1)"), fades out fully after
+  ~14 s; field intro lines only in the Saltgrass field scene (they used to print over the Belfry/boss); the
+  fps/pos/cam/state line only with `qa=debug`; whole card hidden while a demo runs.
+- **Belfry**: `_area_card()` now replaces the previous card (the boss title used to print over "The Drowned Belfry"
+  on `qa=moth`).
+- Clips sent to Parvez (album in 🤖 Sekre, reply to msg 36448); copies in /work/pa_show/clips/.
+- **For the art loop (not started here)**: CC0 sources already found. (1) Quaternius *Universal Animation Library*
+  (CC0, Godot-ready glTF, ~4 MB: idle/walk/jog/sprint/roll/sword combos/hit/death...) at
+  github.com/J-Ponzo/gltf-universal-animation-library (`glTF/AnimationLibrary_Godot_Standard.gltf`); UAL1.glb/UAL2.glb
+  also in github.com/kirbycope/godot-npc-village `assets/quaternius/animations/`. (2) Humans on that same rig:
+  Quaternius *Modular Character Outfits – Fantasy* (CC0; Male/Female Ranger, Peasant, Noble, Wizard, Knight + heads,
+  hair, 1K textures) in kirbycope/godot-npc-village `assets/quaternius/characters|heads|hair/` and
+  kirbycope/godot-3d-player-controller-v2 `assets/modular_character_outfits/`; *Universal Base Characters* in
+  ryanfitzpatrickio/threejs-playground `assets-source/universal-base-characters/gltf/`. Verify each pack's licence
+  file + quaternius.com page before committing, and log in CREDITS.md. (3) Already downloaded, NOT in git:
+  /work/pale-atlas-assets-src/quaternius_mirror/ (8.8 MB GLB: medieval village houses/well/fence/cart/bell tower,
+  nature trees/bushes/rocks/grass/wheat, Deer; plus older "Ultimate Modular Men/Women" bodies, which have a skeleton
+  but **no animation clips**, so prefer the UAL-rig outfits above). Mirror: github.com/trebeljahr/quaternius-showcase
+  `public/glb/<pack>/<Model>.glb` (file list in /work/pale-atlas-assets-src/qtree.txt). poly.pizza is behind
+  Cloudflare here.
+- Known gaps: combat demo rarely triggers a perfect evade (bot dodges only when a hare is in LUNGE within 2.6 m);
+  the side-view shaft reads dark and small in the clip (camera far, little contrast): worth a light + a closer SIDE
+  camera in the art pass. Still open from g4's list: `?qa=shaft`, chalk herons, played chapter hook at Saltgrass,
+  Mirela NPC on the Belfry stairs, hedged SideLane, then P4.
+
 ## Session g4 — GAME track G4, P3 vertical slice part 2 (4 Dec 06:10–06:40, scheduled run)
 - **Drowned Belfry** `scenes/belfry.tscn` (copy of the hub scene shell, darker env) + `scripts/story/belfry.gd` (node
   "Belfry", greybox in code). Music picks the **dungeon** cue from the file name. Reached from Saltgrass by the new

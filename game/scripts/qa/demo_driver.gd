@@ -1,0 +1,429 @@
+## Demo driver (autoload `Demo`): plays the game by itself on a timeline, for clip recording with Godot Movie Maker
+## (tools/record_clip.sh). Only active with the user arg `-- demo=<name>`; in normal play it does nothing at all.
+## It feeds the same input actions a keyboard would (Input.parse_input_event / action_press), so what the clip shows
+## is the real game. Demos: title_hub, combat, waystone, belfry, moth, shaft. Ends with get_tree().quit().
+extends Node
+
+var demo := ""
+var active := false
+var player: Player
+var log_t := 0.0
+var leash_center := Vector3.ZERO
+var leash_r := 0.0
+const MOVES := ["move_left", "move_right", "move_forward", "move_back"]
+
+func _ready() -> void:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("demo="):
+			demo = a.substr(5)
+	if demo == "":
+		set_process(false)
+		return
+	active = true
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	Save.path = "user://demo_save.json"
+	Save.delete()
+	seed(7)
+	match demo:
+		"combat":
+			Save.data["flags"] = {"has_lantern": true, "intro_seen": true, "saltgrass_lit": true}
+		"waystone":
+			Save.data["flags"] = {"has_lantern": true, "intro_seen": true}
+		"belfry", "moth", "shaft":
+			Save.data["flags"] = {"has_lantern": true, "intro_seen": true, "saltgrass_lit": true}
+	_run.call_deferred()
+
+func _process(delta: float) -> void:
+	log_t += delta
+
+func note(s: String) -> void:
+	print("[demo %5.1f] %s" % [log_t, s])
+
+# ---------------------------------------------------------------- helpers
+func wait(s: float) -> void:
+	await get_tree().create_timer(s, true, false, true).timeout
+
+func tap(action: String) -> void:
+	var e := InputEventAction.new()
+	e.action = action
+	e.pressed = true
+	Input.parse_input_event(e)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var r := InputEventAction.new()
+	r.action = action
+	r.pressed = false
+	Input.parse_input_event(r)
+
+func stop() -> void:
+	for m in MOVES:
+		Input.action_release(m)
+
+## Push the stick so Teo runs along the world direction `dir` (works in orbit, top-down and side-scroll views).
+func steer(dir: Vector3, strength := 1.0) -> void:
+	if not is_instance_valid(player):
+		return
+	dir.y = 0.0
+	if dir.length() < 0.01:
+		stop()
+		return
+	dir = dir.normalized()
+	var x := 0.0
+	var y := 0.0
+	if player.cam_mode == CameraZone.Mode.SIDE and is_instance_valid(player.cam_zone):
+		x = signf(dir.dot(player.cam_zone.lane_axis()))
+	else:
+		var b: Basis = player.cam_yaw.global_basis
+		if player.cam_mode == CameraZone.Mode.TOP and is_instance_valid(player.cam_zone):
+			b = player.cam_zone.top_basis()
+		var l := b.inverse() * dir
+		x = l.x
+		y = l.z
+	_axis("move_left", "move_right", x * strength)
+	_axis("move_forward", "move_back", y * strength)
+
+func _axis(neg: String, pos: String, v: float) -> void:
+	if v < -0.05:
+		Input.action_press(neg, minf(-v, 1.0))
+		Input.action_release(pos)
+	elif v > 0.05:
+		Input.action_press(pos, minf(v, 1.0))
+		Input.action_release(neg)
+	else:
+		Input.action_release(neg)
+		Input.action_release(pos)
+
+func walk_to(pos: Vector3, near := 0.8, timeout := 8.0) -> void:
+	var t := 0.0
+	while is_instance_valid(player) and t < timeout:
+		var d := pos - player.global_position
+		d.y = 0.0
+		if d.length() < near:
+			break
+		steer(d)
+		await get_tree().physics_frame
+		t += 1.0 / 60.0
+	stop()
+
+## Turn the orbit camera to `yaw` (radians) over `secs`.
+func cam_to(yaw: float, secs: float, pitch := -0.32) -> void:
+	if not is_instance_valid(player):
+		return
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(player.cam_yaw, "rotation:y", yaw, secs).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(player.cam_pitch, "rotation:x", pitch, secs).set_trans(Tween.TRANS_SINE)
+
+func find_player() -> void:
+	for i in 240:
+		player = get_tree().get_first_node_in_group("player") as Player
+		if is_instance_valid(player):
+			return
+		await get_tree().process_frame
+
+func dialogue_busy() -> bool:
+	var box := get_tree().get_first_node_in_group("dialogue_box") as DialogueBox
+	return box != null and box.panel.visible
+
+## Let each dialogue line stay up `read` seconds, then press F, until the box closes (or `max_s` passes).
+func read_dialogue(read := 2.2, max_s := 12.0) -> void:
+	var t := 0.0
+	while dialogue_busy() and t < max_s:
+		await wait(read)
+		t += read
+		if dialogue_busy():
+			await tap("interact") # finish the typewriter
+			await wait(0.5)
+			if dialogue_busy():
+				await tap("interact")
+			await wait(0.3)
+			t += 0.8
+
+func keep_alive(min_hp := 45.0) -> void:
+	if is_instance_valid(player) and player.health and player.health.hp < min_hp and not player.health.is_dead():
+		player.health.hp = min_hp
+
+func finish() -> void:
+	stop()
+	note("done")
+	await wait(0.3)
+	get_tree().quit()
+
+# ---------------------------------------------------------------- combat bot
+var _atk_t := 0.0
+var _press_n := 0
+var _ember_t := 1.0
+var _dodge_t := 0.0
+
+## One step of a simple fighter: lock on, close in, light-light-light-heavy, embers at range, dodge hare lunges.
+func fight_step(dt: float, use_ember := true) -> void:
+	if not is_instance_valid(player) or player.health.is_dead():
+		stop()
+		return
+	keep_alive()
+	_atk_t -= dt
+	_ember_t -= dt
+	_dodge_t -= dt
+	var tgt: Node3D = player.lock_target
+	if not is_instance_valid(tgt):
+		if not player.lock_candidates().is_empty() and player.cam_mode == CameraZone.Mode.ORBIT:
+			player.toggle_lock()
+			tgt = player.lock_target
+		if not is_instance_valid(tgt):
+			tgt = _nearest_enemy()
+	# dodge a hare that is about to land its lunge
+	for e in get_tree().get_nodes_in_group("enemies"):
+		if e is ChalkHare and (e as ChalkHare).state == ChalkHare.LUNGE and _dodge_t <= 0.0:
+			var d: Vector3 = (e as Node3D).global_position - player.global_position
+			if d.length() < 4.2:
+				steer(d.cross(Vector3.UP))
+				player.press("dodge")
+				_dodge_t = 0.9
+				note("dodge")
+				return
+	if not is_instance_valid(tgt):
+		stop()
+		return
+	var to := tgt.global_position - player.global_position
+	to.y = 0.0
+	var dist := to.length()
+	# leash: don't chase out of the arena (keeps the clip on the fight, not on a walk up the road)
+	if leash_r > 0.0 and tgt.global_position.distance_to(leash_center) > leash_r + 1.5:
+		var home := leash_center - player.global_position
+		home.y = 0.0
+		if home.length() > leash_r * 0.5:
+			steer(home)
+		else:
+			stop()
+		if use_ember and _ember_t <= 0.0:
+			player.press("magic")
+			_ember_t = 1.1
+		return
+	if dist > 2.0:
+		steer(to)
+		if use_ember and _ember_t <= 0.0 and dist > 4.5:
+			player.press("magic")
+			_ember_t = 1.1
+	else:
+		steer(to, 0.3)
+		if _atk_t <= 0.0:
+			_press_n += 1
+			player.press("heavy" if _press_n % 4 == 0 else "light")
+			_atk_t = 0.5 if _press_n % 4 == 0 else 0.3
+
+func _nearest_enemy() -> Node3D:
+	var best: Node3D = null
+	var bd := 1e9
+	for e in get_tree().get_nodes_in_group("enemies"):
+		var n := e as Node3D
+		if n == null or (n.get("health") and n.health.is_dead()):
+			continue
+		var d := n.global_position.distance_to(player.global_position)
+		if d < bd:
+			bd = d
+			best = n
+	return best
+
+func fight(seconds: float, use_ember := true) -> void:
+	var t := 0.0
+	while t < seconds:
+		fight_step(1.0 / 60.0, use_ember)
+		await get_tree().physics_frame
+		t += 1.0 / 60.0
+	stop()
+
+# ---------------------------------------------------------------- demos
+func _run() -> void:
+	note("start " + demo)
+	match demo:
+		"title_hub":
+			await _title_hub()
+		"combat":
+			await _combat()
+		"waystone":
+			await _waystone()
+		"belfry":
+			await _belfry()
+		"moth":
+			await _moth(false)
+		"shaft":
+			await _moth(true)
+		_:
+			push_warning("unknown demo " + demo)
+	await finish()
+
+func _title_hub() -> void:
+	await wait(3.0)
+	var title := get_tree().current_scene
+	if title and title.get("new_btn"):
+		title.new_btn.grab_focus()
+		await wait(0.8)
+		title.new_btn.pressed.emit()
+	await wait(0.3)
+	await find_player()
+	note("hub")
+	await wait(1.6)
+	cam_to(-0.5, 2.5, -0.28)
+	await walk_to(Vector3(4.6, 0, -5.2), 0.5)
+	await wait(0.4)
+	await tap("interact")
+	note("talk")
+	await wait(0.4)
+	await read_dialogue(2.4, 9.0)
+	cam_to(1.4, 2.0, -0.25)
+	await walk_to(Vector3(-9, 0, 0), 1.0, 4.0)
+	await wait(0.6)
+
+func _combat() -> void:
+	await find_player()
+	await wait(1.0)
+	note("fight")
+	leash_center = Vector3(0, 0, -26)
+	leash_r = 9.0
+	await fight(19.0)
+	await wait(0.5)
+
+func _waystone() -> void:
+	await find_player()
+	var arena := get_tree().get_first_node_in_group("arena")
+	if arena:
+		arena.set("wake_distance", -1.0)
+		arena.set("autostart", false)
+	await wait(1.5)
+	await walk_to(Vector3(0.8, 0, -4.6), 0.4)
+	note("at stone")
+	await wait(0.8)
+	cam_to(0.9, 5.0, -0.42)
+	await wait(4.2)
+	await read_dialogue(2.2, 6.0)
+	cam_to(2.2, 3.0, -0.3)
+	await walk_to(Vector3(-5, 0, -2), 0.6, 3.0)
+	await wait(1.0)
+
+func _belfry() -> void:
+	await find_player()
+	var bel := get_tree().current_scene.get_node_or_null("Belfry")
+	await wait(1.8)
+	for i in 3:
+		var b: Vector3 = bel.BRAZIERS[i]
+		var stand := b + Vector3(-1.5 if b.x > 0 else 1.5, 0, 0.3)
+		var t := 0.0
+		while player.global_position.distance_to(Vector3(stand.x, player.global_position.y, stand.z)) > 0.5 and t < 7.0:
+			steer(stand - player.global_position)
+			keep_alive(60.0)
+			await get_tree().physics_frame
+			t += 1.0 / 60.0
+		stop()
+		# the opening lines may still be up: F closes them first, then lights the brazier
+		for k in 8:
+			if not dialogue_busy():
+				break
+			await tap("interact")
+			await wait(0.25)
+		await wait(0.25)
+		await tap("interact")
+		note("lit %d" % i)
+		await wait(0.7)
+	await wait(4.5)
+
+func _moth(to_shaft: bool) -> void:
+	await find_player()
+	var bel := get_tree().current_scene.get_node_or_null("Belfry")
+	await wait(0.6)
+	await walk_to(Vector3(0, 0, -27.5), 0.6)
+	await wait(0.4)
+	var moth: ChoirMoth = bel.moth
+	if not is_instance_valid(moth):
+		note("no moth")
+		return
+	for k in 6: # skip the boss lines
+		if not dialogue_busy():
+			break
+		await tap("interact")
+		await wait(0.3)
+	if to_shaft:
+		# straight to the last third: a short look at phase 2, then the collapse
+		moth.health.hp = moth.health.max_hp * 0.36
+		moth.set_phase(2)
+		await _phase2(moth, 3.0)
+		moth.health.invulnerable = false
+		moth.health.hp = moth.health.max_hp * 0.33
+		moth.set_phase(3)
+		note("collapse")
+		var t := 0.0
+		while t < 13.0 and is_instance_valid(moth) and not moth.health.is_dead():
+			keep_alive(60.0)
+			var to := moth.global_position - player.global_position
+			if absf(to.x) > 1.6:
+				steer(Vector3(to.x, 0, 0))
+			else:
+				stop()
+				if moth.global_position.y - player.global_position.y < 2.2:
+					player.press("light")
+			if fmod(t, 1.2) < 0.02:
+				player.press("magic")
+			if fmod(t, 2.6) > 2.55:
+				player.press("jump")
+			await get_tree().physics_frame
+			t += 1.0 / 60.0
+		stop()
+		await wait(4.0) # the moth comes apart into lines; let that play
+		return
+	# phase 1: lock on, flare the lantern until it drops, then cut it while it is stunned
+	player.toggle_lock()
+	var t1 := 0.0
+	while t1 < 12.0 and is_instance_valid(moth) and moth.phase == 1:
+		keep_alive(60.0)
+		if not is_instance_valid(player.lock_target):
+			player.toggle_lock()
+		var to := moth.global_position - player.global_position
+		to.y = 0.0
+		if moth.is_stunned():
+			if to.length() > 1.9:
+				steer(to)
+			else:
+				steer(to, 0.3)
+				_atk_t -= 1.0 / 60.0
+				if _atk_t <= 0.0:
+					_press_n += 1
+					player.press("heavy" if _press_n % 3 == 0 else "light")
+					_atk_t = 0.34
+					if moth.health.hp > moth.health.max_hp * 0.7:
+						moth.health.hp -= 6.0 # the clip is short: hits count a little extra
+		else:
+			if to.length() > 6.0:
+				steer(to)
+			else:
+				stop()
+			if fmod(t1, 0.7) < 0.02:
+				player.press("magic")
+		await get_tree().physics_frame
+		t1 += 1.0 / 60.0
+	note("phase %d" % moth.phase)
+	await _phase2(moth, 8.5)
+
+## Phase 2: stand off, jump every bell shockwave, throw embers between them.
+func _phase2(moth: ChoirMoth, seconds: float) -> void:
+	var t := 0.0
+	var jumps := 0
+	while t < seconds and is_instance_valid(moth) and moth.phase == 2:
+		keep_alive(60.0)
+		var flat := player.global_position - moth.center
+		flat.y = 0.0
+		var d := flat.length()
+		if d < 6.0:
+			steer(flat if d > 0.1 else Vector3(0, 0, 1))
+		elif d > 8.0:
+			steer(-flat)
+		else:
+			steer(flat.cross(Vector3.UP), 0.55)
+		for w in moth.waves:
+			var gap: float = d - float(w["r"])
+			if gap > 0.4 and gap < 1.5 and player.is_on_floor():
+				player.press("jump")
+				jumps += 1
+		if fmod(t, 1.0) < 0.02:
+			player.press("magic")
+		await get_tree().physics_frame
+		t += 1.0 / 60.0
+	stop()
+	note("phase2 jumps %d" % jumps)

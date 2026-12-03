@@ -286,10 +286,16 @@ func _build_ui() -> void:
 	_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui.add_child(_flash)
 
+var _card_ui: CanvasLayer
+
 func _area_card(text: String) -> void:
+	# One card at a time: the boss title used to print over the area title.
+	if _card_ui != null and is_instance_valid(_card_ui):
+		_card_ui.queue_free()
 	var ui := CanvasLayer.new()
 	ui.layer = 6
 	add_child(ui)
+	_card_ui = ui
 	var l := Label.new()
 	l.text = text
 	l.position = Vector2(0, 420)

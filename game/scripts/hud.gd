@@ -17,10 +17,12 @@ var waystone_btn: Button
 var _forced := false
 var _was_captured := false
 var intro: Label
+var _debug := false # ?qa=debug: fps, position, camera yaw and state on the controls card
 const INTRO := "Beyond the beam of the Lamp, the world is going white.\nRoads, rivers, whole towns — and then the words for them.\n\nThistlecombe still has its colours. For now."
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_debug = Arena._qa_flag("debug")
 	_build_menu()
 	hurt_flash = ColorRect.new()
 	hurt_flash.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -39,8 +41,10 @@ func _ready() -> void:
 	intro.add_theme_constant_override("outline_size", 6)
 	intro.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(intro)
-	if Arena._qa_flag("arena") or Arena._qa_flag("waystone") or Save.flag("intro_seen"):
-		_t = 9.0 # QA screenshots and later areas skip the intro lines
+	var here := get_tree().current_scene
+	var in_field := here != null and here.scene_file_path == Save.FIELD
+	if not in_field or Arena._qa_flag("arena") or Arena._qa_flag("waystone") or Save.flag("intro_seen"):
+		_t = 9.0 # the intro lines belong to the first walk onto the Downs only (not other areas, not QA shots)
 	elif get_tree().current_scene == get_parent():
 		Save.set_flag("intro_seen")
 	var box := VBoxContainer.new()
@@ -173,13 +177,20 @@ func _process(delta: float) -> void:
 		if arena:
 			wave = "walk past the waystone to wake the Pale" if arena.wave == 0 else "wave %d · %d left" % [arena.wave, arena.alive_count()]
 		status.text = "%s\n%s" % [wave, lock]
-	var controls := "PALE ATLAS — combat prototype (phase 1)\nWASD move · Space jump · Shift dodge (i-frames)\nLMB/J light combo · RMB/K heavy · E ember shot · Tab/MMB lock-on · Q switch\nClick to capture mouse · Esc releases\nWhite glyphs can be cut · dark glyphs must be dodged"
-	var dbg := ""
-	if is_instance_valid(player):
-		var cy := rad_to_deg(player.cam_yaw.rotation.y)
-		dbg = "  ·  pos %.0f,%.0f,%.0f  cam %.0f°  %s" % [player.global_position.x, player.global_position.y, player.global_position.z, cy, Player.State.keys()[player.state]]
-	info.text = "%s\n%d fps%s" % [controls, Engine.get_frames_per_second(), dbg]
-	info.modulate.a = clampf(1.6 - _t / 20.0, 0.35, 1.0)
+	# Controls card: shown for the first seconds of an area, then it fades out completely (Esc lists them again).
+	var controls := "WASD move · Space jump · Shift dodge · F talk / use\nLMB/J light combo · RMB/K heavy · E lantern flare (ember) · Tab lock-on · Q switch\nWhite glyphs can be cut · dark glyphs must be dodged · Esc menu"
+	if _debug:
+		var dbg := ""
+		if is_instance_valid(player):
+			var cy := rad_to_deg(player.cam_yaw.rotation.y)
+			dbg = "  ·  pos %.0f,%.0f,%.0f  cam %.0f°  %s" % [player.global_position.x, player.global_position.y, player.global_position.z, cy, Player.State.keys()[player.state]]
+		info.text = "%s\n%d fps%s" % [controls, Engine.get_frames_per_second(), dbg]
+		info.modulate.a = 1.0
+	else:
+		info.text = controls
+		info.modulate.a = clampf(2.4 - _t / 6.0, 0.0, 1.0)
+		if has_node("/root/Demo") and get_node("/root/Demo").active:
+			info.modulate.a = 0.0 # recorded clips: no controls card
 	# Intro lines: fade in over 1 s, hold, fade out by 9 s.
 	intro.modulate.a = clampf(minf(_t, 9.0 - _t), 0.0, 1.0)
 	intro.visible = intro.modulate.a > 0.0
