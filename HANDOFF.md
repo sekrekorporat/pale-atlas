@@ -1,5 +1,45 @@
 # PALE ATLAS — handoff (newest session on top)
 
+## Session g4 — GAME track G4, P3 vertical slice part 2 (4 Dec 06:10–06:40, scheduled run)
+- **Drowned Belfry** `scenes/belfry.tscn` (copy of the hub scene shell, darker env) + `scripts/story/belfry.gd` (node
+  "Belfry", greybox in code). Music picks the **dungeon** cue from the file name. Reached from Saltgrass by the new
+  **north road** (prologue.gd: pale road + sign "Drowned Belfry ↑"; z < −56 → `Save.travel(Save.BELFRY)` once
+  `saltgrass_lit`, else Teo is pushed back). Leaving the Belfry south (z > 3.6) → field. `Save.BELFRY` const added.
+  QA: `?qa=belfry` (entrance), `?qa=moth` (water drained, start on the stairs below the bell chamber).
+- Layout (all along −Z): flooded nave x −8..8 / z 2..−20 + vestry x 8..14 under ONE TOP CameraZone (`belfry_top`);
+  translucent water plane at knee height with 6 floating pews; stair gate in the north wall; stair passage; open
+  bell chamber at (0,0,−33) (orbit camera, broken-roof beams, great bell + 2 small ones, parapets); below it the
+  **shaft lane** at y −14 (SIDE CameraZone `belfry_shaft`, back wall, rubble steps, dark water below).
+- **Brazier puzzle**: three braziers with I / II / III on their plinths (I east-north, II west-south, III west-north).
+  F within 2.4 m lights one (prompt "[F] light the brazier (II)"). Right order → water tweens down, gate drops, flag
+  `belfry_water_low` (instant on reload). Wrong one → "hsss", all go out, Teo line. 2 Smudges in the nave until drained.
+- **Satchel** (vestry, x 11 z −9): before draining Teo only sees leather under the water; after, F picks it up →
+  N.H. initials + the letter to "A." that breaks off ("If the light is the thing that's hungry, then—"), flag
+  `belfry_satchel`.
+- **Choir Moth** `scripts/enemies/choir_moth.gd` (class ChoirMoth extends Enemy, group "boss" → Music boss cue,
+  240 hp, gravity 0, sketched wings with blinking drawn eyes). Wakes when Teo enters the chamber (z < −24); respawn
+  point moves to the chamber door. P1 (> 2/3 hp): circles r 7 at 3.2 m, wingbeat fans of 5 aimed shots alternating
+  white/dark, pink-pulse wind-up then dive every ~5 s. `health.invulnerable` = true: swords can't reach it; an
+  **EmberShot** that touches it (evaded signal) **stuns** it 3.5 s: drops to the floor, hits land. P2 (> 1/3): hangs
+  low under the great bell, rings every 3.2 s → floor **shockwave ring** (torus, 6.5 m/s to 15 m; hits if Teo's origin
+  is < 1.4 m above the floor → jump it) + dark spiral bursts (2 s on / 2 s off). P3: `phase_changed(3)` → Belfry
+  `collapse()`: white flash, chamber hidden + collision off, Teo + moth moved onto the shaft lane (side view); moth
+  sweeps the lane at +2.6 m, white 3-shot fans in the lane plane, dives along the lane.
+- **Death**: 16 white line strokes drift up 30 m through the roof and fade (seeds toward the Pale), `Music.auto=false`
+  + `Music.play("end")`, Teo + Mirela lines ("...Write that down." / "No. Don't."), flags `belfry_moth_down`,
+  `mirela_joined`; 6 s later the **chapter-end card** (white screen: "CHAPTER ONE · KINDLING", the waystone glows / the
+  horizon is white to the ground, "[F] return to Thistlecombe" → `Save.travel(HUB)`), flag `chapter1_done`. Hub quest
+  log now shows "Clear the Drowned Belfry (north road from the waystone)" → "Drowned Belfry cleared ✓".
+- Test `tests/belfry_test.tscn` (28 checks: entrance, TOP camera, satchel gated, wrong order reset, prompt, right order
+  drains + gate, satchel, boss wakes + group, orbit camera, P1 sword immunity, ember stun + hits land + drops, P2,
+  shockwave hits on floor / jump clears it, P3 collapse → shaft + side camera + moth on lane, death flags, Mirela line,
+  end card, quest log) → PASS; check.sh all green.
+- Not done / next: chalk herons (dive enemy) not built (nave has Smudges only); the Mirela-on-the-stairs is text only
+  (no NPC model); the chapter hook is a text card, not a played scene back at Saltgrass (could later load main.tscn
+  with a `chapter1_done` horizon wash). Boss numbers are first-pass: tune on a real GPU (dive damage 12, wave 10,
+  shots 9; Teo dies in ~10 hits). Ember lock-on helps hit the circling moth: tell players "lantern flare" in a HUD tip.
+  Water is only visual (no slow-down). Respawn mid-boss keeps the moth's hp (lenient on purpose).
+
 ## Session g3 — GAME track G3, P3 vertical slice part 1 (4 Dec 04:30–04:50, scheduled run)
 - P1/P2 leftovers: none listed in HANDOFF (G2 closed them; by-eye GPU tuning + skeletal animation stay for P5).
 - **Title screen** `scenes/title.tscn` + `scripts/ui/title_screen.gd`, now `run/main_scene`. New game (fresh save →

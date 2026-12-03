@@ -62,11 +62,11 @@ Still open: by-eye tuning on a real GPU (SwiftShader runs ~2 fps), skeletal anim
 - [x] K4 Test scene with all three zones in a row; a headless test switches zones and asserts camera mode.
 - (Reuse option: Phantom Camera addon, MIT, github.com/ramokz/phantom-camera, if hand-rolled zones get messy.)
 
-### P3 Vertical slice (docs/STORY.md "Vertical slice") — part 1 DONE 4 Dec 04:45 (G3): S1 hub, S2 waystone lighting, S5 title + save/load; `slice_test.tscn` 21 checks
+### P3 Vertical slice (docs/STORY.md "Vertical slice") — part 1 DONE 4 Dec 04:45 (G3): S1 hub, S2 waystone lighting, S5 title + save/load; `slice_test.tscn` 21 checks; part 2 DONE 4 Dec 06:30 (G4): S3 Belfry, S4 Choir Moth + chapter end; `belfry_test.tscn` 28 checks
 - [x] S1 Thistlecombe hub: greybox village, 3 NPCs with dialogue (Mirela, Oona, children), dialogue box UI, quest log.
 - [x] S2 (greybox; lane hedges + chalk deer still to dress) Saltgrass Downs field: open area, sunken-lane side-scroll segment, waystone lighting (colour-restore effect).
-- S3 Drowned Belfry dungeon: top-down rooms, brazier puzzle, lore satchel pickup.
-- S4 Boss: Choir Moth, 3 phases as in STORY.md; ends the chapter with the hook scene + text card.
+- [x] S3 Drowned Belfry dungeon: top-down rooms, brazier puzzle, lore satchel pickup. (G4; chalk herons still to add)
+- [x] S4 Boss: Choir Moth, 3 phases as in STORY.md; ends the chapter with the hook scene + text card. (G4; hook = text card)
 - [x] S5 Save/load (user:// JSON), pause menu, title screen with "New game / Continue / Options".
 - S6 Basic HUD: health, ember cooldown, lock-on marker, area name card.
 - Early parts already built in session 0b: dialogue box `game/scripts/ui/dialogue_box.gd` (`DialogueBox.say(tree,
