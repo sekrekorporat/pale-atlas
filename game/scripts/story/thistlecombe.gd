@@ -118,7 +118,7 @@ func _build_world() -> void:
 	add_child(well)
 	_box(Vector3(0, 1.8, 0), Vector3(2.8, 0.15, 0.15), Color(0.3, 0.25, 0.2), false)
 	# Washing lines with pale sheets.
-	for z in [-3.5, 6.5]:
+	for z in [-3.5, -7.5]: # behind the well, not between Teo and the camera at the start
 		_box(Vector3(-2, 2.2, z), Vector3(7, 0.03, 0.03), Color(0.2, 0.2, 0.2), false)
 		for k in 4:
 			_box(Vector3(-4.5 + k * 1.7, 1.75, z), Vector3(1.1, 0.85, 0.04), Color(0.92, 0.9, 0.84), false)
