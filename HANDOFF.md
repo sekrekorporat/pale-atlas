@@ -1,5 +1,33 @@
 # PALE ATLAS — handoff (newest session on top)
 
+## Session g2 — GAME track G2, P2 camera modes (4 Dec 02:40–03:05, scheduled run)
+- P1 leftovers: none that can be done here (G1 closed the SPEC gaps; only by-eye tuning on a real GPU and skeletal
+  animation (P5) remain). Horizon still bright; leave it to the field art in G3.
+- Reuse check: Phantom Camera (MIT addon) was the SPEC fallback. Hand-rolled instead because the need is small
+  (~100 lines) and it keeps the web build/addon import simple; switch to Phantom Camera if zones need paths/tweens.
+- `game/scripts/camera/camera_zone.gd` (class CameraZone, Area3D, group "camera_zones"): `mode` ORBIT/SIDE/TOP,
+  `size` box (bottom at the node's y), SIDE: `side_axis` (local, = screen-right), `side_distance` 9, `side_height` 1.6;
+  TOP: `top_height` 13, `top_back` 5, `top_yaw_deg`; faint floor tint (`show_floor`); `qa_name` → `?qa=<name>` starts
+  inside the zone. `view_transform(p)` = where its camera sits for a player at p.
+- Player (`player.gd`, "camera modes (P2)" section): a top_level `view_cam` (ViewCam) is the current camera. It shows
+  the SpringArm orbit camera's transform in ORBIT, the zone's transform in SIDE/TOP, and blends over `CAM_BLEND_TIME`
+  0.6 s with smoothstep, both ends tracked live (measured max 0.21 m/frame, no pop). Shake now goes on view_cam.
+  `enter_cam_zone/exit_cam_zone` keep a zone stack (overlaps: newest wins). Leaving a fixed zone hands its look
+  direction to the orbit yaw. `camera_mode_name()` → "orbit"/"side"/"top".
+- K2: `_input_dir()` → SIDE = lane axis × left/right only (jump unchanged); TOP = 8-way in the zone's screen basis.
+  SIDE lane lock: sideways velocity stripped before move_and_slide, position pulled onto the lane line after.
+  Ember shot with no input in fixed modes fires where Teo faces (not along the hidden orbit yaw).
+- K3: `toggle_lock()/switch_lock()` do nothing in fixed modes; entering one drops a lock.
+- main.tscn: node `CameraZones` with `SideLane` (x 20–40, z 8, back wall + two steps to jump) and `TopRoom`
+  (x 43–57, z 1–15, low walls, open west side, a pillar). Row along +X: open field → lane → gap → room.
+  QA: `?qa=side`, `?qa=top`.
+- Test `game/tests/camera_test.tscn` (21 checks: mode per zone, 0.6 s blend, no pop, camera placement, input remap,
+  lane lock, jump, lock-on off/dropped/back) → PASS; check.sh green.
+- Known / next: a switch in the middle of a blend starts from the previous mode's live view, not the half-blended one
+  (small jump if zones are < 4 m apart; keep gaps). Side-scroll camera ignores walls between it and Teo (keep the
+  near side of lanes open, as the sunken lane in G3 should). Next = G3 (P3 part 1): reuse CameraZone for the
+  Saltgrass sunken lane (SIDE) and the Belfry rooms (TOP).
+
 ## Session g1 — GAME track G1, P1 feel + gaps (4 Dec 00:50–01:10, scheduled run)
 - Hare lunge lane (`ChalkHare.lane`, pink ground strip 0.75 × 3.1 m = the real lunge distance): shown only in WINDUP,
   re-aimed every frame, alpha 0.25 → 0.75 as the wind-up runs out; hidden while staggered/dead.

@@ -54,12 +54,12 @@ Still open: by-eye tuning on a real GPU (SwiftShader runs ~2 fps), skeletal anim
   simulating: an attack damages an enemy, i-frames ignore a shot, a white shot is cut by a slash.
 - Accept: playable in the web build at ≥30 fps on a laptop; check.sh passes.
 
-### P2 Camera modes
-- K1 Camera zones (Area3D) switch smoothly between: third-person orbit, fixed side-scroll (movement locked to a 2D
+### P2 Camera modes — DONE 4 Dec 02:50 (G2): `CameraZone` + Player view_cam blend; `camera_test.tscn` 21 checks
+- [x] K1 Camera zones (Area3D) switch smoothly between: third-person orbit, fixed side-scroll (movement locked to a 2D
   lane), top-down (fixed high angle, 8-way movement relative to screen). Blend ~0.6 s, no pops.
-- K2 Movement input is remapped per mode (side-scroll: left/right + jump only).
-- K3 Lock-on still works or is disabled cleanly in fixed modes.
-- K4 Test scene with all three zones in a row; a headless test switches zones and asserts camera mode.
+- [x] K2 Movement input is remapped per mode (side-scroll: left/right + jump only).
+- [x] K3 Lock-on still works or is disabled cleanly in fixed modes.
+- [x] K4 Test scene with all three zones in a row; a headless test switches zones and asserts camera mode.
 - (Reuse option: Phantom Camera addon, MIT, github.com/ramokz/phantom-camera, if hand-rolled zones get messy.)
 
 ### P3 Vertical slice (docs/STORY.md "Vertical slice")
