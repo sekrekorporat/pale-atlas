@@ -29,6 +29,9 @@ Loop files: `/work/pale-atlas-ops/loop/` (LOOP.md, PLAN.md, state.json, iter_01/
   crisp; their hit flash and telegraph pulse bloom. Keep emission energy ≥ 1.5 on anything that should glow.
 - Jump loop uses running arms (`Jump_Loop^Jog_Fwd_Loop@0.20@0.85` in `tools/assets/build_all.sh`): the library pose
   with both arms spread read as a T-pose.
+- Gotcha fixed: Godot re-imports a `.gltf` only when the `.gltf` file itself changes. A rebuild that changed only the
+  `.bin` (same layout, new key values) kept the stale imported scene, so the first two art01 deploys still showed
+  the old jump pose. `gltfio.save()` now writes the `.bin`'s sha1 into `asset.extras.bin_sha1`.
 - Clothes carry own tiling detail maps (`tools/assets/make_details.py` → `game/assets/characters/shared/`: twill weave
   + leather grain, albedo + normal 512 px, tiled over the body UVs with KHR_texture_transform → `uv1_scale`).
 - Character textures are VRAM-compressed with mipmaps (`tools/assets/fix_imports.py`; project now imports S3TC and

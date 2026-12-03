@@ -5,7 +5,7 @@ No Blender on the build box, so characters are built by small numpy tools straig
 | File | What it does |
 |---|---|
 | `itch_get.py` | Download a free itch.io pack without an account: `itch_get.py <page-url> list`, then `get <upload_id> <out.zip>`. |
-| `gltfio.py` | Minimal glTF/GLB reader + writer (numpy). |
+| `gltfio.py` | Minimal glTF/GLB reader + writer (numpy). Writes the `.bin` sha1 into the `.gltf` (`asset.extras.bin_sha1`), because Godot only re-imports when the `.gltf` file changes. |
 | `build_character.py <recipe.json> <out_dir>` | Dressed, slimmed character on the 65-bone rig: clothes as skinned shell meshes, hair merged, textures resized. |
 | `build_anims.py <body.gltf> <out> <lib.glb>:<clips>` | World-space retarget of Universal Animation Library clips onto the base-character rig. |
 | `make_details.py` | Own tileable detail textures (twill weave, leather grain; albedo + normal, 512 px) into `game/assets/characters/shared/`. A garment uses one with `"detail": {"name": "weave", "scale": 10, "strength": 1.0}` in its material (tiled over the body UVs via KHR_texture_transform). |

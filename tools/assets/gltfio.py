@@ -1,4 +1,5 @@
 """Tiny glTF 2.0 reader/writer (numpy only) for the PALE ATLAS asset pipeline. No Blender on the build box."""
+import hashlib
 import json, os, struct
 import numpy as np
 
@@ -74,6 +75,9 @@ class Writer:
     def save(self, path_no_ext):
         name = os.path.basename(path_no_ext)
         self.j["buffers"] = [{"uri": name + ".bin", "byteLength": len(self.blob)}]
+        # Godot decides whether to re-import a .gltf from the .gltf file alone. A rebuild that only changes the .bin
+        # (new key values, same layout) would keep the stale imported scene, so the .bin's hash goes into the JSON.
+        self.j.setdefault("asset", {"version": "2.0"}).setdefault("extras", {})["bin_sha1"] = hashlib.sha1(bytes(self.blob)).hexdigest()
         os.makedirs(os.path.dirname(path_no_ext), exist_ok=True)
         open(path_no_ext + ".bin", "wb").write(bytes(self.blob))
         json.dump(self.j, open(path_no_ext + ".gltf", "w"), separators=(",", ":"))
