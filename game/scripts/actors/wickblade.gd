@@ -58,7 +58,7 @@ static func build() -> Node3D:
 	blade.position = Vector3(0, -0.012, 0.57)
 	root.add_child(blade)
 	_box(root, Vector3(0.016, 0.012, 0.84), Vector3(0, 0.02, 0.56), dark)
-	_box(root, Vector3(0.008, 0.008, 0.6), Vector3(0, 0.028, 0.5), _glow(Color(1.0, 0.55, 0.2), 3.0)).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_box(root, Vector3(0.008, 0.008, 0.6), Vector3(0, 0.028, 0.5), _glow(Color(1.0, 0.55, 0.2), 1.7)).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var tip := MeshInstance3D.new()
 	var tm := PrismMesh.new()
 	tm.size = Vector3(0.012, 0.1, 0.062)
@@ -75,7 +75,7 @@ static func build_lantern() -> Node3D:
 	var brass := _mat(Color(0.45, 0.33, 0.14), 0.4, 0.8)
 	_box(root, Vector3(0.07, 0.015, 0.07), Vector3(0, 0.055, 0), brass)
 	_box(root, Vector3(0.07, 0.015, 0.07), Vector3(0, -0.055, 0), brass)
-	_box(root, Vector3(0.05, 0.095, 0.05), Vector3.ZERO, _glow(Color(1.0, 0.72, 0.38), 2.2)).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_box(root, Vector3(0.05, 0.095, 0.05), Vector3.ZERO, _glow(Color(1.0, 0.72, 0.38), 1.5)).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for sx in [-1, 1]:
 		for sz in [-1, 1]:
 			_box(root, Vector3(0.008, 0.1, 0.008), Vector3(sx * 0.03, 0, sz * 0.03), brass)
