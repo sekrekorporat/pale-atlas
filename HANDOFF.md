@@ -27,8 +27,8 @@
 - Sunken lane = the existing SIDE CameraZone `SideLane` in main.tscn (G2); not yet dressed as hedges.
 - Test `tests/slice_test.tscn` (21 checks: save round trip, broken save, title buttons, 3 NPCs, prompt, gate closed/
   open, dialogue, flags, quest log, washed out → restored, loaded-lit) → PASS; check.sh all green.
-- Next (G4 / later): no way back from the field to Thistlecombe yet (add an east-road exit in main.tscn or a
-  waystone "travel" option in the pause menu); dress the SideLane as a hedged sunken lane; chalk deer; grey watcher
+- Road home: prologue.gd lays a pale road south from the start (sign "Thistlecombe ↓"); z > 52 → `Save.travel(hub)`.
+- Next (G4 / later): dress the SideLane as a hedged sunken lane; chalk deer; grey watcher
   on the horizon after kindling; touch/pad prompt glyph for talk (interact is only F; pad A = jump). G4 scenes:
   name them belfry*.tscn so Music picks the dungeon cue, and use `Save.travel()` + flags for progress.
 

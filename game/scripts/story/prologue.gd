@@ -39,6 +39,7 @@ func _ready() -> void:
 	_place_mirela()
 	_dim_waystone()
 	_wash_out()
+	_road_home()
 	if get_tree().current_scene == get_parent():
 		Save.enter_area(Save.FIELD)
 	if Save.flag("saltgrass_lit"):
@@ -146,6 +147,9 @@ func beat(id: String) -> void:
 func _process(_delta: float) -> void:
 	if player == null:
 		return
+	if player.global_position.z > HOME_Z and travel_home and get_tree().current_scene == get_parent():
+		travel_home = false
+		Save.travel(Save.HUB)
 	if not done.has("waystone"):
 		for w in get_tree().get_nodes_in_group("waystones"):
 			if (w as Node3D).global_position.distance_to(player.global_position) < 4.0:
@@ -204,3 +208,23 @@ func _colour_flood(at: Vector3, instant: bool) -> void:
 	r.tween_property(ring, "scale", Vector3(45, 0.05, 45), 3.4).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	r.tween_property(m, "albedo_color:a", 0.0, 3.4)
 	r.chain().tween_callback(ring.queue_free)
+
+# ---------- the road back to Thistlecombe (south edge of the Downs) ----------
+const HOME_Z := 52.0
+var travel_home := true
+
+func _road_home() -> void:
+	var road := CSGBox3D.new()
+	road.size = Vector3(3, 0.02, 50)
+	road.position = Vector3(0, 0.01, 34)
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.72, 0.7, 0.64)
+	road.material = m
+	get_parent().add_child.call_deferred(road)
+	var sign := Label3D.new()
+	sign.text = "Thistlecombe ↓"
+	sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	sign.font_size = 56
+	sign.modulate = Color(0.15, 0.15, 0.17, 0.85)
+	sign.position = Vector3(2.2, 1.6, 46)
+	get_parent().add_child.call_deferred(sign)
