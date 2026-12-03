@@ -173,9 +173,11 @@ func _make_brazier(order: int) -> void:
 	root.add_child(bowl)
 	var mark := Label3D.new()
 	mark.text = MARKS[order]
-	mark.font_size = 64
-	mark.modulate = Color(0.9, 0.88, 0.82)
-	mark.position = Vector3(0, 0.6, 0.41)
+	mark.font_size = 120
+	mark.billboard = BaseMaterial3D.BILLBOARD_ENABLED # readable from the top-down camera
+	mark.outline_size = 18
+	mark.modulate = Color(0.93, 0.9, 0.82)
+	mark.position = Vector3(0, 2.2, 0)
 	root.add_child(mark)
 	var flame := MeshInstance3D.new()
 	var sm := SphereMesh.new()
