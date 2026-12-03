@@ -92,15 +92,15 @@ func _build_world() -> void:
 	var village := Node3D.new()
 	village.name = "Village"
 	add_child(village)
-	_box(Vector3(0, -0.5, 0), Vector3(90, 1, 70), Color(0.62, 0.62, 0.55)) # chalk hill
-	_box(Vector3(-20, 0.01, 0), Vector3(30, 0.02, 3), Color(0.72, 0.7, 0.64), false) # west road
+	_box(Vector3(0, -0.5, 0), Vector3(90, 1, 70), Color(0.36, 0.4, 0.3)) # grass over chalk
+	_box(Vector3(-20, 0.01, 0), Vector3(30, 0.02, 3), Color(0.6, 0.58, 0.52), false) # west road
 	# Ring of cottages around the well (radius 11), doors facing in; the map shop is the NE one.
 	for i in 7:
 		var a := TAU * i / 7.0 + 0.3
 		var p := Vector3(cos(a) * 12.5, 0, sin(a) * 12.5)
 		if p.x < -8 and abs(p.z) < 5:
 			continue # leave the west road open
-		var h := _box(p + Vector3(0, 1.6, 0), Vector3(5, 3.2, 4.2), Color(0.5, 0.49, 0.46))
+		var h := _box(p + Vector3(0, 1.6, 0), Vector3(5, 3.2, 4.2), Color(0.38, 0.37, 0.36))
 		h.rotation.y = -a + PI / 2
 		var roof := _box(p + Vector3(0, 3.6, 0), Vector3(5.6, 0.8, 4.8), Color(0.3, 0.26, 0.24), false)
 		roof.rotation.y = h.rotation.y
@@ -191,7 +191,7 @@ func _area_card(text: String) -> void:
 	add_child(ui)
 	var l := Label.new()
 	l.text = text
-	l.position = Vector2(0, 250)
+	l.position = Vector2(0, 420)
 	l.size = Vector2(1280, 60)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.add_theme_font_size_override("font_size", 40)
@@ -263,7 +263,7 @@ func _process(_delta: float) -> void:
 		return
 	var n := nearest_npc()
 	prompt.visible = n != "" and not _dialogue_busy()
-	prompt.text = "F / Ⓐ  talk to %s" % n
+	prompt.text = "[F]  talk to %s" % n
 	if player.global_position.x < EXIT_X:
 		if Save.flag("has_lantern"):
 			exit_requested.emit(Save.FIELD)
