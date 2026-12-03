@@ -12,6 +12,8 @@ var _last_hp := -1.0
 var hurt_flash: ColorRect
 var pause_card: Label
 var _was_captured := false
+var intro: Label
+const INTRO := "Beyond the beam of the Lamp, the world is going white.\nRoads, rivers, whole towns — and then the words for them.\n\nTeo carries an ember to the old waystone."
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -31,6 +33,17 @@ func _ready() -> void:
 	hurt_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(hurt_flash)
 	add_child(pause_card)
+	intro = Label.new()
+	intro.text = INTRO
+	intro.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	intro.position = Vector2(240, 250)
+	intro.size = Vector2(800, 160)
+	intro.add_theme_font_size_override("font_size", 22)
+	intro.add_theme_color_override("font_color", Color(0.96, 0.94, 0.88))
+	intro.add_theme_color_override("font_outline_color", Color(0.12, 0.12, 0.14))
+	intro.add_theme_constant_override("outline_size", 6)
+	intro.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(intro)
 	var box := VBoxContainer.new()
 	box.position = Vector2(24, 640)
 	box.add_theme_constant_override("separation", 6)
@@ -97,5 +110,12 @@ func _process(delta: float) -> void:
 			wave = "walk past the waystone to wake the Pale" if arena.wave == 0 else "wave %d · %d left" % [arena.wave, arena.alive_count()]
 		status.text = "%s\n%s" % [wave, lock]
 	var controls := "PALE ATLAS — combat prototype (phase 1)\nWASD move · Space jump · Shift dodge (i-frames)\nLMB/J light combo · RMB/K heavy · E ember shot · Tab/MMB lock-on · Q switch\nClick to capture mouse · Esc releases\nWhite glyphs can be cut · dark glyphs must be dodged"
-	info.text = "%s\n%d fps" % [controls, Engine.get_frames_per_second()]
+	var dbg := ""
+	if is_instance_valid(player):
+		var cy := rad_to_deg(player.cam_yaw.rotation.y)
+		dbg = "  ·  pos %.0f,%.0f,%.0f  cam %.0f°  %s" % [player.global_position.x, player.global_position.y, player.global_position.z, cy, Player.State.keys()[player.state]]
+	info.text = "%s\n%d fps%s" % [controls, Engine.get_frames_per_second(), dbg]
 	info.modulate.a = clampf(1.6 - _t / 20.0, 0.35, 1.0)
+	# Intro lines: fade in over 1 s, hold, fade out by 9 s.
+	intro.modulate.a = clampf(minf(_t, 9.0 - _t), 0.0, 1.0)
+	intro.visible = intro.modulate.a > 0.0

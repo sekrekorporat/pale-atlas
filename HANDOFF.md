@@ -35,7 +35,17 @@
   arena off and checks combo/heavy/dodge i-frames/cut/dark-shot/lock-on/ember (13 checks → PASS).
 - Camera fix: CamPitch and Sun now use `rotation_degrees` in main.tscn (the earlier hand-written basis was
   transposed, so the camera looked up from below the player).
-- Next for G1: see SPEC P1 open gaps, then P2 camera zones. Screenshot check: `tools/shot_web.py`.
+- Later in 0b: dodge cooldown 0.12 s; right-stick flick switches lock; waystones (group "waystones") set the
+  respawn point and heal 25 hp/s nearby; HUD hurt flash; pause card when the mouse is released after capture;
+  arena moved to z=-26 r=11 (it overlapped the healing waystone) and wakes when the player comes within 13 m;
+  slash trail = `Player.arc_mesh()` ribbon sized to each attack's arc/reach (heavy is orange); enemies pulse pink
+  while winding up (`Enemy.telegraph(seconds)`: hare lunge, smudge pattern). Scene lighting toned down (ground
+  0.3 albedo, ambient 0.35) — it was blown out to white, hiding the chalk enemies.
+- QA: `tools/shot_web.py "<url>?qa=arena" <dir> 170` → start/moved/combo/fight.png (~4 min under SwiftShader).
+  `?qa=arena` (or `-- qa=arena` on desktop) teleports the player next to the arena. Verified 23:25 in Chromium:
+  waves spawn, dark shots, combo numbers (20 on the finisher), lock ring, ember 8 dmg, hurt flash.
+- Next for G1: SPEC P1 open gaps (feel tuning, swing/hit visuals, enemy variety, maybe a proper dodge roll look),
+  then P2 camera zones. Music autoload is the M track's job (do not touch music files).
 
 ## Session 0 — Phase 0 (3 Dec 2026 22:43–00:43, background job for Parvez)
 State: P0 DONE (see SPEC). Live: https://sekrekorporat.github.io/pale-atlas/ (gh-pages branch).
