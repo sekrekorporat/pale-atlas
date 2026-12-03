@@ -19,6 +19,10 @@ var stagger := 0.0
 var body_root: Node3D
 var _mats: Array[StandardMaterial3D] = []
 var _flash := 0.0
+## Telegraph: while > 0 the body pulses pink before an attack, so players can read it and dodge.
+var _tell := 0.0
+var _base_em: Array[Color] = []
+const TELL_COLOR := Color(1.0, 0.42, 0.55)
 
 func _ready() -> void:
 	add_to_group("enemies")
@@ -63,6 +67,7 @@ func _think(_delta: float) -> void:
 func chalk(color := Color(0.97, 0.96, 0.92), emission := 0.15) -> StandardMaterial3D:
 	var m := Fx.unshaded(color, emission)
 	_mats.append(m)
+	_base_em.append(m.emission)
 	return m
 
 func add_part(mesh: Mesh, pos: Vector3, rot_deg := Vector3.ZERO, mat: Material = null) -> MeshInstance3D:
@@ -95,8 +100,14 @@ func _physics_process(delta: float) -> void:
 	if not is_on_floor():
 		velocity.y -= gravity * delta
 	_flash = maxf(_flash - delta, 0.0)
-	for m in _mats:
-		m.emission_energy_multiplier = 0.15 + _flash * 12.0
+	_tell = maxf(_tell - delta, 0.0)
+	var pulse := 0.0
+	if _tell > 0.0:
+		pulse = 0.6 + 0.4 * sin(Time.get_ticks_msec() * 0.04)
+	for i in _mats.size():
+		var m := _mats[i]
+		m.emission = _base_em[i].lerp(TELL_COLOR, 1.0 if _tell > 0.0 else 0.0)
+		m.emission_energy_multiplier = 0.15 + _flash * 12.0 + pulse * 1.8
 	if stagger > 0.0:
 		stagger -= delta
 		velocity.x = knock.x
@@ -105,6 +116,9 @@ func _physics_process(delta: float) -> void:
 	else:
 		_think(delta)
 	move_and_slide()
+
+func telegraph(seconds: float) -> void:
+	_tell = maxf(_tell, seconds)
 
 func _on_hit(amount: float, kb: Vector3, _source: Node) -> void:
 	_flash = 0.25

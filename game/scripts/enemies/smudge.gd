@@ -70,6 +70,8 @@ func _think(delta: float) -> void:
 		return
 	cooldown -= delta
 	if cooldown > 0.0:
+		if cooldown < 0.45:
+			telegraph(cooldown + 0.02)
 		return
 	match pattern % 3:
 		0: # fan of 5 white shots aimed at the player

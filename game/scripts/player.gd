@@ -114,24 +114,46 @@ func _build_sword() -> void:
 	ember.position = Vector3(0.45, 0.03, 0.6)
 	sword_pivot.add_child(ember)
 	sword_pivot.rotation.y = deg_to_rad(70)
-	# Slash arc: a flat half-ring shown during active frames.
+	# Slash trail: a flat arc ribbon matching the current attack's arc and reach, shown in active frames.
 	slash_arc = MeshInstance3D.new()
-	var tor := TorusMesh.new()
-	tor.inner_radius = 1.3
-	tor.outer_radius = 2.0
-	tor.rings = 24
-	tor.ring_segments = 4
 	_slash_mat = StandardMaterial3D.new()
 	_slash_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_slash_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_slash_mat.vertex_color_use_as_albedo = true
 	_slash_mat.albedo_color = Color(1, 0.96, 0.85, 0.0)
 	_slash_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	tor.material = _slash_mat
-	slash_arc.mesh = tor
-	slash_arc.scale = Vector3(1, 0.05, 1)
+	slash_arc.material_override = _slash_mat
 	slash_arc.position = Vector3(0, 0.15, 0)
 	slash_arc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	body.add_child(slash_arc)
+
+static var _arc_cache := {}
+
+## Flat ribbon in the XZ plane from angle +arc/2 to -arc/2 around +Z (the facing), alpha rising toward the end
+## of the swing so it reads as a trail. Mirror with scale.x for swings in the other direction.
+static func arc_mesh(arc_deg: float, r_in: float, r_out: float) -> ArrayMesh:
+	var key := "%d_%.2f_%.2f" % [arc_deg, r_in, r_out]
+	if _arc_cache.has(key):
+		return _arc_cache[key]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var seg := 18
+	var half := deg_to_rad(arc_deg * 0.5)
+	for i in seg:
+		var a0 := lerpf(half, -half, float(i) / seg)
+		var a1 := lerpf(half, -half, float(i + 1) / seg)
+		var c0 := Color(1, 1, 1, pow(float(i) / seg, 1.6))
+		var c1 := Color(1, 1, 1, pow(float(i + 1) / seg, 1.6))
+		var p0i := Vector3(sin(a0), 0, cos(a0)) * r_in
+		var p0o := Vector3(sin(a0), 0, cos(a0)) * r_out
+		var p1i := Vector3(sin(a1), 0, cos(a1)) * r_in
+		var p1o := Vector3(sin(a1), 0, cos(a1)) * r_out
+		for v in [[p0i, c0], [p0o, c0], [p1o, c1], [p0i, c0], [p1o, c1], [p1i, c1]]:
+			st.set_color(v[1])
+			st.add_vertex(v[0])
+	var m := st.commit()
+	_arc_cache[key] = m
+	return m
 
 func _build_lock_marker() -> void:
 	lock_marker = MeshInstance3D.new()
@@ -280,6 +302,10 @@ func _start_attack(kind: String) -> void:
 	if want.length() > 0.05:
 		body.rotation.y = atan2(want.x, want.z)
 	sword_pivot.rotation.y = deg_to_rad(70 if combo_step % 2 == 1 else -70)
+	var reach: float = attack[7]
+	slash_arc.mesh = arc_mesh(float(attack[6]), 0.5, reach)
+	slash_arc.scale = Vector3(1.0 if combo_step % 2 == 1 else -1.0, 1.0, 1.0)
+	_slash_mat.albedo_color = Color(1.0, 0.72, 0.4, 0.0) if kind == "heavy" else Color(1, 0.96, 0.85, 0.0)
 
 func _state_attack(delta: float) -> void:
 	phase_t -= delta
@@ -293,7 +319,7 @@ func _state_attack(delta: float) -> void:
 			if phase_t <= 0.0:
 				phase = 1
 				phase_t = attack[2]
-				_slash_mat.albedo_color.a = 0.55
+				_slash_mat.albedo_color.a = 0.7
 		1: # active: lunge, sweep the blade, test hits every frame
 			velocity.x = fwd.x * lunge
 			velocity.z = fwd.z * lunge

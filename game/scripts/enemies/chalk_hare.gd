@@ -77,6 +77,7 @@ func _think(delta: float) -> void:
 			if dist < 2.6:
 				state = WINDUP
 				t = 0.45
+				telegraph(0.45)
 				lunge_dir = d
 			elif dist > 18.0:
 				state = WANDER
