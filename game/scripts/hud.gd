@@ -55,7 +55,7 @@ func _ready() -> void:
 	ember_bar = _bar(Color(1.0, 0.62, 0.28), Vector2(120, 6))
 	box.add_child(ember_bar)
 	status = Label.new()
-	status.position = Vector2(24, 600)
+	status.position = Vector2(24, 574)
 	status.add_theme_color_override("font_color", Color(0.95, 0.93, 0.88))
 	status.add_theme_color_override("font_outline_color", Color(0.1, 0.1, 0.12))
 	status.add_theme_constant_override("outline_size", 4)
@@ -105,7 +105,7 @@ func _process(delta: float) -> void:
 		ember_bar.value = 1.0 - player.ember_cd / player.ember_cooldown
 		var lock := ""
 		if is_instance_valid(player.lock_target):
-			lock = "◇ " + str(player.lock_target.get("display_name") if player.lock_target.get("display_name") else player.lock_target.name)
+			lock = "› " + str(player.lock_target.get("display_name") if player.lock_target.get("display_name") else player.lock_target.name)
 		var arena := get_tree().get_first_node_in_group("arena")
 		var wave := ""
 		if arena:

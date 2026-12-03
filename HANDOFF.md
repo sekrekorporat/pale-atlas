@@ -21,6 +21,8 @@
 - Not deployed to Pages in M1: nothing in the game plays these files until M3 (music_director.gd).
 
 ## Session 0b — P1 combat first pass (3 Dec 23:00–00:40)
+- Procedural motion: `Player._animate()` leans the body capsule per state (wind-up back, active forward, dodge/hurt/air poses) and bobs while running. A stand-in until real rigged animation (P5); tune the numbers there.
+- HUD: status/lock label moved to y=574 so the 2-line text no longer overlaps the HP bar; the lock prefix is "›" (the default font has no ◇).
 - `game/scripts/player.gd` (class Player): states MOVE/AIR/ATTACK/DODGE/HURT/DEAD; `press(action)` is the single
   entry for light/heavy/dodge/magic/jump (keyboard, pad and tests all use it); 0.25 s input buffer; attacks have
   windup/active/recover from the LIGHT/HEAVY tables; hits = arc test against group "hurtbox" each active frame
