@@ -1,0 +1,76 @@
+# PALE ATLAS — SPEC (source of truth)
+
+Update this file FIRST when scope changes; HANDOFF.md says where work stopped.
+Requested by Parvez (@haenemn) 3 Dec 2026: an ORIGINAL NieR-style action RPG ("go original with the stories too",
+msg 36244), developed overnight until 08:00 on 4 Dec, "storyline and game", plus music "Yoko Taro-esque" (msgs 36246/36247).
+
+## Hard rules
+- **Original only.** No names, characters, places, plot beats, lore terms, UI, models, textures, sounds or music from
+  NieR, Drakengard or any other game. NieR is a reference for *feel and genre mechanics* only (third-person
+  hack-and-slash + magic + bullet-hell enemy shots, camera perspective shifts, melancholy tone, multiple routes/endings).
+  Music may share a *style* (acoustic, melancholic, layered, wordless/invented-language vocals) but never melodies,
+  chord loops or lyrics of real songs.
+- **Assets**: made by us (code/procedural/CSG/primitives) or CC0 (Kenney, Quaternius, Poly Haven, OpenGameArt CC0).
+  Record every external asset in CREDITS.md (author, URL, licence). No Mixamo/Adobe sign-ups, no paid services, no sats4ai.
+- **Engine**: Godot 4.7.2 (official arm64 build at /work/godot/bin, `godot` on PATH), renderer *Compatibility*
+  (WebGL2). Web export without threads (GitHub Pages has no COOP/COEP headers).
+- **Deploy**: `tools/deploy_web.sh` (runs `tools/check.sh`, exports, pushes `gh-pages`). Pages:
+  https://sekrekorporat.github.io/pale-atlas/ (~1 min after push). The Actions workflow is in tools/ci/pages.yml but
+  can't be pushed: the bot's GitHub token lacks the `workflow` scope.
+- **Every session**: `tools/check.sh` must pass before deploy; commit + push often (runs can be cut off by plan
+  limits); update HANDOFF.md at the end.
+- Controls must work on keyboard+mouse AND gamepad; touch is a later nice-to-have (P3+).
+
+## Phases and acceptance checks
+
+### P0 Setup — DONE 3 Dec 2026
+- [x] Godot 4.7.2 headless runs on this aarch64 machine; `--import` and Web export work (export ~7 s).
+- [x] Repo with SPEC, HANDOFF, docs/STORY.md, README.
+- [x] Minimal project: capsule player, third-person orbit camera (mouse + right stick), jump, test level.
+- [x] Web build on GitHub Pages loads (index.html, .wasm, .pck all 200).
+- [x] tools/check.sh: headless import + 300-frame smoke run fails on any SCRIPT ERROR.
+
+### P1 Combat feel
+- C1 Player state machine: idle/run/jump/fall/attack/dodge/hurt/dead, readable in code (`player.gd` or `player_states/`).
+- C2 Light combo (3 hits, X / left click) and heavy attack (Y / right click) with wind-up, active frames, recovery;
+  hit-stop (~60 ms) and camera shake on hit; attacks can be chained within an input buffer window (~0.25 s).
+- C3 Dodge (B / Shift) with i-frames (~0.3 s), stamina-free, short cooldown; dodge cancels attack recovery.
+- C4 Lock-on (R3 / middle click / Tab): nearest enemy in view; camera frames player+target; flick to switch.
+- C5 Magic: ember shot (RB / E) homing-lite projectile with cooldown.
+- C6 Enemy "chalk hare" (melee chaser) and "smudge" (turret that fires glyph-shot patterns). Glyph-shot: WHITE
+  shots can be destroyed by melee, DARK shots must be dodged. Patterns: fan, ring, spiral.
+- C7 Health for player and enemies, damage numbers or flashes, death + respawn at last waystone.
+- C8 A combat arena scene to test all of the above; a headless test scene (`game/tests/`) prints PASS after
+  simulating: an attack damages an enemy, i-frames ignore a shot, a white shot is cut by a slash.
+- Accept: playable in the web build at ≥30 fps on a laptop; check.sh passes.
+
+### P2 Camera modes
+- K1 Camera zones (Area3D) switch smoothly between: third-person orbit, fixed side-scroll (movement locked to a 2D
+  lane), top-down (fixed high angle, 8-way movement relative to screen). Blend ~0.6 s, no pops.
+- K2 Movement input is remapped per mode (side-scroll: left/right + jump only).
+- K3 Lock-on still works or is disabled cleanly in fixed modes.
+- K4 Test scene with all three zones in a row; a headless test switches zones and asserts camera mode.
+- (Reuse option: Phantom Camera addon, MIT, github.com/ramokz/phantom-camera, if hand-rolled zones get messy.)
+
+### P3 Vertical slice (docs/STORY.md "Vertical slice")
+- S1 Thistlecombe hub: greybox village, 3 NPCs with dialogue (Mirela, Oona, children), dialogue box UI, quest log.
+- S2 Saltgrass Downs field: open area, sunken-lane side-scroll segment, waystone lighting (colour-restore effect).
+- S3 Drowned Belfry dungeon: top-down rooms, brazier puzzle, lore satchel pickup.
+- S4 Boss: Choir Moth, 3 phases as in STORY.md; ends the chapter with the hook scene + text card.
+- S5 Save/load (user:// JSON), pause menu, title screen with "New game / Continue / Options".
+- S6 Basic HUD: health, ember cooldown, lock-on marker, area name card.
+- Accept: a new player can finish the slice in 30–40 min in the web build; nothing blocks progress.
+
+### P4 Systems (only if the slice is fun)
+- Weapon upgrades, our own stat-mod system ("inks" written into the wickblade), a side activity (marsh fishing or
+  chalk-garden), Route B start (play as Nell in the inverted Saltgrass Downs), endings scaffolding.
+
+### P5 Assets and audio
+- Low-poly CC0 models (Kenney/Quaternius) or our own; own shaders for the Pale (desaturate + paper-white edge).
+- Music track (see docs/MUSIC.md): original, composed in code (MIDI via `mido`) and rendered with FluidSynth + a free
+  soundfont, or synthesized. Adaptive layers per area (quiet / full / vocal-like). Cues: title, Thistlecombe,
+  Saltgrass Downs, Drowned Belfry, Choir Moth boss, chapter end.
+- Accept: every track original, licence of each sound source in CREDITS.md; OGG ≤ ~2 MB per track for the web build.
+
+## Out of scope (until someone asks)
+Ripped or "inspired-by" copies of real NieR assets/music, voice-actor cloning, paid generation, multiplayer.

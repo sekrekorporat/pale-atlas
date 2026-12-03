@@ -1,0 +1,20 @@
+# PALE ATLAS — handoff (newest session on top)
+
+## Session 0 — Phase 0 (3 Dec 2026 22:43–00:43, background job for Parvez)
+State: P0 DONE (see SPEC). Live: https://sekrekorporat.github.io/pale-atlas/ (gh-pages branch).
+- Godot 4.7.2 official linux.arm64 at /work/godot/bin (symlink /usr/local/bin/godot, re-made by ~/.setup.sh);
+  Web templates only in ~/.local/share/godot/export_templates/4.7.2.stable/ (the 1.3 GB .tpz was deleted after
+  extracting `web_*`; re-download only if another platform is needed).
+- Headless: `godot --headless --path game --import` ~8 s; Web export ~7 s; wasm 39 MB (Pages serves it compressed).
+- GitHub token has NO `workflow` scope → pushing .github/workflows is refused. Deploy = `tools/deploy_web.sh`
+  (gh-pages branch, Pages build_type legacy). Workflow kept at tools/ci/pages.yml in case William adds the scope.
+- Reused: Bombanana conventions (SPEC/HANDOFF, Pages under sekrekorporat, CC0/original only). Checked GitHub for
+  Godot 4 third-person/hack-and-slash templates: selgesel/godot4-third-person-controller (MIT, basic; our controller
+  is the same idea written fresh, ~70 lines), GDQuest godot-4-3d-third-person-controller (shooter, not melee),
+  catprisbrey souls-like (Godot 3.5, MIT), salandered souls-like (custom licence). None is a hack-and-slash base worth
+  forking. **Phantom Camera** (ramokz/phantom-camera, MIT, 3.7k stars) has third-person/side/top-down follow modes
+  and priority zones: candidate for P2 camera modes.
+- Files: game/scenes/main.tscn (test level + player), game/scripts/{player,input_setup,hud}.gd.
+  Inputs are registered in code (InputSetup.ensure()), not project.godot.
+- Next: P1 combat feel (SPEC C1–C8). Music track runs in parallel (docs/MUSIC.md) and only touches music/,
+  game/audio/, game/scripts/music_director.gd, CREDITS.md and the autoload line in project.godot.
