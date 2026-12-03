@@ -70,6 +70,16 @@ var _perfect_cd := 0.0
 const PERFECT_WINDOW := 0.15
 var shake := 0.0
 var sword_pivot: Node3D
+## The rigged character model (docs/ART.md). Animation follows `state` in _animate_model().
+var model: Humanoid
+var sword: Node3D
+const MODEL := "res://assets/characters/teo/teo.gltf"
+const MODEL_SCALE := 0.93
+## light 1-3 and heavy: [clip, speed, start time]. Timed by eye so the swing lands in the active window.
+const ATTACK_CLIPS := {
+	"light1": ["Sword_Regular_A", 1.15, 0.0], "light2": ["Sword_Regular_B", 1.3, 0.0],
+	"light3": ["Sword_Regular_C", 1.5, 0.0], "heavy": ["Sword_Attack", 1.25, 0.1],
+}
 var slash_arc: MeshInstance3D
 var _slash_mat: StandardMaterial3D
 var lock_marker: MeshInstance3D
@@ -107,6 +117,7 @@ func _ready() -> void:
 	hurtbox.setup(health, 1, hs)
 	hurtbox.hit_taken.connect(_on_hit)
 	_build_sword()
+	_build_model()
 	_build_lock_marker()
 	view_cam = Camera3D.new()
 	view_cam.name = "ViewCam"
@@ -149,6 +160,29 @@ func _build_sword() -> void:
 	slash_arc.position = Vector3(0, 0.15, 0)
 	slash_arc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	body.add_child(slash_arc)
+
+## Swap the greybox capsule for the rigged model; the wickblade goes into the right hand.
+func _build_model() -> void:
+	if not ResourceLoader.exists(MODEL):
+		return
+	for n in ["Mesh", "Nose"]:
+		var old := body.get_node_or_null(n)
+		if old:
+			old.visible = false
+	model = Humanoid.create(MODEL, MODEL_SCALE)
+	model.position.y = -0.9
+	body.add_child(model)
+	sword_pivot.visible = false
+	sword = Wickblade.build()
+	var hand := model.attach("hand_r")
+	hand.add_child(sword)
+	# Rest pose is a T-pose, palms down, character facing +Z: grip across the palm, blade pointing forward.
+	var palm := model.bone_rest_pos("hand_r").lerp(model.bone_rest_pos("middle_01_r"), 0.75) + Vector3(0, -0.035, 0)
+	sword.transform = model.rest_local("hand_r", Transform3D(Basis.IDENTITY, palm))
+	var lamp := Wickblade.build_lantern()
+	var hip := model.attach("pelvis")
+	hip.add_child(lamp)
+	lamp.transform = model.rest_local("pelvis", Transform3D(Basis.IDENTITY, model.bone_rest_pos("pelvis") + Vector3(0.2, 0.0, -0.06)))
 
 static var _arc_cache := {}
 
@@ -346,6 +380,9 @@ func _start_attack(kind: String) -> void:
 	slash_arc.mesh = arc_mesh(float(attack[6]), 0.5, reach)
 	slash_arc.scale = Vector3(1.0 if combo_step % 2 == 1 else -1.0, 1.0, 1.0)
 	_slash_mat.albedo_color = Color(1.0, 0.72, 0.4, 0.0) if kind == "heavy" else Color(1, 0.96, 0.85, 0.0)
+	if model:
+		var c: Array = ATTACK_CLIPS["heavy" if kind == "heavy" else "light%d" % combo_step]
+		model.play(c[0], 0.06, c[1], c[2], true)
 
 func _state_attack(delta: float) -> void:
 	phase_t -= delta
@@ -453,7 +490,10 @@ func _start_dodge() -> void:
 	state_t = dodge_time
 	iframes = iframe_time
 	health.invulnerable = true
-	body.scale = Vector3(1.0, 0.75, 1.0)
+	if model:
+		model.play("Roll", 0.05, 2.6, 0.15, true)
+	else:
+		body.scale = Vector3(1.0, 0.75, 1.0)
 
 func _state_dodge(delta: float) -> void:
 	state_t -= delta
@@ -483,6 +523,8 @@ func _on_evaded(_source: Node) -> void:
 var perfect_dodges := 0
 
 func _afterimage() -> void:
+	if model:
+		return # the capsule ghost does not fit the real mesh; a mesh afterimage comes with the VFX pass (ART loop 9)
 	var g := MeshInstance3D.new()
 	var m := CapsuleMesh.new()
 	m.radius = 0.4
@@ -519,6 +561,8 @@ func _on_hit(_amount: float, kb: Vector3, _source: Node) -> void:
 		return
 	_slash_mat.albedo_color.a = 0.0
 	state = State.HURT
+	if model:
+		model.play("Hit_Chest", 0.04, 1.0, 0.0, true)
 	state_t = 0.35
 	iframes = 0.6 # short mercy window after a hit
 	velocity.x = kb.x
@@ -534,7 +578,11 @@ func _state_hurt(delta: float) -> void:
 func _on_died() -> void:
 	state = State.DEAD
 	died.emit()
-	body.rotation.x = deg_to_rad(-80)
+	if model:
+		body.rotation.x = 0.0
+		model.play("Death01", 0.08, 1.4, 0.0, true)
+	else:
+		body.rotation.x = deg_to_rad(-80)
 	await get_tree().create_timer(1.6).timeout
 	respawn()
 
@@ -556,6 +604,8 @@ func _animate(delta: float) -> void:
 	if state == State.DEAD:
 		return
 	var flat_speed := Vector2(velocity.x, velocity.z).length()
+	if model:
+		_animate_model(flat_speed)
 	var lean := 0.0
 	var bob := 0.0
 	match state:
@@ -573,8 +623,31 @@ func _animate(delta: float) -> void:
 			lean = clampf(flat_speed / run_speed, 0.0, 1.0) * 0.12
 			_anim_t += delta * (6.0 + flat_speed * 1.6)
 			bob = absf(sin(_anim_t)) * 0.07 * clampf(flat_speed / run_speed, 0.0, 1.0)
+	if model: # the clips carry the motion; keep only a hint of the lean so swings still read from far away
+		lean *= 0.25
+		bob = 0.0
 	body.rotation.x = lerpf(body.rotation.x, lean, clampf(18.0 * delta, 0.0, 1.0))
 	body.position.y = lerpf(body.position.y, bob, clampf(20.0 * delta, 0.0, 1.0))
+
+## Animation follows state. One-shot clips (attack, roll, hit, death) are started where the state starts;
+## this picks the looping clip for moving and falling.
+func _animate_model(flat_speed: float) -> void:
+	match state:
+		State.MOVE:
+			if flat_speed < 0.35:
+				model.play("Idle", 0.2)
+			elif flat_speed < 2.4:
+				model.play("Walk", 0.2, clampf(flat_speed / 1.5, 0.6, 1.6))
+			elif flat_speed < 5.0:
+				model.play("Jog_Fwd", 0.18, clampf(flat_speed / 3.6, 0.7, 1.4))
+			else:
+				model.play("Sprint", 0.18, clampf(flat_speed / 7.2, 0.8, 1.2))
+		State.AIR:
+			model.play("Jump", 0.12)
+
+## The clip the model is playing ("" with the greybox capsule). Tests and debug overlays read this.
+func anim_name() -> String:
+	return model.current if model else ""
 
 ## Standing near a lit waystone makes it the respawn point and slowly restores health (C7).
 func _check_waystones(delta: float) -> void:

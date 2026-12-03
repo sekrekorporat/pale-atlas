@@ -1,0 +1,35 @@
+# Asset pipeline (art loop, iteration 1)
+
+No Blender on the build box, so characters are built by small numpy tools straight from glTF.
+
+| File | What it does |
+|---|---|
+| `itch_get.py` | Download a free itch.io pack without an account: `itch_get.py <page-url> list`, then `get <upload_id> <out.zip>`. |
+| `gltfio.py` | Minimal glTF/GLB reader + writer (numpy). |
+| `build_character.py <recipe.json> <out_dir>` | Dressed, slimmed character on the 65-bone rig: clothes as skinned shell meshes, hair merged, textures resized. |
+| `build_anims.py <body.gltf> <out> <lib.glb>:<clips>` | World-space retarget of Universal Animation Library clips onto the base-character rig. |
+| `build_all.sh` | Rebuilds everything under `game/assets/characters/`. |
+| `preview.gd` | Turnaround render of a character file (front, 3/4, side, back). |
+| `look.sh <out_dir>` | In-game look check in ~1 min: native Godot + llvmpipe under Xvfb runs `game/dev/look.tscn` and saves PNGs. |
+| `recipes/*.json` | One recipe per character (garment selections by bone weights + height, colours in sRGB). |
+
+## Raw sources (not in git): `/work/pale-atlas-assets-src`
+All CC0 1.0, by Quaternius (quaternius.com). Fetched 4 Dec 2026 from the free "Standard" downloads on itch.io:
+
+| Pack | Page | upload_id | Unzipped to |
+|---|---|---|---|
+| Universal Base Characters [Standard] | https://quaternius.itch.io/universal-base-characters | 15861669 | `ubc/` |
+| Universal Animation Library [Standard] | https://quaternius.itch.io/universal-animation-library | 17958403 | `ual1/` |
+| Universal Animation Library 2 [Standard] | https://quaternius.itch.io/universal-animation-library-2 | 17958478 | `ual2/` |
+
+```
+python3 tools/assets/itch_get.py https://quaternius.itch.io/universal-base-characters get 15861669 $SRC/itch/UBC.zip
+```
+The free tier only has the two "Superhero" bodies (in underwear) and the hairstyles, hence the generated clothes.
+
+## Notes for the next iterations
+- Godot's importer drops the `_Loop` suffix and sets the loop flag: `Idle_Loop` is clip `Idle`, `Jump_Loop` is `Jump`.
+- Recipe expressions see bone-weight regions (`torso`, `neck`, `head`, `uarm`, `larm`, `hand`, `thigh`, `calf`,
+  `foot`), coordinates (`x`, `y`, `z`, `ax` = |x|) and landmarks (`y_pelvis`, `y_waist`, `y_chest`, `y_neck`,
+  `y_head`, `y_knee`, `y_ankle`, `x_wrist`, `x_elbow`, `x_shoulder`) of the T-pose body, in metres.
+- A new human = a new recipe + one line in `build_all.sh`; it reuses `game/assets/characters/anims/` as is.
