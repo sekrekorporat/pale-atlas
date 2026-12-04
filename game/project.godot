@@ -27,3 +27,4 @@ textures/vram_compression/import_etc2_astc=true
 Music="*res://scripts/music_director.gd"
 Save="*res://scripts/save_game.gd"
 Demo="*res://scripts/qa/demo_driver.gd"
+Ambience="*res://scripts/audio/ambience_director.gd"
