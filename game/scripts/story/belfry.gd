@@ -65,6 +65,10 @@ var prompt: Label
 var end_card: CanvasLayer
 var _said := {}
 var _flash: ColorRect
+var _teo_key: OmniLight3D
+const STAIR_NEAR := 2.0     # art12 P3a: stair-head walls thin to 0.6 while the camera is this close to their box
+const TEO_KEY_POS := Vector3(0, 1.5, 0.5)
+const TEO_KEY_ENERGY := 0.9
 
 func _ready() -> void:
 	_build_world()
@@ -130,13 +134,14 @@ func _build_world() -> void:
 	_box(self, Vector3(-5, 2, 2.3), Vector3(6, 4, 0.6), STONE)       # south wall, entrance gap x -2..2
 	_box(self, Vector3(5, 2, 2.3), Vector3(6, 4, 0.6), STONE)
 	# art11 (spec 11 P4b): the walls round the stair head join the boss-fight camera fade (group cam_fade).
-	_box(self, Vector3(-4.75, 2, -20.3), Vector3(6.5, 4, 0.6), STONE).add_to_group("cam_fade") # north wall, stair gap x -1.5..1.5
-	_box(self, Vector3(4.75, 2, -20.3), Vector3(6.5, 4, 0.6), STONE).add_to_group("cam_fade")
+	# art12 (spec 12 P3a): they also thin to 0.6 while the camera is within 2.0 m of them (meta near_fade).
+	_stair_wall(_box(self, Vector3(-4.75, 2, -20.3), Vector3(6.5, 4, 0.6), STONE)) # north wall, stair gap x -1.5..1.5
+	_stair_wall(_box(self, Vector3(4.75, 2, -20.3), Vector3(6.5, 4, 0.6), STONE))
 	gate = _box(self, Vector3(0, 1.5, -20.3), Vector3(3, 3, 0.4), Color(0.25, 0.22, 0.2))
 	# Stair passage up to the bell chamber.
 	_box(self, Vector3(0, -0.5, -22), Vector3(3, 1, 4), DARK_STONE)
-	_box(self, Vector3(-1.8, 1.5, -22), Vector3(0.6, 3, 4), STONE).add_to_group("cam_fade")
-	_box(self, Vector3(1.8, 1.5, -22), Vector3(0.6, 3, 4), STONE).add_to_group("cam_fade")
+	_stair_wall(_box(self, Vector3(-1.8, 1.5, -22), Vector3(0.6, 3, 4), STONE))
+	_stair_wall(_box(self, Vector3(1.8, 1.5, -22), Vector3(0.6, 3, 4), STONE))
 	# Water (knee height) + floating pews.
 	water = MeshInstance3D.new()
 	var pm := PlaneMesh.new()
@@ -170,6 +175,15 @@ func _build_world() -> void:
 	_build_chamber()
 	_build_shaft()
 	BelfrySet.dress(self)
+	# art12 (spec 12 P2): every solid that may stand between the boss-fight camera and the Cantor / Teo gets its
+	# CamFade copy now (piers, tower corners, stair-head walls, roof posts and beam: group cam_fade).
+	for n in get_tree().get_nodes_in_group("cam_fade"):
+		if n is GeometryInstance3D and is_ancestor_of(n):
+			CamFade.register(n as GeometryInstance3D)
+
+func _stair_wall(b: CSGBox3D) -> void:
+	b.add_to_group("cam_fade")
+	b.set_meta("near_fade", STAIR_NEAR)
 
 func _make_brazier(order: int) -> void:
 	var root := Node3D.new()
@@ -240,19 +254,65 @@ func _build_chamber() -> void:
 	_box(chamber, CHAMBER + Vector3(0, -0.5, 0), Vector3(22, 1, 20), STONE)
 	for s in [-1, 1]:
 		_box(chamber, CHAMBER + Vector3(s * 11.2, 0.5, 0), Vector3(0.5, 1, 20), DARK_STONE)
-		_box(chamber, CHAMBER + Vector3(s * 6.4, 0.5, -10.2), Vector3(9.6, 1, 0.5), DARK_STONE)
+	# art12 (QA11-07): the north parapet is ONE piece; it used to copy the south side's stair gap and Teo could walk
+	# off the deck there and fall out of the world.
+	_box(chamber, CHAMBER + Vector3(0, 0.5, -10.2), Vector3(22.4, 1, 0.5), DARK_STONE)
 	_box(chamber, CHAMBER + Vector3(-6.4, 0.5, 10.2), Vector3(9.6, 1, 0.5), DARK_STONE)
 	_box(chamber, CHAMBER + Vector3(6.4, 0.5, 10.2), Vector3(9.6, 1, 0.5), DARK_STONE)
 	# Broken roof beams + the great bell and two silent small ones.
+	# art12 (spec 12 P2, QA11-02): the posts and the beam join the camera fade (they crossed camera -> Cantor/Teo).
 	for x in [-6.0, 6.0]:
-		_box(chamber, CHAMBER + Vector3(x, 4.5, 0), Vector3(0.5, 9, 0.5), Color(0.32, 0.26, 0.2), false)
-	_box(chamber, CHAMBER + Vector3(0, 8.8, 0), Vector3(12.5, 0.5, 0.5), Color(0.32, 0.26, 0.2), false)
+		_box(chamber, CHAMBER + Vector3(x, 4.5, 0), Vector3(0.5, 9, 0.5), Color(0.32, 0.26, 0.2), false).add_to_group("cam_fade")
+	_box(chamber, CHAMBER + Vector3(0, 8.8, 0), Vector3(12.5, 0.5, 0.5), Color(0.32, 0.26, 0.2), false).add_to_group("cam_fade")
+	_build_camera_walls()
 	for b in [[Vector3(0, 6.6, 0), 1.6], [Vector3(-3.6, 7.4, 0), 0.6], [Vector3(3.6, 7.4, 0), 0.6]]:
 		var bell := MeshInstance3D.new()
 		bell.mesh = BelfrySet.bell_mesh(b[1])
 		bell.material_override = BelfrySet.bronze()
 		bell.position = CHAMBER + b[0]
 		chamber.add_child(bell)
+
+## art12 (spec 12 P2c): collision-only slabs on the parapet line, on Layers.CAMERA_WALL only (no body masks that
+## layer). During the fight the spring arm's mask takes the layer, so the lock-on camera is pulled in at the deck's
+## edge instead of swinging out past the parapet (QA11-02: it sat 1.3 m outside the west parapet).
+func _build_camera_walls() -> void:
+	var body := StaticBody3D.new()
+	body.name = "CameraWalls"
+	body.collision_layer = Layers.bit(Layers.CAMERA_WALL)
+	body.collision_mask = 0
+	for w in [[Vector3(-11.2, 5.5, 0), Vector3(0.5, 12, 20.9)], [Vector3(11.2, 5.5, 0), Vector3(0.5, 12, 20.9)],
+			[Vector3(0, 5.5, -10.2), Vector3(22.9, 12, 0.5)], [Vector3(0, 5.5, 10.2), Vector3(22.9, 12, 0.5)]]:
+		var cs := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = w[1]
+		cs.shape = bs
+		cs.position = CHAMBER + w[0]
+		body.add_child(cs)
+	add_child(body)
+
+## The fight's camera rules on/off: the arm sees CameraWalls, and Teo carries a warm key light (spec 12 P3b).
+func _fight_camera(on: bool) -> void:
+	if player and is_instance_valid(player) and player.arm:
+		if on:
+			player.arm.collision_mask |= Layers.bit(Layers.CAMERA_WALL)
+		else:
+			player.arm.collision_mask &= ~Layers.bit(Layers.CAMERA_WALL)
+	if on and player and not is_instance_valid(_teo_key):
+		_teo_key = OmniLight3D.new()
+		_teo_key.name = "TeoKey"
+		_teo_key.position = TEO_KEY_POS
+		_teo_key.light_color = Color("#ffd2a0")
+		_teo_key.light_energy = TEO_KEY_ENERGY
+		_teo_key.omni_range = 4.5
+		_teo_key.omni_attenuation = 1.3
+		_teo_key.shadow_enabled = false
+		player.add_child(_teo_key)
+	elif not on and is_instance_valid(_teo_key):
+		_teo_key.queue_free()
+		_teo_key = null
+
+func _exit_tree() -> void:
+	_fight_camera(false)
 
 func _build_shaft() -> void:
 	# Phase 3: the lane in the tower shaft below the chamber, over the flooded nave.
@@ -447,6 +507,7 @@ func start_boss() -> void:
 		player.spawn_point = Vector3(0, 1, CHAMBER_Z - 1.0)
 	_area_card("The Cantor", true)
 	BelfrySet.boss_light(self)
+	_fight_camera(true)
 	say("boss")
 
 func _on_moth_phase(p: int) -> void:
@@ -490,6 +551,7 @@ func _drop_into_shaft() -> void:
 		moth.hold = false
 
 func _on_moth_down(_e: Enemy) -> void:
+	_fight_camera(false)
 	Save.set_flag("belfry_moth_down")
 	Save.set_flag("mirela_joined")
 	_drift_lines(moth.global_position)
@@ -571,63 +633,53 @@ func _process(_delta: float) -> void:
 		travel_enabled = false
 		Save.travel(Save.FIELD)
 
-## art10 (spec P6): a bell-chamber pier standing between the camera and the Cantor fades to transparency 0.8 (xz
-## distance from its axis to the camera -> boss segment < 0.7 m, and nearer the camera than the boss), else back to 0;
-## blended over ~0.15 s (as Teo's near fade). Camera and lock-on maths untouched. `cam_pos` lets tests drive it.
+## art12 (spec 12 P2b, replaces the round-10 pier fade and the round-11 wall fade, which set
+## GeometryInstance3D.transparency: never drawn by the Compatibility renderer, QA11-01). While the fight is on, every
+## node in group cam_fade (9 piers, 4 tower corners, 4 stair-head walls, 2 roof posts + beam) whose world AABB grown
+## by 0.3 m crosses camera -> Cantor (3 heights) or camera -> Teo's chest, or holds the camera, goes to CamFade 0.8 in
+## 0.15 s; stair-head walls also go to 0.6 while the camera is within STAIR_NEAR of their box (P3a); else back to 0
+## (= original material). Colliders stay. `cam_pos` lets tests drive it.
 func update_pier_fade(delta: float, cam_pos = null) -> void:
-	if chamber == null or not is_instance_valid(moth):
-		_fade_walls(delta, null)
+	var cp = null
+	if boss_started and chamber != null and is_instance_valid(moth):
+		if cam_pos is Vector3:
+			cp = cam_pos
+		else:
+			var cam := get_viewport().get_camera_3d()
+			if cam != null:
+				cp = cam.global_position
+	if cp == null and not _any_faded:
 		return
-	var cp: Vector3
-	if cam_pos is Vector3:
-		cp = cam_pos
-	else:
-		var cam := get_viewport().get_camera_3d()
-		if cam == null:
-			return
-		cp = cam.global_position
-	_fade_walls(delta, cp)
-	var piers := chamber.get_node_or_null("Piers")
-	if piers == null:
-		return
-	var a := Vector2(cp.x, cp.z)
-	var b := Vector2(moth.global_position.x, moth.global_position.z)
-	var ab := b - a
-	var len2 := maxf(ab.length_squared(), 0.0001)
-	var step := delta * 0.8 / 0.15
-	for p in piers.get_children():
-		var gi := p as GeometryInstance3D
-		if gi == null:
-			continue
-		var ax: Vector3 = gi.get_meta("axis", gi.global_position)
-		var q := Vector2(ax.x, ax.z)
-		var u := clampf((q - a).dot(ab) / len2, 0.0, 1.0)
-		var d := q.distance_to(a + ab * u)
-		var between := d < 0.7 and u < 1.0 and q.distance_to(a) < b.distance_to(a)
-		gi.transparency = move_toward(gi.transparency, 0.8 if between else 0.0, step)
+	_update_fades(delta, cp)
 
-## art11 (spec 11 P4b): the stair-head walls (group cam_fade) go to transparency 0.75 in 0.15 s while the boss fight
-## is on and the wall blocks the view: its world AABB grown by 0.3 m crosses the camera -> boss or the camera -> Teo
-## (chest) segment, or the camera is right against it (< 0.9 m: the wall then fills a third of the frame, brief
-## boss_notes 2; my addition to the spec's rule). Else back to 0 in 0.15 s. Colliders stay. `cp` null = all solid.
-func _fade_walls(delta: float, cp) -> void:
-	var step := delta * 0.75 / 0.15
+var _any_faded := false
+
+func _update_fades(delta: float, cp) -> void:
 	var targets: Array[Vector3] = []
 	if cp is Vector3:
-		targets.append(moth.global_position + Vector3(0, 1.6, 0))
+		for h in [0.2, 1.4, 2.6]:
+			targets.append(moth.global_position + Vector3(0, h, 0))
 		if player:
 			targets.append(player.global_position + Vector3(0, 1.2, 0))
+	var any := false
 	for n in get_tree().get_nodes_in_group("cam_fade"):
 		var gi := n as GeometryInstance3D
-		if gi == null or not gi.is_inside_tree():
+		if gi == null or not gi.is_inside_tree() or not is_ancestor_of(gi):
 			continue
-		var block := false
-		if cp is Vector3 and boss_started:
+		var goal := 0.0
+		if cp is Vector3:
 			var box: AABB = gi.global_transform * gi.get_aabb()
 			var grown := box.grow(0.3)
-			if box.grow(0.9).has_point(cp):
-				block = true
-			for t in targets:
-				if grown.intersects_segment(cp, t) != null:
-					block = true
-		gi.transparency = move_toward(gi.transparency, 0.75 if block else 0.0, step)
+			if grown.has_point(cp):
+				goal = 0.8
+			else:
+				for t in targets:
+					if grown.intersects_segment(cp, t) != null:
+						goal = 0.8
+						break
+			if goal < 0.6 and gi.has_meta("near_fade") and box.grow(float(gi.get_meta("near_fade"))).has_point(cp):
+				goal = 0.6
+		CamFade.ease_to(gi, goal, delta)
+		if CamFade.current(gi) > 0.0:
+			any = true
+	_any_faded = any

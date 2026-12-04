@@ -12,6 +12,7 @@ const TITLE := "res://scenes/title.tscn"
 
 var path := "user://pale_atlas_save.json"
 var data := {}
+var _checked_path := ""
 
 func _ready() -> void:
 	data = _fresh()
@@ -19,14 +20,24 @@ func _ready() -> void:
 func _fresh() -> Dictionary:
 	return {"version": VERSION, "scene": HUB, "flags": {}, "saved_at": ""}
 
+## True only for a save that Continue can really load (QA11-04: an empty, broken or non-object file used to count).
+## A file that is there but cannot be loaded is moved aside to `<path>.bad` here, so nothing writes over it.
 func has_save() -> bool:
-	return FileAccess.file_exists(path)
+	if _load_valid().is_empty():
+		_quarantine()
+		return false
+	return true
 
 func new_game() -> void:
 	data = _fresh()
 	write()
 
 func write() -> bool:
+	# The first write of a session never lands on a broken save: it is kept as .bad first (QA11-04, ?qa= starts too).
+	if _checked_path != path:
+		_checked_path = path
+		if FileAccess.file_exists(path) and _load_valid().is_empty():
+			_quarantine()
 	data["saved_at"] = Time.get_datetime_string_from_system()
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	if f == null:
@@ -37,24 +48,43 @@ func write() -> bool:
 
 ## Reads the save file into `data`. Returns false (and keeps a fresh game) if it is missing or broken.
 func read() -> bool:
-	if not has_save():
+	var d := _load_valid()
+	if d.is_empty():
+		_quarantine()
 		return false
-	var txt := FileAccess.get_file_as_string(path)
-	var j := JSON.new()
-	var parsed = j.data if j.parse(txt) == OK else null
-	if not (parsed is Dictionary) or not parsed.has("scene"):
-		push_warning("save: %s is not a valid save, ignoring it" % path)
-		return false
-	data = _fresh()
-	data.merge(parsed, true)
-	if not (data["flags"] is Dictionary):
-		data["flags"] = {}
-	if not ResourceLoader.exists(String(data["scene"])):
-		data["scene"] = HUB
+	data = d
 	return true
 
+## art12 (QA11-03/04): the one check behind has_save() and read(). Returns the save merged over a fresh one, or {}
+## when the file is missing, not JSON, not an object, has no "scene", or has "flags" that are not an object.
+## A "scene" that is not a String or no longer exists falls back to the hub (QA11-03: String(null) threw).
+func _load_valid() -> Dictionary:
+	if not FileAccess.file_exists(path):
+		return {}
+	var j := JSON.new()
+	if j.parse(FileAccess.get_file_as_string(path)) != OK:
+		return {}
+	var parsed = j.data
+	if not (parsed is Dictionary) or not parsed.has("scene") or not (parsed.get("flags", {}) is Dictionary):
+		return {}
+	var d := _fresh()
+	d.merge(parsed, true)
+	var sc = d["scene"]
+	if not (sc is String) or not ResourceLoader.exists(sc):
+		d["scene"] = HUB
+	return d
+
+func _quarantine() -> void:
+	if not FileAccess.file_exists(path):
+		return
+	var from := ProjectSettings.globalize_path(path)
+	if FileAccess.file_exists(path + ".bad"):
+		DirAccess.remove_absolute(from + ".bad")
+	var err := DirAccess.rename_absolute(from, from + ".bad")
+	push_warning("save: %s is not a valid save, kept as %s.bad (%s)" % [path, path, error_string(err)])
+
 func delete() -> void:
-	if has_save():
+	if FileAccess.file_exists(path):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	data = _fresh()
 
@@ -77,5 +107,6 @@ func travel(scene_path: String) -> void:
 	get_tree().call_deferred("change_scene_to_file", scene_path)
 
 func continue_game() -> void:
-	read()
+	if not read():
+		data = _fresh()
 	get_tree().call_deferred("change_scene_to_file", String(data["scene"]))

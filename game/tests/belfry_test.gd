@@ -87,13 +87,15 @@ func _ready() -> void:
 		var ax: Vector3 = p3.get_meta("axis")
 		var mp := moth.global_position
 		var cam_in_line := Vector3(mp.x, 0, mp.z) + (Vector3(ax.x, 0, ax.z) - Vector3(mp.x, 0, mp.z)) * 1.5 + Vector3(0, 6, 0)
+		player.global_position = mp + Vector3(0.6, 0, 0.6) # art12: the fade also follows camera -> Teo; Teo by the boss
 		for i in 3:
 			bel.update_pier_fade(0.1, cam_in_line)
-		check("pier between camera and boss fades (%.2f)" % p3.transparency, p3.transparency >= 0.7)
-		var side := Vector3(ax.x - mp.x, 0, ax.z - mp.z).normalized().cross(Vector3.UP) * 3.0
+		check("pier between camera and boss fades (CamFade %.2f)" % CamFade.current(p3), CamFade.current(p3) >= 0.7 and not CamFade.on_original(p3))
+		# art12: 4.5 m (was 3 m): the fade now tests the pier's whole box (capital + arch springer, 2.5 m deep), not its axis
+		var side := Vector3(ax.x - mp.x, 0, ax.z - mp.z).normalized().cross(Vector3.UP) * 4.5
 		for i in 6:
 			bel.update_pier_fade(0.1, cam_in_line + side)
-		check("pier back to solid once the camera moves 3 m aside (%.2f)" % p3.transparency, p3.transparency == 0.0)
+		check("pier back to solid once the camera moves 4.5 m aside (CamFade %.2f)" % CamFade.current(p3), CamFade.current(p3) == 0.0 and CamFade.on_original(p3))
 	# art11 (spec 11 P4b): the stair-head walls join the camera fade: a camera behind the east stair wall with the boss
 	# beyond fades it to >= 0.7 within 0.3 s; moved clear (on the stair axis), it is solid again within 0.3 s.
 	var east: GeometryInstance3D = null
@@ -107,17 +109,101 @@ func _ready() -> void:
 		player.velocity = Vector3.ZERO
 		for i in 3:
 			bel.update_pier_fade(0.1, Vector3(3.4, 1.5, -19.0))
-		check("stair wall between camera and boss fades in 0.3 s (%.2f)" % east.transparency, east.transparency >= 0.7)
+		check("stair wall between camera and boss fades in 0.3 s (CamFade %.2f)" % CamFade.current(east), CamFade.current(east) >= 0.7)
 		# clear = in the chamber on the line from the stair gap to the boss, Teo further along it
 		var gap := Vector3(0, 0, -22.0)
 		var mxz := Vector3(moth.global_position.x, 0, moth.global_position.z)
 		var dirb := (mxz - gap).normalized()
-		player.global_position = gap + dirb * 7.5 + Vector3(0, 1, 0)
-		var clear_cam := gap + dirb * 4.5 + Vector3(0, 1.5, 0) # in the chamber, between the walls and Teo
+		player.global_position = gap + dirb * 9.0 + Vector3(0, 1, 0)
+		# art12: 6.0 m (was 4.5) so the camera is also clear of P3a's 2.0 m near fade round the stair-head walls
+		var clear_cam := gap + dirb * 6.0 + Vector3(0, 1.5, 0) # in the chamber, between the walls and Teo
 		for i in 3:
 			bel.update_pier_fade(0.1, clear_cam)
-		check("stair wall solid again 0.3 s after the camera is clear (%.2f, cam %s, boss %s)" % [east.transparency, str(clear_cam), str(moth.global_position)], east.transparency == 0.0)
+		check("stair wall solid again 0.3 s after the camera is clear (CamFade %.2f, cam %s, boss %s)" % [CamFade.current(east), str(clear_cam), str(moth.global_position)], CamFade.current(east) == 0.0 and CamFade.on_original(east))
 		check("stair wall keeps its collider", (east as CSGBox3D).use_collision)
+		# art12 (spec 12 P3a): a camera 1.5 m from the stair-head wall (not in line with anything) thins it to 0.6.
+		player.global_position = gap + dirb * 7.5 + Vector3(0, 1, 0)
+		for i in 4:
+			bel.update_pier_fade(0.1, Vector3(1.8 + 0.3 + 1.5, 1.5, -22.0))
+		check("stair wall thins to 0.6 with the camera 1.5 m away (CamFade %.2f)" % CamFade.current(east), CamFade.current(east) >= 0.55)
+	# art12 (spec 12 P2): the fade is drawn by the material now (QA11-01: GeometryInstance3D.transparency is not drawn
+	# by the Compatibility renderer). No fader uses the instance property; every cam_fade node has a fade copy; each one
+	# reaches >= 0.7 within 0.3 s when it stands between the camera and the Cantor and is back on its own material
+	# within 0.3 s once the camera is clear.
+	var faders: Array[GeometryInstance3D] = []
+	for n in get_tree().get_nodes_in_group("cam_fade"):
+		if n is GeometryInstance3D and bel.is_ancestor_of(n):
+			faders.append(n as GeometryInstance3D)
+	var names := []
+	for g in faders:
+		names.append(String(g.name))
+	check("cam_fade: 9 piers + 4 tower corners + 4 stair walls + 2 roof posts + beam (%d)" % faders.size(), faders.size() >= 20)
+	var no_copy := []
+	var never := []
+	var stuck := []
+	for g in faders:
+		if not CamFade.register(g):
+			no_copy.append(String(g.name))
+			continue
+		var c := (g.global_transform * g.get_aabb()).get_center()
+		var tgt := moth.global_position + Vector3(0, 1.4, 0)
+		var dir := (c - tgt).normalized()
+		var ext := (g.global_transform * g.get_aabb()).size.length() * 0.5
+		var cam := c + dir * (ext + 0.6)
+		player.global_position = moth.global_position + Vector3(0.6, 0, 0.6)
+		for i in 3:
+			bel.update_pier_fade(0.1, cam)
+		if CamFade.current(g) < 0.7 or CamFade.on_original(g):
+			never.append("%s %.2f" % [g.name, CamFade.current(g)])
+		for i in 3:
+			bel.update_pier_fade(0.1, tgt)
+		if CamFade.current(g) != 0.0 or not CamFade.on_original(g):
+			stuck.append("%s %.2f" % [g.name, CamFade.current(g)])
+	check("every fader has a fade copy (%s)" % str(no_copy), no_copy.is_empty())
+	check("every fader reaches 0.7 in 0.3 s in line camera -> Cantor (%s)" % str(never), never.is_empty())
+	check("every fader is back on its own material 0.3 s after (%s)" % str(stuck), stuck.is_empty())
+	var tr_src := (load("res://scripts/story/belfry.gd") as GDScript).source_code + (load("res://scripts/world/belfry_set.gd") as GDScript).source_code
+	check("no fade through GeometryInstance3D.transparency left in belfry*.gd", not tr_src.contains("gi.transparency") and not tr_src.contains(".transparency = move_toward"))
+	var fade_mat := ((faders[0].get_meta("cam_fade") as Dictionary)["copy"]) as ShaderMaterial
+	check("the fade copy is the world_surface CAM_FADE variant", fade_mat != null and fade_mat.shader.code.contains("#define CAM_FADE") and fade_mat.shader.code.contains("discard"))
+	# art12 (spec 12 P2c, QA11-02): with the lock on and Teo 0.5 m from each parapet, the camera stays over the deck.
+	check("fight: the camera arm sees CameraWalls", player.arm.collision_mask & Layers.bit(Layers.CAMERA_WALL) != 0)
+	var walls := bel.get_node_or_null("CameraWalls") as StaticBody3D
+	check("CameraWalls on the camera-wall layer only", walls != null and walls.collision_layer == Layers.bit(Layers.CAMERA_WALL) and walls.collision_mask == 0 and player.collision_mask & Layers.bit(Layers.CAMERA_WALL) == 0)
+	var key := player.get_node_or_null("TeoKey") as OmniLight3D
+	check("fight: Teo carries the warm key light", key != null and not key.shadow_enabled and key.omni_range > 4.0)
+	moth.hold = true
+	var mpos := moth.global_position
+	moth.global_position = bel.CHAMBER + Vector3(0, 3.2, 0)
+	var C: Vector3 = bel.CHAMBER
+	for edge: Array in [["west", Vector3(-10.45, 1, 0)], ["east", Vector3(10.45, 1, 0)], ["north", Vector3(0, 1, -9.45)], ["south", Vector3(-3.0, 1, 9.45)]]:
+		player.global_position = C + edge[1]
+		player.velocity = Vector3.ZERO
+		if not is_instance_valid(player.lock_target):
+			player.toggle_lock()
+		var worst := Vector2.ZERO
+		for i in 60:
+			await frames(1)
+			player.global_position = C + edge[1]
+			player.velocity = Vector3.ZERO
+			player.health.reset()
+			if i >= 30:
+				var cp := player.view_cam.global_position - C
+				worst = Vector2(maxf(worst.x, absf(cp.x)), maxf(worst.y, absf(cp.z)))
+		check("lock-on, Teo 0.5 m from the %s parapet: camera stays over the deck (|x| %.2f <= 11.0, |z| %.2f <= 10.0)" % [edge[0], worst.x, worst.y], worst.x <= 11.0 and worst.y <= 10.0)
+	moth.global_position = mpos
+	moth.hold = false
+	# art12 (QA11-07): the north parapet has no gap: a ray at knee height from the deck northwards hits something
+	# Teo collides with, at x -1.5 / 0 / 1.5 (the old 3.2 m gap) and at x -6 (the old pieces).
+	var space := player.get_world_3d().direct_space_state
+	var north_ok := true
+	for x: float in [-6.0, -1.5, 0.0, 1.5]:
+		var q := PhysicsRayQueryParameters3D.create(C + Vector3(x, 0.6, -8.0), C + Vector3(x, 0.6, -12.0), player.collision_mask)
+		q.exclude = [player.get_rid()]
+		var hit := space.intersect_ray(q)
+		if hit.is_empty() or (hit["position"] as Vector3).z < C.z - 10.6:
+			north_ok = false
+	check("north parapet closed: Teo cannot walk off the deck at x -1.6..1.6 (QA11-07)", north_ok)
 	# art05 (eval 04 MUST 2): locked on from the stairwell mouth and from inside the stairwell, the Choir Moth
 	# (3.2 m up) stays inside the view instead of leaving the top of the frame behind Teo's back.
 	for spot: Vector3 in [Vector3(0, 1, -26), Vector3(0, 1, -24.2)]:
@@ -187,6 +273,7 @@ func _ready() -> void:
 	moth.health.hurt(moth.health.hp + 1.0, player)
 	await frames(3)
 	check("moth down flag", Save.flag("belfry_moth_down") and Save.flag("mirela_joined"))
+	check("fight over: the camera arm no longer sees CameraWalls, the key light is gone", player.arm.collision_mask & Layers.bit(Layers.CAMERA_WALL) == 0 and not is_instance_valid(bel._teo_key))
 	check("Mirela's line plays", (get_tree().get_first_node_in_group("dialogue_box") as DialogueBox).panel.visible)
 	await frames(400)
 	check("chapter-end card", ended.size() == 1 and bel.end_card != null and Save.flag("chapter1_done"))

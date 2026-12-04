@@ -18,6 +18,22 @@ uniform float moss = 0.0;
 uniform float turn = 0.0;
 uniform float pale_x = -100000.0;
 uniform float pale_w = 14.0;
+#ifdef CAM_FADE
+// art12 (spec 12 P2): only the CamFade copy of this material is built with CAM_FADE (scripts/world/cam_fade.gd).
+// A 4x4 Bayer screen-door: `cam_fade` of the pixels are dropped, so what stands behind shows through. It stays in the
+// opaque pass (no sorting) and, unlike GeometryInstance3D.transparency, the Compatibility renderer really draws it.
+uniform float cam_fade = 0.0;
+
+float bayer2(vec2 a) {
+	a = floor(a);
+	return fract(a.x * 0.5 + a.y * a.y * 0.75);
+}
+
+// threshold (0.5 ... 15.5) / 16 for this screen pixel
+float bayer4(vec2 p) {
+	return bayer2(0.5 * p) * 0.25 + bayer2(p) + 0.03125;
+}
+#endif
 
 varying vec3 wpos;
 varying vec3 wnrm;
@@ -39,6 +55,12 @@ void vertex() {
 }
 
 void fragment() {
+#ifdef CAM_FADE
+	// Not in the directional shadow pass (orthographic): the faded stone keeps its shadow on the deck.
+	if (cam_fade > 0.001 && PROJECTION_MATRIX[3][3] < 0.5 && bayer4(FRAGCOORD.xy) < cam_fade) {
+		discard;
+	}
+#endif
 	// The true face normal (from the surface itself), so smooth-shaded kit pieces still get a flat, unsmeared pattern.
 	vec3 n = normalize(cross(dFdx(wpos), dFdy(wpos)));
 	if (dot(n, wnrm) < 0.0) {

@@ -290,11 +290,19 @@ static func _tower(belfry: Node3D, rng: RandomNumberGenerator) -> void:
 	if chamber == null:
 		return
 	var c: Vector3 = belfry.get("CHAMBER")
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var wd := SurfaceTool.new()
 	wd.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for corner in [[-11.3, -10.3, 7.5], [11.3, -10.3, 5.2], [-11.3, 10.3, 3.4], [11.3, 10.3, 6.4]]:
+	# art12 (spec 12 P2, QA11-02): one mesh per broken corner under chamber/TowerStone, so the camera fade
+	# (CamFade, group cam_fade) can thin the one corner between the camera and the Cantor instead of all four.
+	var stones := Node3D.new()
+	stones.name = "TowerStone"
+	chamber.add_child(stones)
+	var corners := [[-11.3, -10.3, 7.5], [11.3, -10.3, 5.2], [-11.3, 10.3, 3.4], [11.3, 10.3, 6.4]]
+	var corner_st: Array[SurfaceTool] = []
+	for corner in corners:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		corner_st.append(st)
 		var y := 0.0
 		while y < corner[2]:
 			var dh := minf(rng.randf_range(0.9, 1.6), corner[2] - y)
@@ -305,7 +313,10 @@ static func _tower(belfry: Node3D, rng: RandomNumberGenerator) -> void:
 	# drums turned a little so the joints show; the tall ones (h > 4) carry a capital, an abacus and a broken arch
 	# springer, the short ones end in a tilted drum (broken off) with the fallen drum on the deck beside them.
 	_piers(chamber, c, rng)
-	SaltgrassSet.commit(chamber, st, surface("wall"), "TowerStone")
+	var wall := surface("wall")
+	for k in corner_st.size():
+		var mi := SaltgrassSet.commit(stones, corner_st[k], wall, "TowerStone%d" % k)
+		mi.add_to_group("cam_fade")
 	# Headstocks over the three bells, braces on the frame.
 	for b in [[Vector3(0, 6.6, 0), 1.6], [Vector3(-3.6, 7.4, 0), 0.6], [Vector3(3.6, 7.4, 0), 0.6]]:
 		var r: float = b[1]
@@ -362,6 +373,7 @@ static func _piers(chamber: Node3D, c: Vector3, rng: RandomNumberGenerator) -> v
 			var t := Transform3D(lie, at + Vector3(0, 0.33, 0)) * Transform3D.IDENTITY.translated(Vector3(0, -0.3, 0))
 			_add_prism(st, Vector3.ZERO, 0.36, 0.0, 0.6, 8, rng.randf() * 45.0, t)
 		var mi := SaltgrassSet.commit(holder, st, mat, "Pier%d" % i)
+		mi.add_to_group("cam_fade") # art12: faded by belfry.gd through CamFade
 		mi.set_meta("axis", Vector3(base.x, c.y, base.z))
 		mi.set_meta("top", c.y + 1.0 + h)
 

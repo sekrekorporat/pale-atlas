@@ -1,0 +1,40 @@
+#!/usr/bin/env python3
+"""art12 (spec 12 P2): pixel proof of the camera fade. Reads fp_<subject>_0.png / _8.png + fp_rects.json written by
+`tools/assets/look.sh <dir> fade` (dev/look_fade.gd), prints the mean absolute luma difference (0..1, Rec.709) inside
+each subject's screen rectangle and writes a side-by-side sheet (rows = subjects, fade 0 | fade 0.8, rectangle drawn).
+Acceptance: every subject >= 0.08.   usage: python3 tools/fade_proof.py <dir> <out.png>"""
+import json, sys
+from PIL import Image, ImageDraw, ImageChops
+
+d, out = sys.argv[1], sys.argv[2]
+rects = json.load(open(f"{d}/fp_rects.json"))
+rows, ok = [], True
+for name, r in rects.items():
+    a = Image.open(f"{d}/fp_{name}_0.png").convert("RGB")
+    b = Image.open(f"{d}/fp_{name}_8.png").convert("RGB")
+    x0, y0, x1, y1 = r
+    la = a.crop((x0, y0, x1, y1)).convert("L")  # PIL L = Rec.601 luma; fine for a difference
+    lb = b.crop((x0, y0, x1, y1)).convert("L")
+    diff = ImageChops.difference(la, lb)
+    px = list(diff.getdata())
+    mad = sum(px) / max(len(px), 1) / 255.0
+    good = mad >= 0.08
+    ok &= good
+    print(f"{name}: rect {r} ({x1-x0}x{y1-y0} px) mean |dLuma| {mad:.3f} {'PASS' if good else 'FAIL'} (>= 0.08)")
+    w, h = a.size
+    row = Image.new("RGB", (w * 2 + 10, h + 40), (20, 20, 20))
+    for k, im in enumerate((a, b)):
+        im = im.copy()
+        dr = ImageDraw.Draw(im)
+        dr.rectangle((x0, y0, x1 - 1, y1 - 1), outline=(255, 40, 40), width=3)
+        row.paste(im, (k * (w + 10), 40))
+    dr = ImageDraw.Draw(row)
+    dr.text((10, 10), f"{name}: CamFade 0 (left) vs 0.8 (right), same camera; mean |dLuma| in red box = {mad:.3f} ({'PASS' if good else 'FAIL'} >= 0.08)", fill=(255, 255, 255))
+    rows.append(row)
+sheet = Image.new("RGB", (rows[0].width, sum(r.height for r in rows)), (0, 0, 0))
+y = 0
+for r in rows:
+    sheet.paste(r, (0, y)); y += r.height
+sheet = sheet.resize((sheet.width // 2, sheet.height // 2))
+sheet.save(out)
+print("ALL PASS" if ok else "SOME FAIL")

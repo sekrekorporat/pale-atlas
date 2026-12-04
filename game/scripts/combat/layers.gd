@@ -8,6 +8,7 @@ const ENEMY_BODY := 3
 const PLAYER_HURT := 4
 const ENEMY_HURT := 5
 const SHOTS := 6
+const CAMERA_WALL := 7 # art12: collision-only slabs the boss-fight camera arm sees (no body masks this layer)
 
 static func bit(layer: int) -> int:
 	return 1 << (layer - 1)
