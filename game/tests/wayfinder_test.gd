@@ -128,8 +128,15 @@ func _ready() -> void:
 	await frames(2)
 	check("hidden during the boss fight", not wf.shown and wf.hide_reason() == "boss")
 	check("map refused during the boss fight", not wf.open_map())
+	check("quest box, map hint and controls card hidden during the boss fight", not hud.quest_box.visible and not hud.map_hint.visible and hud.info.modulate.a == 0.0)
 	fake.queue_free()
 	await frames(2)
+	check("quest box back after the fight", hud.quest_box.visible)
+	# QA12-09: the F that closes the last line must not start the next talk in the same press
+	hub._box_shut_t = 0.0
+	check("talk blocked right after the box shut", hub._talk_blocked())
+	await frames(20)
+	check("talk free again 0.25 s later", not hub._talk_blocked())
 	hub_scene.queue_free()
 	await frames(3)
 

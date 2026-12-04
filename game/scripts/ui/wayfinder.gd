@@ -66,14 +66,14 @@ static func target_for(key: String, flags: Dictionary) -> Dictionary:
 	match key:
 		"hub":
 			if not lantern:
-				return {"id": "mirela", "label": "Mirela's map shop", "short": "Mirela's map shop", "pos": Vector3(6, 0, -7)}
+				return {"id": "mirela", "label": "Mirela's map shop", "short": "Mirela's map shop", "pos": Vector3(6, 0, -7), "up": 3.1}
 			if not lit:
 				return {"id": "west_gate", "label": "West gate · Saltgrass Downs", "short": "West gate", "pos": Vector3(-30, 0, 0)}
 			if not done:
 				return {"id": "belfry_gate", "label": "West gate · to the Belfry", "short": "West gate", "pos": Vector3(-30, 0, 0)}
 		"downs":
 			if not lit:
-				return {"id": "waystone", "label": "Saltgrass waystone", "short": "Saltgrass waystone", "pos": Vector3(0, 0, -8), "group": "waystones"}
+				return {"id": "waystone", "label": "Saltgrass waystone", "short": "Saltgrass waystone", "pos": Vector3(0, 0, -8), "group": "waystones", "up": 4.8}
 			if not done and flags.get("waves_over", false):
 				return {"id": "north_road", "label": "North road · Drowned Belfry", "short": "North road", "pos": Vector3(0, 0, -56)}
 	return {}
@@ -271,7 +271,7 @@ func _layout(c: Camera3D) -> void:
 		return
 	var size := _size()
 	var centre := size * 0.5
-	var wp := tp + Vector3(0, MARKER_UP, 0)
+	var wp := tp + Vector3(0, float(target.get("up", MARKER_UP)), 0) # 2.6 m; higher over a person or the stone so it clears their name tag
 	var behind := c.is_position_behind(wp)
 	var sp := Vector2.ZERO
 	var dir := Vector2.ZERO

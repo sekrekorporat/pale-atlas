@@ -158,8 +158,10 @@ func _refresh_quests() -> void:
 	target_label.visible = line != ""
 	var on_title := wayfinder == null or wayfinder.scene_key == "title"
 	var map_up := wayfinder != null and wayfinder.map_open
-	quest_box.visible = not on_title and not map_up
-	map_hint.visible = not on_title and not map_up and wayfinder.can_open_map()
+	# the boss fight keeps the screen clear (and the boss name card prints at the top right)
+	var fight := wayfinder != null and wayfinder.boss_fighting()
+	quest_box.visible = not on_title and not map_up and not fight
+	map_hint.visible = not on_title and not map_up and not fight and wayfinder.can_open_map()
 
 ## Soft dark backing plate behind a HUD label (drawn by the label itself, so it fades with it).
 static func plate(l: Label, alpha: float = 0.74) -> void:
@@ -302,6 +304,8 @@ func _process(delta: float) -> void:
 		info.modulate.a = clampf((28.0 - _t) / 5.0, 0.0, 1.0) # full for 23 s, gone at 28 s
 		if has_node("/root/Demo") and get_node("/root/Demo").active:
 			info.modulate.a = 0.0 # recorded clips: no controls card
+		if wayfinder != null and wayfinder.boss_fighting():
+			info.modulate.a = 0.0 # QA12-08: the card covered the Cantor's hood in the boss view
 	# Intro lines: fade in over 1 s, hold, fade out by 9 s.
 	intro.modulate.a = clampf(minf(_t, 9.0 - _t), 0.0, 1.0)
 	intro.visible = intro.modulate.a > 0.0

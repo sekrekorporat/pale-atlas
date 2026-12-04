@@ -249,8 +249,16 @@ func _dialogue_busy() -> bool:
 	var box := get_tree().get_first_node_in_group("dialogue_box") as DialogueBox
 	return box != null and box.panel.visible
 
+## QA12-09: the dialogue box sees F first and closes on it, so the same press reached talk() with the box already shut
+## and Mirela started her "_again" line at once (the box never closed while F was pressed). A talk only starts once the
+## box has been shut for 0.25 s.
+var _box_shut_t := 1.0 # seconds (game time) since the dialogue box was last open
+
+func _talk_blocked() -> bool:
+	return _dialogue_busy() or _box_shut_t < 0.25
+
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("interact") and not _dialogue_busy():
+	if event.is_action_pressed("interact") and not _talk_blocked():
 		var n := nearest_npc()
 		if n != "":
 			talk(n)
@@ -267,6 +275,7 @@ func _process(_delta: float) -> void:
 			print("Godot perf hub: %d fps, %d draw calls, %d k tris" % [Engine.get_frames_per_second(), Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000.0)])
 	if player == null:
 		return
+	_box_shut_t = 0.0 if _dialogue_busy() else _box_shut_t + _delta
 	if tags.has("Mirela"): # ember dot over the person whose talk is the next step (only Mirela in chapter 1)
 		(tags["Mirela"] as NameTag).set_marked(not Save.flag("has_lantern"))
 	var n := nearest_npc()
