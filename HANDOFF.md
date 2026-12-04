@@ -1,6 +1,6 @@
 # PALE ATLAS — handoff (newest session on top)
 
-## Session art03 — ART loop iteration 3, "People" (4 Dec 09:21–, developer run)
+## Session art03 — ART loop iteration 3, "People" (4 Dec 09:21–10:30, developer run)
 Loop files: `/work/pale-atlas-ops/loop/iter_03/{plan,dev}.md`, web shots in `iter_03/shots/`, native look shots in
 `iter_03/native/pp_*.png`. Order of work follows Parvez (msg 36502: characters first, then music): PLAN.md re-priority.
 Answers eval 02 (31/50): SHOULD 1 (people), 2 (Teo's face), 3 (light attack recovery), 4 (scarf in the roll).
@@ -33,6 +33,9 @@ Answers eval 02 (31/50): SHOULD 1 (people), 2 (Teo's face), 3 (light attack reco
 - **Known gaps**: triangle counts 16.8k–18.9k per human (target 15k); children are scaled adults (head ×1.4) and
   still read as small adults up close; nobody blinks or sits; boots have a rounded toe cap (`toe_cap`) but no sole or heel;
   faces differ by hair, skin retouch and jaw only; name tags are the old Label3D; scabbard is not a scarf collider.
+- Shipped: game at main `ad4d3b8` (later commits are docs only), gh-pages `f71d406` (previous: `95d4164` = `26fbba3`,
+  and `78fa146` = iteration 2), `index.pck` 49.5 MB (was 30.0; four characters, textures in S3TC + ETC2). Report for
+  the evaluator: `/work/pale-atlas-ops/loop/iter_03/dev.md`; five-view shots + bursts in `iter_03/shots/`.
 - Next (PLAN.md): iteration 4 = enemies as models, 5 = character polish (decimate, faces, blink), 6–7 = music.
 
 ## Session art02 — ART loop iteration 2, "Combat animation pass" (4 Dec 08:14–08:50, developer run)
