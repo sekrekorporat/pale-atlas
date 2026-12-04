@@ -1,5 +1,25 @@
 # PALE ATLAS — handoff (newest session on top)
 
+## Session art11 — ART loop iteration 11 (BUILDER, Opus, 4 Dec ~22:58–00:45): title backdrop, grass v2, boss deck
+Brief: `/work/pale-atlas-ops/loop/iter_11/spec.md` + `visual/` (LEAD 10). Report: `iter_11/dev.md` ("Calls I made").
+- **Title** (`scripts/ui/title_backdrop.gd`, class TitleBackdrop, `TitleBackdrop.build(parent)`): a small set built
+  only on the plain title (any ?qa= returns first): 320 m Downs plane with its terrain mask, the lit waystone
+  (`SaltgrassSet._waystone` + lamp + OmniLight #ffb347 flicker), ~350 blade / 1500 turf / 60 rosette tufts within 22 m
+  of the camera (no shadows), a 14 m stone wall, two trees, signpost; own sun (yaw 58) + WorldEnvironment (Downs copy,
+  fog #b9bcb4 ×1.3, saturation 0.85). `WorldKit.pale_x = -1.5` while it lives; reset to -100000 in `_on_new`,
+  `_on_continue`, `_exit_tree` (both title + backdrop). UI: paper gradient TextureRect, 72 px title + rule, buttons on
+  StyleBoxEmpty with a shared ember dot (`_place_ember`), credits plate. Fade-in is driven by `Time.get_ticks_msec()`
+  (a tween was still half-way on the software web renderer at 6 s); any key/click skips. `const BACKDROP` switch.
+  Test `tests/title_test.tscn` (tris ≤ 60k: 36,952; surfaces 25).
+- **Grass v2**: `_blade_tuft_mesh` 20 blades, root/mid half-width 0.018/0.013; `world_foliage.gdshader` solid branch =
+  `mix(root_col, tip_col, pow(1-UV.y, 0.8))`, root_col (0.33,0.37,0.24), tip_col (0.54,0.58,0.40); blade root_dark 0.
+- **Puddles** (`belfry_set.gd`): 12-point feathered fans (inner ring 70 % a=1, rim a=0), `shaders/puddle.gdshader`
+  (fresnel deep→sky; alpha smoothstep(0,1,COLOR.a)). Same rng draw count, so slates/ropes did not move.
+- **Wall fade** (`belfry.gd::_fade_walls`, group `cam_fade`): stair passage walls (±1.8,1.5,−22) and north walls
+  (±4.75,2,−20.3); AABB+0.3 vs camera→boss and camera→Teo, or camera within 0.9 m → transparency 0.75 in 0.15 s.
+- `dev/look_enemies.gd` view `cantor_fight` (9 m, lock-on height).
+- Music: P1 skipped (gate closed: no HF_TOKEN, anonymous quota until ~5 Dec 20:45). No call made.
+
 ## Session art10 — ART loop iteration 10 (BUILDER, Opus, 4 Dec 21:43–~22:45): stonework, lit horizon, blade grass
 Brief: `/work/pale-atlas-ops/loop/iter_10/spec.md` + `visual/` (LEAD 09). Report: `iter_10/dev.md` ("Calls I made").
 Live: build 40854f4 = gh-pages 1c034bba (`last_good_pages`; before it 6e5ba7bd = build 0fb0283).

@@ -161,6 +161,10 @@ Still open: by-eye tuning on a real GPU (SwiftShader runs ~2 fps). Skeletal anim
   - [x] (art10) Bell chamber stonework (piers, broken arch springers, fallen drums), lit horizon band + light puddles at
         the Cantor's wake, Downs long grass as real pointed blades, softer arena scuffs, Cantor readable at fight
         distance (wider stole, bigger eyes, fold lines, closed hem), piers between camera and boss fade.
+  - [x] (art11) Title screen = the lit waystone on the Downs half drained to blank map paper (`TitleBackdrop`,
+        no boxes, ember focus dot, wall-clock fade-in); long grass v2 (20 fine blades, root→tip ramp, value matched to
+        the turf); boss-deck puddles feathered + fresnel (`puddle.gdshader`); stair-head + north chamber walls fade
+        (`cam_fade`) when they block the fight camera; native Cantor-at-9-m look view (`cantor_fight`).
 - Music track (see docs/MUSIC.md): original, composed in code and, since art loop 6 ("Music A"), played by our own
   sampler from real CC0 recordings (VSCO 2 CE orchestra, a recorded choir, a solo voice; no GM soundfont). Adaptive layers per area (quiet / full / vocal-like). Cues: title, Thistlecombe,
   Saltgrass Downs, Drowned Belfry, Choir Moth boss, chapter end.
