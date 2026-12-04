@@ -1,6 +1,6 @@
 # PALE ATLAS — handoff (newest session on top)
 
-## Session art04 — ART loop iteration 4, "The Pale-born" (4 Dec 10:33–, developer run)
+## Session art04 — ART loop iteration 4, "The Pale-born" (4 Dec 10:33–11:30, developer run)
 Loop files: `/work/pale-atlas-ops/loop/iter_04/{plan,dev}.md`, web shots in `iter_04/shots/`, native close-ups in
 `iter_04/native/en_*.png`. Answers eval 03 (33/50): SHOULD 1 (enemies), 2 (dialogue camera), 3 (name tags).
 - **Enemies are models now, all our own, built in code.** `scripts/enemies/pale_mesh.gd` (class `PaleMesh`):
@@ -38,7 +38,9 @@ Loop files: `/work/pale-atlas-ops/loop/iter_04/{plan,dev}.md`, web shots in `ite
 - Note for the next run: the machine was rebuilt at 10:33 on 4 Dec; `godot` and Xvfb were missing until
   `~/.setup.sh` ran again. If `godot` is "not found", link `/work/godot/bin/Godot_v4.7.2-stable_linux.arm64` to
   `/usr/local/bin/godot` and `apt-get install -y xvfb libgl1-mesa-dri`.
-SHIPLINE
+- Shipped: game at main `08378da` (later commits are docs only), gh-pages `3fdd02c` (previous: `f71d406` =
+  iteration 3), `index.pck` 49.5 MB (enemies added 46 kB: code and shaders only). Report for the evaluator:
+  `/work/pale-atlas-ops/loop/iter_04/dev.md`; five-view shots in `iter_04/shots/`, clips in `iter_04/clips/`.
 - Next (PLAN.md): 5 = character polish (decimate, faces, blink, children), 6–7 = music.
 
 ## Session art03 — ART loop iteration 3, "People" (4 Dec 09:21–10:30, developer run)
