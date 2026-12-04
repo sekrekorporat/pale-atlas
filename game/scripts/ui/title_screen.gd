@@ -14,7 +14,7 @@ var credits_plate: ColorRect
 var title_lbl: Label
 var ember: Panel
 var veil: ColorRect
-var fade: Tween
+var _fade_t0 := 0
 var backdrop: Node3D
 var _marked: Button
 ## Test hook (tests/title_test): behave as if a ?qa= flag were set, but stay on the title.
@@ -182,27 +182,37 @@ func _plate(r: Rect2) -> ColorRect:
 	return p
 
 ## Fade-in (spec 11 P2.6): paper over everything 1 -> 0 in 1.2 s, the title 0.3 -> 1.1 s, buttons 0.12 s apart from
-## 1.0 s. Never blocks input; any key or click jumps to the end.
-func _fade_in(col: Control) -> void:
+## 1.0 s. Never blocks input; any key or click jumps to the end. Driven by the wall clock, not frame deltas: on a slow
+## renderer (software WebGL, ~2 fps) a delta-driven tween was still half-way 6 s after start (web shot, art11).
+func _fade_in(_col: Control) -> void:
 	veil = ColorRect.new()
 	veil.name = "Veil"
 	veil.color = PAPER
 	veil.set_anchors_preset(Control.PRESET_FULL_RECT)
 	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(veil)
-	title_lbl.modulate.a = 0.0
-	fade = create_tween().set_parallel(true)
-	fade.tween_property(veil, "color:a", 0.0, 1.2)
-	fade.tween_property(title_lbl, "modulate:a", 1.0, 0.8).set_delay(0.3)
+	_fade_t0 = Time.get_ticks_msec()
+	_fade_step()
+
+const FADE_END := 1.7 # s: the last button (1.0 + 3 x 0.12 + 0.3) is in
+
+func _fade_step() -> void:
+	if veil == null:
+		return
+	var t := FADE_END if _fade_t0 < 0 else (Time.get_ticks_msec() - _fade_t0) / 1000.0
+	veil.color.a = 1.0 - clampf(t / 1.2, 0.0, 1.0)
+	title_lbl.modulate.a = clampf((t - 0.3) / 0.8, 0.0, 1.0)
 	var i := 0
 	for b in [new_btn, cont_btn, opt_btn, credits_btn]:
-		b.modulate.a = 0.0
-		fade.tween_property(b, "modulate:a", 1.0, 0.3).set_delay(1.0 + 0.12 * i)
+		b.modulate.a = clampf((t - 1.0 - 0.12 * i) / 0.3, 0.0, 1.0)
 		i += 1
+	if t >= FADE_END:
+		veil.visible = false
+		veil = null
 
 func _skip_fade() -> void:
-	if fade and fade.is_valid() and fade.is_running():
-		fade.custom_step(10.0)
+	_fade_t0 = -1
+	_fade_step()
 
 func _button(parent: Node, text: String, cb: Callable) -> Button:
 	var b := Button.new()
@@ -249,6 +259,7 @@ func _input(event: InputEvent) -> void:
 
 ## Left alone for a minute, the title plays the Lantern Hymn once over its (ducked) cue.
 func _process(delta: float) -> void:
+	_fade_step()
 	_place_ember()
 	_idle += delta
 	if _idle >= IDLE_SONG_AFTER and not _sang and has_node("/root/Music"):

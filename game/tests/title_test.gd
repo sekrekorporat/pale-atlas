@@ -76,6 +76,9 @@ func _ready() -> void:
 	check(first != null and (fo == first or (t.cont_btn and not t.cont_btn.disabled and fo == t.cont_btn)), "first enabled button has focus (%s)" % (fo.name if fo else "none"))
 	var ember := t.get_node_or_null("Ember") as Control
 	check(ember != null and ember.visible, "ember dot beside the focused button")
+	t._fade_t0 = Time.get_ticks_msec() - 5000 # wall clock: 5 s after start the fade is over whatever the frame rate
+	t._fade_step()
+	check(t.veil == null and t.title_lbl.modulate.a > 0.99 and t.credits_btn.modulate.a > 0.99, "fade finished by wall clock")
 	t.queue_free()
 	await frames(2)
 	check(WorldKit.pale_x == -100000.0, "pale_x reset when the title leaves the tree")
