@@ -6,9 +6,11 @@ var out_dir := "/tmp"
 var f := 0
 var p: Player
 ## [physics frame, action to press ("" = none), shot name ("" = none)]
-var plan := [[20, "", "idle"], [47, "", "run"], [52, "light", ""], [60, "", "light1_active"], [70, "light", ""], [80, "", "light2_active"],
-	[90, "light", ""], [103, "", "light3_active"], [150, "heavy", ""], [162, "", "heavy_windup"], [175, "", "heavy_active"],
-	[230, "dodge", ""], [236, "", "roll_a"], [246, "", "roll_b"], [290, "", "front_idle"], [300, "jump", ""], [309, "", "jump_up"], [318, "", "jump_top"], [620, "", "front_sheathed"], [650, "", "run_sheathed"], [654, "", "end"]]
+var plan := [[20, "", "idle"], [47, "", "run"], [52, "light", ""], [59, "", "light1_contact"], [70, "light", ""], [77, "", "light2_contact"],
+	[90, "light", ""], [101, "", "light3_contact"], [150, "heavy", ""], [162, "", "heavy_windup"], [174, "", "heavy_contact"],
+	[230, "dodge", ""], [236, "", "roll_a"], [246, "", "roll_b"], [256, "", "roll_tail"], [290, "", "front_idle"], [300, "jump", ""], [305, "", "jump_start"], [318, "", "jump_top"],
+	[366, "", "land"], [400, "magic", ""], [406, "", "cast"],
+	[620, "", "front_sheathed"], [650, "", "run_sheathed"], [762, "", "end"]]
 
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
@@ -28,7 +30,17 @@ func _physics_process(_d: float) -> void:
 		p.cam_pitch.rotation.x = -0.15
 	if f == 632:
 		p.cam_yaw.rotation.y = p.body.rotation.y + PI * 0.85
-	if (f > 22 and f < 48) or f > 626:
+	if f == 664:
+		p.cam_yaw.rotation.y = p.body.rotation.y + PI # straight from behind: arms and scabbard
+	if f == 700:
+		p.cam_yaw.rotation.y = p.body.rotation.y + PI * 0.5 # side: the scabbard must stay behind the body
+	if f == 690:
+		get_viewport().get_texture().get_image().save_png("%s/ig_run_back.png" % out_dir)
+	if f == 730:
+		get_viewport().get_texture().get_image().save_png("%s/ig_run_side.png" % out_dir)
+	if f == 760:
+		get_viewport().get_texture().get_image().save_png("%s/ig_idle_back.png" % out_dir)
+	if (f > 22 and f < 48) or (f > 626 and f < 735):
 		Input.action_press("move_forward")
 	else:
 		Input.action_release("move_forward")
@@ -38,5 +50,5 @@ func _physics_process(_d: float) -> void:
 				p.press(s[1])
 			if s[2] != "":
 				get_viewport().get_texture().get_image().save_png("%s/ig_%s.png" % [out_dir, s[2]])
-	if f > 656:
+	if f > 764:
 		get_tree().quit()

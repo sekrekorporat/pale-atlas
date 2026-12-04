@@ -3,6 +3,10 @@
 class_name Wickblade
 extends RefCounted
 
+## Distance from the grip origin to where the blade ends (the tip prism adds ~0.08). Short enough to carry on the back.
+const BLADE := 0.88
+const TIP := BLADE + 0.08
+
 static func _mat(c: Color, rough: float, metal: float) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = c
@@ -28,6 +32,12 @@ static func _box(parent: Node3D, size: Vector3, pos: Vector3, mat: Material) -> 
 	parent.add_child(mi)
 	return mi
 
+## Where the wickblade sits in a Humanoid's right hand (a transform for a child of `attach("hand_r")`).
+## Rest pose is a T-pose, palms down, character facing +Z: grip across the palm, blade pointing forward.
+static func hand_xf(h: Humanoid) -> Transform3D:
+	var palm := h.bone_rest_pos("hand_r").lerp(h.bone_rest_pos("middle_01_r"), 0.75) + Vector3(0, -0.035, 0)
+	return h.rest_local("hand_r", Transform3D(Basis.IDENTITY, palm))
+
 static func build() -> Node3D:
 	var root := Node3D.new()
 	root.name = "Wickblade"
@@ -51,22 +61,38 @@ static func build() -> Node3D:
 	# blade: single edge down (-Y), hollow spine up top with the ember showing through
 	var blade := MeshInstance3D.new()
 	var pm := PrismMesh.new() # triangular section = an edge
-	pm.size = Vector3(0.012, 0.05, 0.86)
+	pm.size = Vector3(0.012, 0.05, BLADE - 0.14)
 	pm.material = steel
 	blade.mesh = pm
 	blade.rotation.z = PI # point of the prism (the edge) downward
-	blade.position = Vector3(0, -0.012, 0.57)
+	blade.position = Vector3(0, -0.012, 0.14 + (BLADE - 0.14) * 0.5)
 	root.add_child(blade)
-	_box(root, Vector3(0.016, 0.012, 0.84), Vector3(0, 0.02, 0.56), dark)
-	_box(root, Vector3(0.008, 0.008, 0.6), Vector3(0, 0.028, 0.5), _glow(Color(1.0, 0.55, 0.2), 1.7)).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_box(root, Vector3(0.016, 0.012, BLADE - 0.16), Vector3(0, 0.02, 0.14 + (BLADE - 0.16) * 0.5), dark)
+	_box(root, Vector3(0.008, 0.008, BLADE - 0.4), Vector3(0, 0.028, 0.2 + (BLADE - 0.4) * 0.5), _glow(Color(1.0, 0.55, 0.2), 1.7)).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var tip := MeshInstance3D.new()
 	var tm := PrismMesh.new()
 	tm.size = Vector3(0.012, 0.1, 0.062)
 	tm.material = steel
 	tip.mesh = tm
 	tip.rotation.x = PI / 2
-	tip.position = Vector3(0, 0.0, 1.05)
+	tip.position = Vector3(0, 0.0, BLADE + 0.05)
 	root.add_child(tip)
+	return root
+
+## The scabbard that stays on Teo's back: same local frame as the sword (+Z along the blade), open at the guard.
+static func build_scabbard() -> Node3D:
+	var root := Node3D.new()
+	root.name = "Scabbard"
+	var leather := _mat(Color(0.17, 0.1, 0.07), 0.62, 0.0)
+	var brass := _mat(Color(0.45, 0.33, 0.14), 0.4, 0.8)
+	var strap := _mat(Color(0.2, 0.13, 0.09), 0.7, 0.0)
+	var top := 0.16
+	var length := TIP - top + 0.02
+	_box(root, Vector3(0.03, 0.075, length), Vector3(0, -0.004, top + length * 0.5), leather)
+	_box(root, Vector3(0.036, 0.083, 0.035), Vector3(0, -0.004, top + 0.017), brass)          # throat
+	_box(root, Vector3(0.034, 0.079, 0.05), Vector3(0, -0.004, top + length - 0.02), brass)    # chape
+	for z in [top + 0.12, top + 0.42]:                                                         # the two strap loops
+		_box(root, Vector3(0.04, 0.088, 0.03), Vector3(0, -0.004, z), strap)
 	return root
 
 static func build_lantern() -> Node3D:

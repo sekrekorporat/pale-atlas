@@ -99,3 +99,38 @@ func rest_local(bone: String, t: Transform3D) -> Transform3D:
 
 func bone_rest_pos(bone: String) -> Vector3:
 	return skeleton.get_bone_global_rest(skeleton.find_bone(bone)).origin
+
+## When in `clip` the blade (held with `grip`, local +Z = blade, see Wickblade.hand_xf) moves fastest: the moment a
+## swing should land. Returns [contact time, peak tip speed m/s, swing start, swing end] (start/end = tip above 40 %
+## of the peak around the contact). Sampled on this model's skeleton; leaves the clip playing at the contact pose.
+static func blade_contact(h: Humanoid, clip: String, grip: Transform3D, step := 1.0 / 120.0) -> Array:
+	var sk := h.skeleton
+	var hand := sk.find_bone("hand_r")
+	h.anim.play(LIB + "/" + clip, 0.0)
+	h.current = clip
+	var times: Array[float] = []
+	var speeds: Array[float] = []
+	var prev := Vector3.ZERO
+	var t := 0.0
+	var n := 0
+	while t <= h.clip_length(clip):
+		h.anim.seek(t, true)
+		var tip: Vector3 = sk.get_bone_global_pose(hand) * grip * Vector3(0, 0, 1.0)
+		if n > 0:
+			times.append(t - step * 0.5)
+			speeds.append(tip.distance_to(prev) / step)
+		prev = tip
+		t += step
+		n += 1
+	var best := 0
+	for i in speeds.size():
+		if speeds[i] > speeds[best]:
+			best = i
+	var a := best
+	while a > 0 and speeds[a - 1] > speeds[best] * 0.4:
+		a -= 1
+	var b := best
+	while b < speeds.size() - 1 and speeds[b + 1] > speeds[best] * 0.4:
+		b += 1
+	h.anim.seek(times[best], true)
+	return [times[best], speeds[best], times[a], times[b]]

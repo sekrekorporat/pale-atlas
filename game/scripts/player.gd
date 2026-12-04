@@ -73,6 +73,11 @@ var sword_pivot: Node3D
 ## The rigged character model (docs/ART.md). Animation follows `state` in _animate_model().
 var model: Humanoid
 var sword: Node3D
+var scabbard: Node3D
+var afterimages: Afterimage
+var trail: BladeTrail
+var _oneshot_t := 0.0 # a short clip that plays over MOVE/AIR (landing, ember cast, the tail of the roll, jump start)
+var _dodge_strength := 0.0
 var _hand_slot: BoneAttachment3D
 var _back_slot: BoneAttachment3D
 var _hand_xf: Transform3D
@@ -87,11 +92,22 @@ const MODEL_SCALE := 0.93
 const STRIDE_WALK := 0.95
 const STRIDE_JOG := 5.6
 const STRIDE_SPRINT := 7.4
-## light 1-3 and heavy: [clip, speed, start time]. Timed by eye so the swing lands in the active window.
+## light 1-3 and heavy: [clip, playback speed, contact time in the clip]. The contact time is when the blade tip
+## moves fastest (measured with dev/contact_times.gd; tests/anim_test.gd re-measures it). The combat windows in
+## LIGHT/HEAVY are the authority: the clip is started late (attack_clip_start) so that its contact moment falls
+## CONTACT_AT of the way into the active window. Speeds stay <= 1.5.
 const ATTACK_CLIPS := {
-	"light1": ["Sword_Regular_A", 1.15, 0.0], "light2": ["Sword_Regular_B", 1.3, 0.0],
-	"light3": ["Sword_Regular_C", 1.5, 0.0], "heavy": ["Sword_Attack", 1.25, 0.1],
+	"light1": ["Sword_Regular_A", 1.0, 0.237], "light2": ["Sword_Regular_B", 1.0, 0.263],
+	"light3": ["Sword_Regular_C", 1.3, 0.646], "heavy": ["Sword_Attack", 1.0, 0.396],
 }
+const CONTACT_AT := 0.35
+## Dodge: the Roll clip from the moment he leaves the ground, at this speed; the dive covers the 0.32 s of the dodge
+## and the get-up plays on for ROLL_TAIL before locomotion blends back in.
+const ROLL_FROM := 0.26
+const ROLL_SPEED := 2.0
+const ROLL_TAIL := 0.14
+const JUMP_START_FROM := 0.3
+const LAND_TIME := 0.34
 var slash_arc: MeshInstance3D
 var _slash_mat: StandardMaterial3D
 var lock_marker: MeshInstance3D
@@ -188,16 +204,22 @@ func _build_model() -> void:
 	sword = Wickblade.build()
 	_hand_slot = model.attach("hand_r")
 	_back_slot = model.attach("spine_03")
-	# Rest pose is a T-pose, palms down, character facing +Z: grip across the palm, blade pointing forward.
-	var palm := model.bone_rest_pos("hand_r").lerp(model.bone_rest_pos("middle_01_r"), 0.75) + Vector3(0, -0.035, 0)
-	_hand_xf = model.rest_local("hand_r", Transform3D(Basis.IDENTITY, palm))
+	_hand_xf = Wickblade.hand_xf(model)
 	# On the back: grip over the right shoulder (his right is -X), blade down toward the left hip, ember spine out.
-	var bz := Vector3(0.52, -0.85, 0.0).normalized()
+	# Steep enough that the tip stays above the knees and inside the hip line, and well behind the body plane.
+	var bz := Vector3(0.36, -0.93, 0.0).normalized()
 	var by := Vector3(0, 0, -1)
 	_back_xf = model.rest_local("spine_03", Transform3D(Basis(by.cross(bz), by, bz),
-		model.bone_rest_pos("spine_03") + Vector3(-0.2, 0.2, -0.15)))
+		model.bone_rest_pos("spine_03") + Vector3(-0.19, 0.3, -0.14)))
+	scabbard = Wickblade.build_scabbard()
+	_back_slot.add_child(scabbard)
+	scabbard.transform = _back_xf
 	_back_slot.add_child(sword)
 	sword.transform = _back_xf
+	afterimages = Afterimage.create(MODEL)
+	add_child(afterimages)
+	trail = BladeTrail.new()
+	add_child(trail)
 	var lamp := Wickblade.build_lantern()
 	var hip := model.attach("pelvis")
 	hip.add_child(lamp)
@@ -281,6 +303,9 @@ func press(action: String) -> void:
 			if state == State.MOVE and is_on_floor():
 				velocity.y = jump_velocity
 				state = State.AIR
+				if model: # push-off from the take-off frame of the clip, then the air loop takes over
+					model.play("Jump_Start", 0.05, 1.2, JUMP_START_FROM, true)
+					_oneshot_t = 0.22
 
 func _turn_camera(yaw: float, pitch: float) -> void:
 	cam_yaw.rotation.y += yaw
@@ -401,8 +426,17 @@ func _start_attack(kind: String) -> void:
 	_slash_mat.albedo_color = Color(1.0, 0.72, 0.4, 0.0) if kind == "heavy" else Color(1, 0.96, 0.85, 0.0)
 	if model:
 		_draw_sword()
-		var c: Array = ATTACK_CLIPS["heavy" if kind == "heavy" else "light%d" % combo_step]
-		model.play(c[0], 0.06, c[1], c[2], true)
+		_oneshot_t = 0.0
+		var key := "heavy" if kind == "heavy" else "light%d" % combo_step
+		var c: Array = ATTACK_CLIPS[key]
+		model.play(c[0], 0.06, c[1], attack_clip_start(key), true)
+		trail.color = Color(1.0, 0.62, 0.3) if kind == "heavy" else Color(1.0, 0.9, 0.7)
+
+## Where in its clip an attack starts so that the clip's contact moment lands CONTACT_AT into the active window.
+static func attack_clip_start(key: String) -> float:
+	var c: Array = ATTACK_CLIPS[key]
+	var a: Array = HEAVY if key == "heavy" else LIGHT[int(key.right(1)) - 1]
+	return maxf(float(c[2]) - float(c[1]) * (float(a[1]) + CONTACT_AT * float(a[2])), 0.0)
 
 func _state_attack(delta: float) -> void:
 	phase_t -= delta
@@ -510,8 +544,11 @@ func _start_dodge() -> void:
 	state_t = dodge_time
 	iframes = iframe_time
 	health.invulnerable = true
+	_dodge_strength = 0.0
+	_ghost_t = 0.0
 	if model:
-		model.play("Roll", 0.05, 2.6, 0.15, true)
+		model.play("Roll", 0.05, ROLL_SPEED, ROLL_FROM, true)
+		_oneshot_t = dodge_time + ROLL_TAIL
 	else:
 		body.scale = Vector3(1.0, 0.75, 1.0)
 
@@ -539,12 +576,16 @@ func _on_evaded(_source: Node) -> void:
 	Fx.text(get_parent(), global_position + Vector3(0, 1.6, 0), "evade", Color(1.0, 0.8, 0.5))
 	Fx.hit_stop(get_tree(), 450, 0.3)
 	perfect_dodges += 1
+	_dodge_strength = 1.0 # the rest of this dodge leaves bright ghosts
+	if model:
+		afterimages.spawn(model, 1.0, 0.6)
 
 var perfect_dodges := 0
 
 func _afterimage() -> void:
 	if model:
-		return # the capsule ghost does not fit the real mesh; a mesh afterimage comes with the VFX pass (ART loop 9)
+		afterimages.spawn(model, _dodge_strength, 0.4 if _dodge_strength > 0.5 else 0.26)
+		return
 	var g := MeshInstance3D.new()
 	var m := CapsuleMesh.new()
 	m.radius = 0.4
@@ -574,6 +615,10 @@ func _try_magic() -> void:
 		dir = -cam_yaw.global_basis.z
 		dir.y = 0.0
 	EmberShot.spawn(get_parent(), global_position + Vector3(0, 0.4, 0) + _facing() * 0.6, dir, lock_target)
+	# Cast gesture, only when he is standing or strolling (no upper-body layer yet: a running cast keeps the run clip).
+	if model and state == State.MOVE and Vector2(velocity.x, velocity.z).length() < 2.0:
+		model.play("Spell_Simple_Shoot", 0.05, 1.4, 0.0, true)
+		_oneshot_t = 0.3
 
 func _on_hit(_amount: float, kb: Vector3, _source: Node) -> void:
 	shake = 0.3
@@ -582,7 +627,9 @@ func _on_hit(_amount: float, kb: Vector3, _source: Node) -> void:
 	_slash_mat.albedo_color.a = 0.0
 	state = State.HURT
 	if model:
-		model.play("Hit_Chest", 0.04, 1.0, 0.0, true)
+		# a hard knock snaps the head back, a light one folds the chest
+		model.play("Hit_Head" if kb.length() > 6.0 else "Hit_Chest", 0.04, 1.0, 0.0, true)
+		_oneshot_t = 0.0
 		_draw_sword()
 	state_t = 0.35
 	iframes = 0.6 # short mercy window after a hit
@@ -632,7 +679,9 @@ func _animate(delta: float) -> void:
 			sword_out_t -= delta
 			if sword_out_t <= 0.0:
 				_sheathe_sword()
+		_oneshot_t = maxf(_oneshot_t - delta, 0.0)
 		_animate_model(flat_speed)
+		_feed_trail(delta)
 	var lean := 0.0
 	var bob := 0.0
 	match state:
@@ -659,8 +708,18 @@ func _animate(delta: float) -> void:
 ## Animation follows state. One-shot clips (attack, roll, hit, death) are started where the state starts;
 ## this picks the looping clip for moving and falling.
 func _animate_model(flat_speed: float) -> void:
+	var was_air := _was_air
+	_was_air = state == State.AIR
 	match state:
 		State.MOVE:
+			if was_air and flat_speed < 2.5: # touch-down: knees give; skipped when he lands running
+				model.play("Jump_Land", 0.06, 1.7, 0.08, true)
+				_oneshot_t = LAND_TIME
+			if _oneshot_t > 0.0:
+				if flat_speed > 3.0 and model.current != "Roll":
+					_oneshot_t = 0.0 # he is off again: do not hold a landing or cast pose while sliding
+				else:
+					return
 			if flat_speed < 0.35:
 				model.play("Sword_Idle" if sword_out_t > 0.0 else "Idle", 0.25)
 			elif flat_speed < 2.0:
@@ -670,7 +729,17 @@ func _animate_model(flat_speed: float) -> void:
 			else:
 				model.play("Sprint", 0.18, clampf(flat_speed / STRIDE_SPRINT, 0.8, 1.2))
 		State.AIR:
-			model.play("Jump", 0.12)
+			if _oneshot_t > 0.0 and (model.current == "Jump_Start" or model.current == "Roll"):
+				return
+			model.play("Jump", 0.2)
+
+var _was_air := false
+
+## The blade ribbon: fed from the real sword while a swing is in its wind-up end, active frames and follow-through.
+func _feed_trail(delta: float) -> void:
+	var swinging := state == State.ATTACK and sword_in_hand() and (phase == 1 or (phase == 0 and phase_t < 0.07)
+		or (phase == 2 and phase_t > float(attack[3]) - 0.07))
+	trail.feed(sword.global_transform * Vector3(0, 0, 0.16), sword.global_transform * Vector3(0, 0, Wickblade.TIP), swinging, delta)
 
 func _draw_sword() -> void:
 	sword_out_t = SWORD_OUT_TIME

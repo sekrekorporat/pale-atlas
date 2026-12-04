@@ -9,13 +9,45 @@ imports as an AnimationPlayer (game/scripts/actors/humanoid.gd re-binds the trac
 
 Usage: build_anims.py <target_body.gltf> <out_path_no_ext> <lib.glb>:<Clip,Clip,...> [<lib2.glb>:<...>]
 A clip may be written `Clip=NewName` (rename) or `Clip^Other@time@weight` (blend the arm chains towards Other's
-pose at <time> s by <weight>, e.g. the jump loop with running arms instead of arms spread wide)."""
+pose at <time> s by <weight>, e.g. the jump loop with running arms instead of arms spread wide).
+
+Env ADDUCT=<0..1> (default 0): pull hanging upper arms in towards the body by that share of their sideways angle,
+for clips whose name starts with one of ADDUCT_CLIPS. The library was animated on a mannequin with narrower
+shoulders and a wider chest than our slimmed characters, so its arms hang 16-29 degrees out on Teo."""
 import os, sys
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from gltfio import Gltf, Writer
 
 FPS = 30.0
+ADDUCT = float(os.environ.get("ADDUCT", "0"))
+ADDUCT_CLIPS = tuple(os.environ.get("ADDUCT_CLIPS", "Idle,Walk,Jog,Sprint,Jump,Sword_Idle,Hit_").split(","))
+ARM_PARTS = ("upperarm", "lowerarm", "hand", "index", "middle", "pinky", "ring", "thumb")
+
+
+def qrot(q, v):
+    """rotate vector(s) v by quaternion(s) q (xyzw)."""
+    u, w = q[..., :3], q[..., 3:4]
+    return v + 2 * np.cross(u, np.cross(u, v) + w * v)
+
+
+def adduct(tw, tw_rest, k):
+    """Rotate each arm chain about the forward (Z) axis so a hanging upper arm sits closer to the body.
+    The angle is k x the arm's sideways angle, faded out as the arm rises (raised arms, T-poses are left alone)."""
+    for side, rest_dir in (("l", np.array([1.0, 0, 0])), ("r", np.array([-1.0, 0, 0]))):
+        ua = "upperarm_" + side
+        if ua not in tw:
+            continue
+        d = qrot(qmul(tw[ua], qinv(tw_rest[ua])[None]), rest_dir[None])        # (F,3) world direction of the upper arm
+        down = np.clip(-d[:, 1], 0, 1)
+        out = np.arcsin(np.clip(np.abs(d[:, 0]), 0, 1))
+        phi = k * out * np.clip((down - 0.1) / 0.3, 0, 1) * np.sign(d[:, 0]) * -1.0   # bring x towards 0 when y < 0
+        qz = np.stack([np.zeros_like(phi), np.zeros_like(phi), np.sin(phi / 2), np.cos(phi / 2)], axis=1)
+        for n in tw:
+            if n.endswith("_" + side) and n.split("_")[0] in ARM_PARTS:
+                tw[n] = qmul(qz, tw[n])
+    return tw
+
 
 
 def qmul(a, b):
@@ -143,6 +175,8 @@ def main():
                 # world-space delta from rest on the source, applied to the target rest
                 return {n: qmul(qmul(sw[n], qinv(sw_rest[n])), tw_rest[n]) for n in tn if n in sw}
             tw = target_world(rot, t)
+            if ADDUCT > 0 and new_name.startswith(ADDUCT_CLIPS):
+                tw = adduct(tw, tw_rest, ADDUCT)
             mix_local = {}
             if mix:
                 orot = {}
