@@ -17,8 +17,13 @@ uniform float lid_rest : hint_range(0.0, 0.6) = 0.12;
 
 varying vec3 lid;
 
+// The lid sits back in the socket and gets less light than the cheek, so it is lifted a little to match the skin.
+uniform float lid_gain = 1.3;
+
 void vertex() {
-	lid = COLOR.rgb;
+	// The renderer hands vertex colours over already taken sRGB -> linear, so the linear colour the build wrote
+	// came out far too dark (a maroon patch on every blink). Undo that conversion here.
+	lid = min(pow(COLOR.rgb, vec3(1.0 / 2.2)) * lid_gain, vec3(1.0));
 }
 
 void fragment() {
