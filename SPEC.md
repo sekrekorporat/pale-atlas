@@ -137,7 +137,20 @@ Still open: by-eye tuning on a real GPU (SwiftShader runs ~2 fps). Skeletal anim
         "Kindled (sung)" (chapter-end card). `Music.play_song()` ducks the area cue under a song. Sung on a vowel:
         invented-language lyrics are NOT done and need a singing-voice model, which the project rules exclude.
         Open: more recorded notes for the solo voice, a second choir take per pitch.
-  - [ ] A5 World B (Saltgrass Downs + waystone). [ ] A6 World C (Drowned Belfry). [ ] A7 props/markers
+  - [x] World B polish, land + light (iteration 8, run art08): the Downs' ground is covered (24k+ short three-plane
+        turf tufts in clumps, long saltgrass in drifts, flat sedge clumps, olive / straw / grey-green drifts of colour
+        in plants and terrain: `SaltgrassSet._grass`, terrain `mottle`); outside the Belfry the plants are low clumps
+        that read from the top camera (no crossed cards there); round keep-out colliders on the hub well and the
+        waystone (Teo no longer stands in them; 16-direction tests); the hub's grade moved to the Downs' (weaker sun,
+        lighter and softer shadows, greyer haze, greens pulled back); the boss card prints on the top edge, off the
+        moth. Music: direction changed by Parvez (msg 36954, "similar to nier music ... use proper tools"):
+        `sfizz_render` + SFZ maps of VSCO 2 CE and VCSL (CC0) behind `music/src/sfzrender.py`, research and an
+        A/B of the title tune (`ab_title.py`); no game cue changed this round (docs/MUSIC.md, art loop 8).
+  - [ ] Music C (iteration 9+): Act 1 cues re-arranged on the acoustic core through sfizz once Parvez has picked A or
+        B; a multi-note recorded solo voice (CC0 / CC-BY, human) is the open dependency.
+  - [x] A5 World B (Saltgrass Downs + waystone) and [x] A6 World C (Drowned Belfry): the sets were built by the
+        parallel run pwb (commits 6aca2ef, 7f81714: `SaltgrassSet`, `BelfrySet`, water shader, `tests/worldb_test`; it
+        left no handoff entry) and polished in iteration 8 (above). [ ] A7 props/markers
         (waypoint wedge). [ ] A9 VFX + UI. [ ] A10 perf + polish + proof.
 - Music track (see docs/MUSIC.md): original, composed in code and, since art loop 6 ("Music A"), played by our own
   sampler from real CC0 recordings (VSCO 2 CE orchestra, a recorded choir, a solo voice; no GM soundfont). Adaptive layers per area (quiet / full / vocal-like). Cues: title, Thistlecombe,

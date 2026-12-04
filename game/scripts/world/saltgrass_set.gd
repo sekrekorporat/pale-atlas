@@ -553,7 +553,7 @@ static func _grass(root: Node3D) -> void:
 				var s3 := s * rng.randf_range(0.55, 0.85)
 				turf.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s3, s3, s3)), o))
 				tcols.append(cover_tint(o.x, o.z, rng))
-		if g.x > 0.2 or g.y > 0.32 or patch < 0.45 or rng.randf() > (patch - 0.45) * 1.8:
+		if g.x > 0.2 or g.y > 0.32 or patch < 0.4 or rng.randf() > (patch - 0.4) * 2.6:
 			continue
 		var q := p + Vector3(rng.randf_range(-0.5, 0.5), 0, rng.randf_range(-0.5, 0.5))
 		q.y = height(q.x, q.z) - 0.02

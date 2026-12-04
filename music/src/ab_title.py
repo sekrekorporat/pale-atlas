@@ -10,9 +10,13 @@ close solo voice that carries the tune from its first note; strings and choir on
 Instruments named "sfz:..." play through sfizz (sfzrender.py); the voices are our own bank (palesampler).
 Not a game cue: `python3 ab_title.py <outdir> <workdir>` writes title_b_*.ogg for listening next to title_*.ogg.
 """
+import os
 from palelib import Song, n, ns
 
-S = Song("title_b", 66, 3, 32, seed=7)
+# Variant C (`PALE_AB=c`): the same arrangement with NO voices: the recorder carries the tune, a solo violin joins it
+# on the second half, no choir. It tells the instruments' share of the sound apart from our two-note voice bank's.
+NOVOICE = os.environ.get("PALE_AB", "b") == "c"
+S = Song("title_c" if NOVOICE else "title_b", 66, 3, 32, seed=7)
 B = 3
 CH = ["Dm", "Am", "G", "C", "F", "G", "Am", "Dm",
       "Dm", "C", "G", "F", "C", "Dm", "Am", "Dm"]
@@ -82,20 +86,30 @@ for bar, c in enumerate(bar_chords):
 
 # the tune: the solo voice from its first note, a second take a breath behind it (double-tracked), a second voice
 # a third below on the second half
+sv = S.track("solo_violin", 12, 40, ALL, vol=84, inst="sfz:solo_violin") if NOVOICE else None
 for b, seq in enumerate(THEME):
+    if NOVOICE:
+        rc.line(t0 + b * B, seq, vel=78, legato=1.0)
+        if b >= 8:
+            sv.line(t0 + b * B, [(third_below(p), d) for p, d in seq], vel=66, legato=1.0)
+        continue
     ld.line(t0 + b * B, seq, vel=82, legato=1.0)
     l2.line(t0 + b * B + .03, seq, vel=74, legato=1.0)
     if b >= 8:
         hm.line(t0 + b * B, [(third_below(p), d) for p, d in seq], vel=70, legato=1.0)
 # recorder: answers where the voice holds a whole bar (bars 12, 16, 20), and plays the opening call in the outro
 for b, ans in [(3, ("E4", "G4", "A4")), (7, ("A4", "C5", "D5")), (11, ("A4", "B4", "C5"))]:
-    rc.line(t0 + b * B + 1, [(ans[0], .5), (ans[1], .5), (ans[2], 1.0)], vel=62, legato=1.0)
+    (hp if NOVOICE else rc).line(t0 + b * B + 1, [(ans[0], .5), (ans[1], .5), (ans[2], 1.0)], vel=62, legato=1.0)
 rc.line(24 * B, [("A4", 2), ("D5", 1), ("C5", 1.5), ("B4", .5), ("A4", 4)], vel=60, legato=1.0)
 # cello counter line under the second half (the same original line as cue_title.py)
 cm.line(t0 + 8 * B, [("F3", 3), ("E3", 1.5), ("G3", 1.5), ("D3", 3), ("C3", 3),
                      ("E3", 2), ("G3", 1), ("A3", 3), ("C4", 1.5), ("B3", 1.5), ("A3", 3)], vel=64)
 # outro: the voice hums the last two notes alone over the piano
-ld.line(28 * B, [("D5", 6), ("A4", 6)], vel=62, legato=1.0)
+if not NOVOICE:
+    ld.line(28 * B, [("D5", 6), ("A4", 6)], vel=62, legato=1.0)
+else:
+    ch.notes.clear()
+    rc.stems = ALL
 
 if __name__ == "__main__":
     import sys

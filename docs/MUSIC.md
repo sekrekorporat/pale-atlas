@@ -126,3 +126,41 @@ Parvez (msg 36502 / MUSIC_BRIEF): "orchestra heavy and choirs", real instruments
   `music.pck` with the stems (`play_song` returns false while the pack is still loading; the story never waits).
 - Open: more recorded notes for the solo voice (two notes carry everything, the line cannot go below A4 or sing
   consonants), a second choir take per pitch, woodwind colour.
+
+## Status (art loop 8, run art08, 4 Dec 19:21–): the "NieR sound" turn, sfizz, an A/B instead of a new render
+Parvez, 19:26 (msg 36954): "for music i want u to make it similar to nier music, right now it isnt good enough. use
+proper tools. search the internet". Research with sources: `/work/pale-atlas-ops/loop/iter_08/music_research.md`.
+
+**What the reference is (style only; never a tune, a word or a recording of it):** an intimate acoustic core (piano,
+acoustic guitar, harp, small strings, folk colours), ONE close, breathy, double-tracked solo female voice carrying
+the tune in an invented language, choir and full orchestra saved for builds and climaxes, a kit + bass only under
+action, long wet reverb, and a few themes re-arranged many times.
+**Choice made for PALE ATLAS (Parvez can overrule):** acoustic core + solo voice as the bed of every Act 1 cue; the
+choir and the operatic solo he asked for at 18:37 stay, as the peak of a cue.
+
+**Measured and NOT shipped:** `palelib.opera()` (choir on the whole tune + men's drone + solo soprano over the second
+half) on five cues. Audiobox CE / PQ of the full stems, iteration 7 → with the layer: boss 7.72/7.92 → 7.55/7.86,
+field 7.63/7.94 → 7.50/7.90, hub 7.69/8.10 → 7.46/8.01, title 7.47/7.96 → 7.31/7.92, end 7.52/8.06 → 7.28/7.96.
+All down, as the Belfry cue was in iteration 7. The game keeps the iteration-7 audio; the five renders are outside git
+in `$PALE_SAMPLES/ab/iter08_opera/`. Lesson: the choir and solo are built from very few recorded notes; more of them
+shows the stretching. Do not thicken them; replace the solo voice bank with more recorded notes first.
+
+**Tools added:**
+- `sfizz_render` (sfizz, BSD-2-Clause, built from source: `/work/sfizz/build.sh`, in `~/.setup.sh`).
+- SFZ maps: VSCO 2 CE's `SFZ` branch copied into `$PALE_SAMPLES/vsco2/` (49 maps); VCSL's `sfz` branch (CC0) under
+  `$PALE_SAMPLES/sfz/vcsl/`: Grand Piano (Kawai), Folk Harp, Baroque Tenor Recorder, Frame Drum so far. Fetch more with
+  the tree of `github.com/sgossner/VCSL` branch `sfz` (one folder + one `.sfz` per instrument).
+- `music/src/sfzrender.py`: a track with `inst="sfz:<name>"` is rendered by sfizz (the library authors' own velocity
+  layers, round robins, releases) and goes through the same hall send / EQ / limiter / loop fold as the rest. Table
+  `SFZ` holds map, gain (levelled against palesampler: sfizz plays 10–20 dB lower), pan, send.
+- `music/src/ab_title.py`: the title tune on the acoustic core (grand piano, folk harp, double-tracked solo voice from
+  the first note, recorder answers; full: quiet strings, cello counter line, basses, soft choir, a second voice a third
+  below). `python3 ab_title.py <out> <work>` (~40 s). NOT a game cue (build.sh ignores it).
+- A/B clips for Parvez's ear: `iter_08/clips/title_A_old.mp4` (in the game) and `title_B_acoustic_sfizz.mp4`.
+
+**Still missing for that sound (in order of payoff):** (1) a real multi-note solo voice: no CC0 / CC-BY set found
+(VCSL and VSCO 2 have none; "Clare Solo" is Kontakt-only, licence unverified); needs a human singer's "ah" scale under
+CC0 / CC-BY, no voice models; (2) nylon / acoustic guitar (FreePats "Spanish Classical Guitar": licence to verify);
+(3) a recorded hall impulse response instead of our synthesised one, bus compression; (4) re-arrange hub / field /
+Belfry / end on the core once Parvez has picked A or B. When a cue ships with VCSL sounds, add VCSL to CREDITS.md and
+the in-game credits (nothing of it is in the game yet).
