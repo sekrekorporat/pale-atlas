@@ -1,4 +1,5 @@
-## Art iteration 1: Teo is a rigged model and his animation follows the Player state.
+## Art iterations 1-2: Teo is a rigged model, his animation follows the Player state, the swing clips land inside the
+## combat windows, a dodge leaves afterimages of the real mesh, jumps have a start and a landing.
 extends Node
 
 var fails: Array[String] = []
@@ -51,20 +52,70 @@ func _ready() -> void:
 	# air
 	p.press("jump")
 	await frames(6)
-	check("air clip when jumping", p.state == Player.State.AIR and p.anim_name() == "Jump")
+	check("push-off clip on take-off", p.state == Player.State.AIR and p.anim_name() == "Jump_Start")
+	await frames(12)
+	check("air loop after the push-off", p.state == Player.State.AIR and p.anim_name() == "Jump")
 	# The jump loop is rebuilt with running arms (hands 0.9 m apart; the library pose spreads them to 1.35 m).
 	# This fails if Godot still serves a stale import of the clips (it once did: only the .bin had changed).
 	await frames(14)
 	var sk := p.model.skeleton
 	var span := sk.get_bone_global_pose(sk.find_bone("hand_l")).origin.distance_to(sk.get_bone_global_pose(hand).origin)
 	check("jump keeps the arms in (span %.2f m)" % span, p.state == Player.State.AIR and span < 1.1)
-	await frames(56)
+	var landed := false
+	for i in 70:
+		await frames(1)
+		if p.state == Player.State.MOVE:
+			landed = true
+			break
+	await frames(2)
+	check("landing clip on touch-down", landed and p.anim_name() == "Jump_Land")
+	await frames(40)
+	check("idle again after the landing", p.anim_name() == "Idle")
+	# scabbard + arms
+	check("scabbard stays on the back", p.scabbard != null and (p.scabbard.get_parent() as BoneAttachment3D).bone_name == "spine_03")
+	var tip_y: float = p.model.to_local(p.sword.global_transform * Vector3(0, 0, Wickblade.TIP)).y
+	var knee_y: float = sk.get_bone_global_pose(sk.find_bone("calf_r")).origin.y
+	check("sheathed tip above the knees (tip %.2f m, knee %.2f m)" % [tip_y, knee_y], tip_y > knee_y + 0.05)
+	var worst := 0.0
+	for side in ["l", "r"]:
+		var d: Vector3 = (sk.get_bone_global_pose(sk.find_bone("lowerarm_" + side)).origin - sk.get_bone_global_pose(sk.find_bone("upperarm_" + side)).origin).normalized()
+		worst = maxf(worst, rad_to_deg(asin(clampf(absf(d.x), 0.0, 1.0))))
+	check("idle arms hang close to the body (%.0f deg out)" % worst, worst < 12.0)
+	# Each swing clip's contact moment (fastest blade tip) lies inside the attack's active window, speed <= 1.5.
+	var probe := Humanoid.create(Player.MODEL, 1.0)
+	add_child(probe)
+	probe.position = Vector3(60, 0, 60)
+	await frames(1)
+	for key in ["light1", "light2", "light3", "heavy"]:
+		var c: Array = Player.ATTACK_CLIPS[key]
+		var win: Array = Player.HEAVY if key == "heavy" else Player.LIGHT[int(key.right(1)) - 1]
+		var r := Humanoid.blade_contact(probe, c[0], Wickblade.hand_xf(probe))
+		var game_t: float = (float(r[0]) - Player.attack_clip_start(key)) / float(c[1]) # seconds after the attack starts
+		check("%s contact %.3f s in the active window %.2f-%.2f (clip speed %.2f)" % [key, game_t, win[1], float(win[1]) + float(win[2]), c[1]],
+			game_t >= float(win[1]) and game_t <= float(win[1]) + float(win[2]) and float(c[1]) <= 1.5)
+		check("%s table contact matches the measured one (%.3f vs %.3f)" % [key, c[2], r[0]], absf(float(c[2]) - float(r[0])) < 0.02)
+	probe.queue_free()
 	# light combo
 	p.press("light")
 	await frames(3)
 	check("light 1 clip", p.state == Player.State.ATTACK and p.anim_name() == "Sword_Regular_A")
 	check("wickblade drawn into the right hand", p.sword_in_hand() and (p.sword.get_parent() as BoneAttachment3D).bone_name == "hand_r")
-	await frames(14)
+	check("scabbard still on the back when drawn", (p.scabbard.get_parent() as BoneAttachment3D).bone_name == "spine_03")
+	var seg := 0
+	var best_v := 0.0
+	var best_phase := -1
+	var prev_tip: Vector3 = p.sword.global_transform * Vector3(0, 0, Wickblade.TIP)
+	for i in 10:
+		await frames(1)
+		seg = maxi(seg, p.trail.segment_count())
+		var tip_now: Vector3 = p.sword.global_transform * Vector3(0, 0, Wickblade.TIP)
+		if p.state == Player.State.ATTACK and tip_now.distance_to(prev_tip) > best_v:
+			best_v = tip_now.distance_to(prev_tip)
+			best_phase = p.phase
+		prev_tip = tip_now
+	check("blade trail follows the swing (%d segments)" % seg, seg >= 3)
+	check("in play, light 1's fastest blade frame is in the active phase (phase %d, %.2f m/frame)" % [best_phase, best_v], best_phase == 1)
+	await frames(4)
 	p.press("light")
 	await frames(14)
 	check("light 2 clip", p.anim_name() == "Sword_Regular_B")
@@ -81,7 +132,15 @@ func _ready() -> void:
 	p.press("dodge")
 	await frames(3)
 	check("roll clip when dodging", p.state == Player.State.DODGE and p.anim_name() == "Roll")
+	await frames(6)
+	check("dodge leaves afterimages of the model (%d visible)" % p.afterimages.visible_count(), p.afterimages.visible_count() >= 1 and p.afterimages.spawned >= 2)
 	await frames(60)
+	check("afterimages fade out", p.afterimages.visible_count() == 0)
+	# ember cast gesture when standing
+	p.press("magic")
+	await frames(2)
+	check("cast clip when standing", p.anim_name() == "Spell_Simple_Shoot")
+	await frames(40)
 	# hurt
 	p.iframes = 0.0
 	p.health.invulnerable = false
@@ -89,11 +148,19 @@ func _ready() -> void:
 	await frames(2)
 	check("hit clip when hurt", p.state == Player.State.HURT and p.anim_name() == "Hit_Chest")
 	await frames(60)
+	p.iframes = 0.0
+	p.health.invulnerable = false
+	p.hurtbox.take_hit(5.0, Vector3(9, 0, 0), self, 2)
+	await frames(2)
+	check("a hard knock uses the head-snap clip", p.state == Player.State.HURT and p.anim_name() == "Hit_Head")
+	await frames(60)
 	# death
 	p.iframes = 0.0
 	p.health.invulnerable = false
 	p.hurtbox.take_hit(9999.0, Vector3.ZERO, self, 2)
 	await frames(3)
 	check("death clip when dead", p.state == Player.State.DEAD and p.anim_name() == "Death01" and absf(p.body.rotation.x) < 0.01)
+	var head_scale: float = sk.get_bone_pose_scale(sk.find_bone("Head")).x
+	check("Teo's proportions survive every clip (head scale %.2f)" % head_scale, absf(head_scale - float(Player.PROPORTIONS["Head"])) < 0.001)
 	print("PASS" if fails.is_empty() else "FAIL %s" % [fails])
 	get_tree().quit(0 if fails.is_empty() else 1)

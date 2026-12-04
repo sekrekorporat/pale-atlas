@@ -87,6 +87,8 @@ const SWORD_OUT_TIME := 5.0
 var sword_out_t := 0.0
 const MODEL := "res://assets/characters/teo/teo.gltf"
 const MODEL_SCALE := 0.93
+## Teo is 17: a slightly larger head and narrower shoulders than the adult base body (Humanoid.set_proportions).
+const PROPORTIONS := {"Head": 1.07, "clavicle_l": 0.88, "clavicle_r": 0.88, "upperarm_l": 1.0 / 0.88, "upperarm_r": 1.0 / 0.88}
 ## Ground speed (m/s) at which each locomotion clip's planted foot stands still, measured with
 ## tools/assets/stride_speed.py (× MODEL_SCALE). Playback speed = real speed / this, so feet do not slide.
 const STRIDE_WALK := 0.95
@@ -198,6 +200,7 @@ func _build_model() -> void:
 		if old:
 			old.visible = false
 	model = Humanoid.create(MODEL, MODEL_SCALE)
+	model.set_proportions(PROPORTIONS)
 	model.position.y = -0.9
 	body.add_child(model)
 	sword_pivot.visible = false

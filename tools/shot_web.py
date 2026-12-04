@@ -42,6 +42,11 @@ with sync_playwright() as p:
     pg.screenshot(path=f"{out}/fight.png")
     sl(2.5)
     pg.screenshot(path=f"{out}/fight2.png")
+    # Dodge: the afterimages of the model should be on screen (SwiftShader runs the game ~4x slow, so there is time).
+    pg.keyboard.down("Shift"); sl(0.5); pg.keyboard.up("Shift")
+    pg.screenshot(path=f"{out}/dodge.png")
+    sl(0.3)
+    pg.screenshot(path=f"{out}/dodge2.png")
     pg.keyboard.press("Escape"); sl(1.5)
     pg.screenshot(path=f"{out}/menu.png")
     blank = pg.evaluate("""() => { const c=document.querySelector('canvas'); if(!c) return 'no canvas';

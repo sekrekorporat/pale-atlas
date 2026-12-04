@@ -62,6 +62,15 @@ static func library(skeleton_name := "Skeleton3D") -> AnimationLibrary:
 	src.free()
 	return _lib
 
+## Bone scales that reshape the shared body, e.g. {"Head": 1.07, "clavicle_l": 0.88, "upperarm_l": 1.0 / 0.88} =
+## a bigger head and narrower shoulders with arms of the same length. The clips only key rotations (and the pelvis
+## position), so these scales stay through every animation.
+func set_proportions(p: Dictionary) -> void:
+	for bone in p:
+		var i := skeleton.find_bone(bone)
+		if i >= 0:
+			skeleton.set_bone_pose_scale(i, Vector3.ONE * float(p[bone]))
+
 func has_clip(clip: String) -> bool:
 	return anim.has_animation(LIB + "/" + clip)
 
