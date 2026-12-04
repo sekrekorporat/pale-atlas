@@ -1,5 +1,5 @@
 ## Headless music test (M3): cue data + stems, bar-synced layer and cue crossfades, the automatic scene/combat/boss
-## hooks of the Music autoload, and the web size budget for all music OGG.
+## hooks of the Music autoload, the web size budget for all music OGG, and the one-shot songs (Music B).
 extends Node
 
 var fails := 0
@@ -46,7 +46,7 @@ func _ready() -> void:
 		if f.ends_with(".ogg"):
 			total += FileAccess.open("res://audio/music/" + f, FileAccess.READ).get_length()
 	check(M.pack_state == "local", "stems read from the project here (pack_state %s); the web build fetches music.pck" % M.pack_state)
-	check(total <= 25 * 1024 * 1024, "music OGG total %.1f MB <= 25 MB" % (total / 1048576.0))
+	check(total <= 28 * 1024 * 1024, "music OGG total %.1f MB <= 28 MB (six cues x three stems + three songs; all in music.pck)" % (total / 1048576.0))
 	check(is_equal_approx(M.bar_seconds("boss"), 60.0 / 140.0 * 3.5), "7/8 boss bar = 1.5 s")
 
 	# 2. first cue starts at once, quiet audible
@@ -115,6 +115,48 @@ func _ready() -> void:
 	got = await wait_until(func(): return M.cue == "field", 400)
 	check(got, "boss gone -> back to field")
 	M.auto = false
+	M.stop(0.0)
+
+	# 6. songs (Music B): data, one-shot play over the ducked cue, end by itself, give way to a fight
+	for id in M.SONGS:
+		check(M.has_song(id), "song json " + id)
+		var path: String = M.DIR + "song_%s.ogg" % id
+		var st = load(path) if ResourceLoader.exists(path) else null
+		check(st is AudioStream and absf(st.get_length() - M.song_seconds(id)) < 0.1, "song %s length matches its json (%.1f s)" % [id, M.song_seconds(id)])
+		check(st != null and FileAccess.open(path, FileAccess.READ).get_length() <= 3 * 1024 * 1024, "song %s <= 3 MB" % id)
+	check(not M.play_song("nope"), "unknown song is refused")
+	M.play("hub", "quiet")
+	await frames(5)
+	var events: Array = []
+	M.song_started.connect(func(id): events.append("start " + id))
+	M.song_finished.connect(func(id): events.append("end " + id))
+	check(M.play_song("lantern") and M.song == "lantern", "play_song(lantern) starts")
+	check(not M.play_song("lament"), "a second song is refused while one sounds")
+	await frames(int((M.DUCK_FADE + 0.3) * 60))
+	check(absf(M._set["quiet"].volume_linear - M.DUCK) < 0.02, "the area cue ducks under the song (%.2f)" % M._set["quiet"].volume_linear)
+	check(M._song_player != null and not (M._song_player.stream as AudioStreamOggVorbis).loop, "the song does not loop")
+	M._song_left = 0.05 # jump to its end
+	await frames(int((M.DUCK_FADE + 1.2) * 60))
+	check(M.song == "" and M._set["quiet"].volume_linear > 0.98, "song over -> the cue is back at full level")
+	check(events == ["start lantern", "end lantern"], "song_started / song_finished fired once each: %s" % str(events))
+	check(M.play_song("lament"), "play_song(lament) starts")
+	M.auto = true
+	arena.spawn_wave()
+	player.global_position = arena.global_position + Vector3(0, 1, 6)
+	var cut := func() -> bool:
+		player.iframes = 1.0
+		return M.song == ""
+	got = await wait_until(cut, 400)
+	check(got, "a fight starts -> the song gives way")
+	M.auto = false
+	M.play("end", "quiet")
+	await frames(int(M.CUE_FADE * 60) + 30)
+	check(M.play_song("kindled", true), "play_song(kindled, alone) starts")
+	await frames(int((M.DUCK_FADE + 0.3) * 60))
+	check(M._set.has("quiet") and M._set["quiet"].volume_linear < 0.01, "alone: the cue is silent under the credits song")
+	M.stop_song(0.1)
+	await frames(int((M.DUCK_FADE + 1.2) * 60))
+	check(M._set["quiet"].volume_linear > 0.98, "after the credits song the end cue is back")
 	M.stop(0.0)
 	print("music checks failed: ", fails)
 	print("PASS" if fails == 0 else "FAIL")

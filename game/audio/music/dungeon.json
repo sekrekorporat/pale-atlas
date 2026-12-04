@@ -5,25 +5,25 @@
  "bars": 24,
  "loop_seconds": 80.0,
  "loop_samples": 3528000,
- "gain_db": 4.33,
+ "gain_db": 3.99,
  "stems": {
   "quiet": {
-   "gain_db": 5.47,
+   "gain_db": 5.34,
    "file": "dungeon_quiet.ogg",
    "lufs": -23.0,
-   "kb": 1163
+   "kb": 1167
   },
   "full": {
-   "gain_db": 4.33,
+   "gain_db": 3.99,
    "file": "dungeon_full.ogg",
    "lufs": -16.0,
-   "kb": 1150
+   "kb": 1157
   },
   "voice": {
-   "gain_db": 0.5,
+   "gain_db": 0.41,
    "file": "dungeon_voice.ogg",
-   "lufs": -20.1,
-   "kb": 1166
+   "lufs": -19.9,
+   "kb": 1176
   }
  },
  "renderer": "palesampler (VSCO 2 CE + built choir/solo voice)"

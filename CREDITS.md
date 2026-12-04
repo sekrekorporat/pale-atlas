@@ -13,8 +13,10 @@
   - Men's voices: **"CRWDSing_Uh Vowel Sung Near F 02_ShaneVincent_GSC24_XY-AKG214-96k.wav"** by ShangusBurger
     (Shane Vincent; a crowd singing one vowel), licence **CC0 1.0**,
     https://freesound.org/people/ShangusBurger/sounds/763914/.
-  - Solo voice: **"high note.aiff"** by bevibeldesign (one sung soprano note), licence **CC0 1.0**,
-    https://freesound.org/people/bevibeldesign/sounds/315942/. The solo lines are this one note moved to each pitch.
+  - Solo voice: **"high note.aiff"** and **"female e reverb loop.aiff"** by bevibeldesign (two held notes of one
+    singer, a high G and an E), both licence **CC0 1.0**, https://freesound.org/people/bevibeldesign/sounds/315942/
+    and https://freesound.org/people/bevibeldesign/sounds/315856/ (licence re-checked on the page 4 Dec 2026). The solo
+    lines are these two notes moved to each pitch; the songs keep the line within 4 semitones of a sung note.
   - Tools only (nothing of them ships): Rubber Band 3.3 (GPL) to stretch and re-pitch the voice notes
     (`music/src/build_voices.py`), ffmpeg. The hall reverb is a synthesised impulse response (our own code).
   - No General MIDI soundfont is used any more (FluidR3_GM / FluidSynth rendered the cues until art loop 5).

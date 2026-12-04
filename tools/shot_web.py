@@ -54,6 +54,11 @@ with sync_playwright() as p:
     pg.screenshot(path=f"{out}/dodge2.png")
     pg.keyboard.press("Escape"); sl(1.5)
     pg.screenshot(path=f"{out}/menu.png")
+    # The music pack arrives after the engine started (HTTPRequest inside the game): give it up to 2 more minutes,
+    # so the log says "Music: pack loaded" or "did not load" instead of nothing (art07; eval 06 could not tell).
+    t1 = time.time()
+    while time.time() - t1 < 120 and not any("Music:" in l for l in logs):
+        sl(2)
     blank = pg.evaluate("""() => { const c=document.querySelector('canvas'); if(!c) return 'no canvas';
       return c.width+'x'+c.height; }""")
     print("engine started:", started, "canvas:", blank, "load s:", round(time.time() - t0, 1))

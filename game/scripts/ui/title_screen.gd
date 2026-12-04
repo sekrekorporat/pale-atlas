@@ -10,6 +10,9 @@ var options: VBoxContainer
 var vol: HSlider
 var credits_btn: Button
 var credits: Label
+const IDLE_SONG_AFTER := 60.0 # seconds without input before the title sings (MUSIC_BRIEF: "Lantern Hymn")
+var _idle := 0.0
+var _sang := false
 
 ## In-game credits (Parvez, 4 Dec: every asset is credited in CREDITS.md AND in the game). Keep in step with CREDITS.md.
 const CREDITS_TEXT := """PALE ATLAS — story, code, level and enemy design, music: original, made for this project.
@@ -39,7 +42,7 @@ Orchestra "VSCO 2: Community Edition" — Versilian Studios / Sam Gossner
 Choir "Choir Full Octave wExample" — BaDoink (freesound.org)
 Men's voices "CRWDSing Uh Vowel Sung Near F 02" — ShangusBurger
 (Shane Vincent) (freesound.org)
-Solo voice "high note" — bevibeldesign (freesound.org)
+Solo voice "high note" + "female e reverb loop" — bevibeldesign (freesound.org)
 
 Full list with links: CREDITS.md in the project repository."""
 
@@ -122,6 +125,20 @@ func _button(parent: Node, text: String, cb: Callable) -> Button:
 	b.pressed.connect(cb)
 	parent.add_child(b)
 	return b
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventKey or event is InputEventMouseButton or event is InputEventJoypadButton:
+		_idle = 0.0
+
+
+## Left alone for a minute, the title plays the Lantern Hymn once over its (ducked) cue.
+func _process(delta: float) -> void:
+	_idle += delta
+	if _idle >= IDLE_SONG_AFTER and not _sang and has_node("/root/Music"):
+		_sang = get_node("/root/Music").play_song("lantern", true)
+		if not _sang:
+			_idle = IDLE_SONG_AFTER - 5.0 # stems not there yet (web pack still loading): try again in 5 s
+
 
 func _qa_redirect() -> bool:
 	for f in ["belfry", "moth"]:

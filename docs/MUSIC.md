@@ -89,3 +89,33 @@ Parvez (msg 36502 / MUSIC_BRIEF): "orchestra heavy and choirs", real instruments
 - Open for Music B (iteration 7): vocal songs with invented-language lyrics, the leitmotif web, a rhythm section,
   more takes per choir note (the choir has one recording per pitch, so fast repeated notes can sound alike),
   woodwind colour (flute/oboe/clarinet/bassoon are in the sampler but only the flute is used).
+
+## Status (Music B, art loop 7, run art07, 4 Dec 17:46–19:46): leitmotifs, rhythm section, vocal songs
+- **Leitmotif web** (the tunes now quote each other):
+  - *Kindling head* = the first five notes of the title theme (A D C B A). Thistlecombe and the Saltgrass Downs
+    each quote it once per loop (bar 29, a horn; the solo voice doubles it in the voice stem), the Downs in their
+    own key (E aeolian). The chapter-end cue already was the theme.
+  - *The Pale motif* = `palelib.PALE` / `pale_motif()`: tonic+1, tonic, tonic+8, tonic+7 (in C#: D C# A G#), a
+    half-step sigh and a fall. Bells open the Belfry cue with it and the men's voices sing it slowly near the end
+    of the loop; the boss cue starts with it in the low piano and the trumpets + trombones (full) or the men
+    (voice) throw it over the last four bars; "Belfry Lament" opens and closes with it.
+- **Rhythm section**: Downs = plucked basses, a soft bass drum every other bar and a tambourine on 2 and 4 from
+  bar 9; boss = bass drum on every downbeat from bar 5, tambourine on the accents, a snare push every fourth bar.
+- **Vocal songs** (`music/src/song_<id>.py` -> `game/audio/music/song_<id>.ogg` + `.json`, one mix, no stems, no
+  loop; `palelib.render_song()`; `music/build.sh song_<id>`). Sung on a vowel: no lyrics and no voice model
+  (the brief's invented-language words would need one, which the project rules exclude). The solo voice is built
+  from two notes of one singer (Freesound 315942 + 315856, CC0), so every solo line stays between A4 and A5.
+  - `lantern` "Lantern Hymn" (D dorian, 3/4, 2:45): solo + harp, the women's choir answers, refrain = the theme's
+    first half by the mixed choir under a solo descant, a solo violin, third verse, then the whole theme tutti.
+    Plays when a waystone is kindled, and on the title screen after 60 s without input.
+  - `lament` "Belfry Lament" (C# phrygian, 4/4, 2:00): the Pale motif on bells, solo over the basses' and the men's
+    drone, refrain = the head of the Belfry tune by the choir under a solo descant. Plays when the water drains.
+  - `kindled` "Kindled (sung)" (G dorian, 3/4, 3:10): the main theme as a song: solo sings its first half, the
+    choir its second; twice; horn; tutti chorus with the solo descant; the solo ends alone, in G major. Plays on
+    the chapter-end card (the end cue comes back after it).
+- **In the game**: `Music.play_song(id, alone := false)` plays a song once on its own player; the area cue ducks
+  to `Music.DUCK` (0.05; 0 with `alone`), comes back when the song ends (`song_finished`). A song stops when a
+  fight starts (full layer or the boss cue) and when the scene changes. `Music.SONGS` lists them; they ship in
+  `music.pck` with the stems (`play_song` returns false while the pack is still loading; the story never waits).
+- Open: more recorded notes for the solo voice (two notes carry everything, the line cannot go below A4 or sing
+  consonants), a second choir take per pitch, woodwind colour.

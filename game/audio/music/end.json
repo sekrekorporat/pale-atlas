@@ -20,10 +20,10 @@
    "kb": 1149
   },
   "voice": {
-   "gain_db": 0.57,
+   "gain_db": 1.62,
    "file": "end_voice.ogg",
    "lufs": -15.5,
-   "kb": 897
+   "kb": 945
   }
  },
  "renderer": "palesampler (VSCO 2 CE + built choir/solo voice)"

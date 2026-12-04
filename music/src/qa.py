@@ -38,7 +38,7 @@ def main():
         mud, hi = bands(x, sr)
         seam = abs(float(x[-1]) - float(x[0]))
         rows.append((name, I, lra, tp, mud, hi, seam, os.path.getsize(ogg) // 1024))
-        if png and name.endswith("_full"):
+        if png and (name.endswith("_full") or name.startswith("song_")):
             os.makedirs(png, exist_ok=True)
             subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", ogg, "-lavfi",
                             "showspectrumpic=s=1000x400:legend=1:scale=log:fscale=lin", os.path.join(png, name + ".png")])

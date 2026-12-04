@@ -19,10 +19,16 @@ extends Node
 
 signal cue_changed(cue: String)
 signal layer_changed(layer: String)
+signal song_started(id: String)
+signal song_finished(id: String)
 
 const DIR := "res://audio/music/"
 const CUES := ["title", "hub", "field", "dungeon", "boss", "end"]
 const LAYERS := ["quiet", "full", "voice"]
+## One-shot songs (Music B): audio/music/song_<id>.ogg + .json, played once over the ducked area cue by play_song().
+const SONGS := ["lantern", "lament", "kindled"]
+const DUCK := 0.05 # the area cue under a song: a different piece in another key, so it is all but silent (-26 dB)
+const DUCK_FADE := 1.8
 const FADE := 1.6            # seconds for a layer crossfade
 const CUE_FADE := 2.4        # seconds for a cue crossfade
 const COMBAT_RADIUS := 22.0
@@ -62,6 +68,11 @@ var pack_state := "local"
 var _wanted := ""            # cue asked for while the pack was still on its way
 var _http: HTTPRequest = null
 var _pack_path := ""
+var song := ""               # one-shot song now sounding ("" = none)
+var _song_player: AudioStreamPlayer = null
+var _song_left := 0.0        # seconds until the song is over (clock of its own: headless has no playback)
+var _duck := 1.0
+var _song_scene: Node
 
 
 func _ready() -> void:
@@ -95,6 +106,7 @@ func _init_pack() -> void:
 	# The browser already undoes the host's gzip (GitHub Pages sends Content-Encoding: gzip); with accept_gzip on,
 	# Godot tried to unpack the body a second time and failed with RESULT_BODY_DECOMPRESS_FAILED (first art06 deploy).
 	_http.accept_gzip = false
+	_http.download_chunk_size = 1048576 # default 64 KB per frame made the ~17 MB pack take minutes at low frame rates
 	for path in ["/tmp/pale_" + PACK, "user://" + PACK]: # memory first: no need to keep 20 MB in IndexedDB
 		_pack_path = path
 		_http.download_file = path
@@ -255,7 +267,66 @@ func _start_cue(c: String, fade_in: float) -> void:
 
 
 func _target(l: String) -> float:
-	return master_volume if l == layer else 0.0
+	return master_volume * _duck if l == layer else 0.0
+
+
+func _song_meta(id: String) -> Dictionary:
+	return _load_meta("song_" + id)
+
+
+func has_song(id: String) -> bool:
+	return not _song_meta(id).is_empty()
+
+
+func song_seconds(id: String) -> float:
+	return float(_song_meta(id).get("seconds", 0.0))
+
+
+## Play a one-shot song over the area cue: the cue ducks to DUCK, the song sounds once, the cue comes back.
+## Returns false (and changes nothing) when the song does not exist, the stems are not there (web pack still
+## loading or failed) or another song is still sounding. The story never waits for a song.
+## alone = true takes the cue out completely for the length of the song (the credits song).
+func play_song(id: String, alone: bool = false) -> bool:
+	if song != "" or not has_song(id) or pack_state == "loading" or pack_state == "failed":
+		return false
+	var st = load(DIR + str(_song_meta(id).get("file", "")))
+	if not (st is AudioStream):
+		return false
+	if st is AudioStreamOggVorbis:
+		st.loop = false
+	song = id
+	_song_left = maxf(1.0, song_seconds(id))
+	_song_player = AudioStreamPlayer.new()
+	_song_player.name = "song_" + id
+	_song_player.stream = st
+	_song_player.bus = _bus
+	_song_player.volume_linear = master_volume
+	add_child(_song_player)
+	if _audio_clock:
+		_song_player.play()
+	_duck = 0.0 if alone else DUCK
+	_song_scene = get_tree().current_scene
+	for l in _set:
+		_fade(_set[l], _target(l), DUCK_FADE, false)
+	song_started.emit(id)
+	return true
+
+
+## End the song now (fade seconds) and bring the area cue back. Also called by itself when the song is over.
+func stop_song(fade: float = 1.5) -> void:
+	if song == "":
+		return
+	var id := song
+	song = ""
+	_song_left = 0.0
+	if is_instance_valid(_song_player):
+		_old.append(_song_player)
+		_fade(_song_player, 0.0, fade, true)
+	_song_player = null
+	_duck = 1.0
+	for l in _set:
+		_fade(_set[l], _target(l), DUCK_FADE + 0.8, false)
+	song_finished.emit(id)
 
 
 func _fade(p: AudioStreamPlayer, to: float, t: float, free_after: bool) -> void:
@@ -284,6 +355,12 @@ func _drop(p: AudioStreamPlayer) -> void:
 
 
 func _process(delta: float) -> void:
+	if song != "":
+		_song_left -= delta
+		if _song_left <= 0.0:
+			stop_song(0.3)
+		elif get_tree().current_scene != _song_scene:
+			stop_song(1.2) # a song belongs to the place it started in
 	if not _set.is_empty():
 		var prev := _clock
 		_clock += delta
@@ -370,6 +447,8 @@ func _follow_game(dt: float) -> void:
 	var want_layer := "full" if _combat_t >= 0.0 else base_layer
 	if base_layer == "voice" and want_layer == "full":
 		want_layer = "voice"
+	if song != "" and (want_layer == "full" or want_cue == "boss"):
+		stop_song(1.2) # a fight starts: the song gives way to the full stem / the boss cue
 	var target := String(_pending.get("value", layer)) if _pending.get("kind", "") == "layer" else layer
 	if want_layer != target:
 		set_layer(want_layer)

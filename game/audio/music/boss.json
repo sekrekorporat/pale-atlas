@@ -5,25 +5,25 @@
  "bars": 32,
  "loop_seconds": 48.0,
  "loop_samples": 2116800,
- "gain_db": 3.45,
+ "gain_db": 3.15,
  "stems": {
   "quiet": {
-   "gain_db": -0.82,
+   "gain_db": -1.0,
    "file": "boss_quiet.ogg",
-   "lufs": -23.0,
-   "kb": 673
+   "lufs": -23.1,
+   "kb": 672
   },
   "full": {
-   "gain_db": 3.45,
+   "gain_db": 3.15,
    "file": "boss_full.ogg",
    "lufs": -16.0,
-   "kb": 761
+   "kb": 771
   },
   "voice": {
-   "gain_db": 1.96,
+   "gain_db": 1.61,
    "file": "boss_voice.ogg",
-   "lufs": -16.9,
-   "kb": 724
+   "lufs": -17.0,
+   "kb": 722
   }
  },
  "renderer": "palesampler (VSCO 2 CE + built choir/solo voice)"

@@ -1,7 +1,8 @@
 """Cue 'hub' — "Thistlecombe". Nylon guitar + recorder, warm but faded. G mixolydian, 6/8 (dotted quarter = 84,
 written as quarter = 126, 3 quarter beats per bar), 32 bars. Original melody.
 quiet: guitar picking, bass, recorder melody.  full: + frame-drum pulse, strings, harder picking.
-voice: guitar + bass, wordless oohs carry the melody, glockenspiel echoes."""
+voice: guitar + bass, wordless oohs carry the melody, glockenspiel echoes.
+Last four bars: the head of the main theme (title cue) on a horn / the solo voice (Music B leitmotif)."""
 from palelib import Song, n, ns, orchestrate, solo_takes
 
 S = Song("hub", 126, 3, 32, seed=11)
@@ -55,7 +56,15 @@ for b, seq in enumerate(MEL):
 for b, (p1, p2) in {3: ("B5", "D6"), 7: ("G5", "B5"), 11: ("A5", "C6"), 15: ("G5", "D6")}.items():
     gl.line(t0 + b * B + 1.5, [(p1, .5), (p2, 1.0)], vel=56)
 # outro bars 25-32: recorder fragment (quiet/full), oohs hold the tonic (voice)
-rc.line(24 * B, [("D5", 1.5), ("C5", .5), ("B4", 1), ("A4", 3), (None, 6), ("G4", 1.5), ("A4", 1.5), ("B4", 3)], vel=60)
+rc.line(24 * B, [("D5", 1.5), ("C5", .5), ("B4", 1), ("A4", 3)], vel=60)
+# Music B (art loop 7) leitmotif: the head of the main theme (cue_title.THEME bars 1-2, same notes: D dorian and
+# G mixolydian share a scale) at half speed over the last four bars (Dm F C G), on a far horn; in the voice stem
+# the solo voice sings it. It hands back to the loop's G.
+HEAD = [("A4", 4), ("D5", 2), ("C5", 3), ("B4", 1), ("A4", 2)]
+th = S.track("theme_horn", 12, 60, {"quiet", "full"}, vol=74, pan=38, inst="horns", vel_scale={"quiet": .85})
+th.line(28 * B, HEAD, vel=64, legato=1.0)
+tv = S.track("theme_solo", 13, 53, {"voice"}, vol=92, inst="solo")
+tv.line(28 * B, HEAD, vel=74, legato=1.0)
 oo.line(26 * B, [("B4", 6), ("D5", 6), ("G4", 6)], vel=60, legato=1.0)
 
 # Music A (art loop 6): the village gets a small orchestra in the full stem: horns under the tune, then low brass,

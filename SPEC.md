@@ -129,14 +129,21 @@ Still open: by-eye tuning on a real GPU (SwiftShader runs ~2 fps). Skeletal anim
         Freesound recordings); every full stem has strings, horns, trombones, tuba and timpani and the choir on the
         theme; voice stems: solo voice (title, end) and choir; boss keeps the choir stabs. Music ships as its own
         `music.pck`, fetched after start (`Music.pack_state`), so the first load no longer carries it. The HUD
-        controls hint sits on a dark plate. Open (iteration 7, "Music B"): vocal songs with invented-language
-        lyrics, leitmotif web, rhythm section, more round robins for the choir.
+        controls hint sits on a dark plate.
+  - [x] Music B: writing + songs (iteration 7, run art07): leitmotif web (the Kindling head quoted in the hub and
+        Downs cues; a four-note "Pale" motif in the Belfry cue, the boss cue and the Belfry Lament), a rhythm
+        section under the Downs and boss cues, and three one-shot vocal songs for solo voice, choir and orchestra:
+        "Lantern Hymn" (waystone kindling; title screen after 60 s idle), "Belfry Lament" (the water drains),
+        "Kindled (sung)" (chapter-end card). `Music.play_song()` ducks the area cue under a song. Sung on a vowel:
+        invented-language lyrics are NOT done and need a singing-voice model, which the project rules exclude.
+        Open: more recorded notes for the solo voice, a second choir take per pitch.
   - [ ] A5 World B (Saltgrass Downs + waystone). [ ] A6 World C (Drowned Belfry). [ ] A7 props/markers
         (waypoint wedge). [ ] A9 VFX + UI. [ ] A10 perf + polish + proof.
 - Music track (see docs/MUSIC.md): original, composed in code and, since art loop 6 ("Music A"), played by our own
   sampler from real CC0 recordings (VSCO 2 CE orchestra, a recorded choir, a solo voice; no GM soundfont). Adaptive layers per area (quiet / full / vocal-like). Cues: title, Thistlecombe,
   Saltgrass Downs, Drowned Belfry, Choir Moth boss, chapter end.
-- Accept: every track original, licence of each sound source in CREDITS.md; OGG ≤ ~2 MB per track for the web build.
+- Accept: every track original, licence of each sound source in CREDITS.md; OGG ≤ ~2 MB per track for the web build
+  (songs ≤ ~3 MB each; all music is in music.pck, outside the first load).
 - [x] M1 tooling (mido + FluidSynth + FluidR3_GM, MIT) and cues title / hub / field with quiet/full/voice stems
       (≤ ~1.4 MB per stem; 3 stems per cue). [x] M2 dungeon / boss / end + mix pass (EQ in palelib, music/src/qa.py). [x] M3 music_director.gd (autoload Music, bar-synced crossfades, scene/combat/boss hooks, music_test).
 

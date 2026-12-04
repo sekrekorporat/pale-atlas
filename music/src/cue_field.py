@@ -1,6 +1,7 @@
 """Cue 'field' — "Saltgrass Downs". Strings + piano ostinato, wide, wind. E aeolian, 4/4, 96 bpm, 32 bars.
 Original melody. quiet: piano ostinato, string pad, wind, flute melody.  full: + driving low strings, violins
-on the melody, taiko/toms, cymbal swells.  voice: ostinato + pad + wind, wordless choir melody."""
+on the melody, taiko/toms, cymbal swells, plucked basses + bass drum + tambourine (Music B).  voice: ostinato + pad +
+wind, wordless choir melody.  Last four bars: the head of the main theme (title cue) on a horn (Music B leitmotif)."""
 from palelib import Song, n, ns, orchestrate, solo_takes
 
 S = Song("field", 96, 4, 32, seed=23)
@@ -58,6 +59,27 @@ for b, seq in enumerate(MEL):
 fl.line(24 * B, [("B5", 4), ("A5", 2), ("G5", 2), ("F#5", 8), (None, 8), ("E5", 8)], vel=56)
 vn.line(24 * B, [("E5", 8), ("D5", 8), ("C5", 8), ("B4", 8)], vel=62, legato=1.0)
 ch.line(26 * B, [("B4", 2), ("E5", 1), ("F#5", 1), ("G5", 4), (None, 8), ("E5", 8)], vel=60, legato=1.0)
+
+# Music B (art loop 7) leitmotif: the head of the main theme (cue_title.THEME bars 1-4) moved to E aeolian, in 4/4,
+# over the last four bars (Am C D Em): a horn in every stem, the solo voice with it in the voice stem.
+HEAD = [("B4", 3), ("E5", 1), ("D5", 2), ("C5", 1), ("B4", 1), ("A4", 3), ("G4", 1), ("F#4", 1), ("E4", 3)]
+th = S.track("theme_horn", 12, 60, {"quiet", "full", "voice"}, vol=78, pan=38, inst="horns", vel_scale={"quiet": .85, "voice": .7})
+th.line(28 * B, HEAD, vel=66, legato=1.0)
+tv = S.track("theme_solo", 13, 53, {"voice"}, vol=90, inst="solo")
+tv.line(28 * B, [("B4", 3), ("E5", 1), ("D5", 2), ("C5", 1), ("B4", 1)], vel=72, legato=1.0)
+# Music B rhythm section (full stem): plucked basses on 1 and 3, a concert bass drum every other bar, tambourine on
+# the backbeats from the theme on. The taiko + spiccato strings keep the eighth-note drive.
+bp = S.track("bass_pizz", 14, 32, {"full"}, vol=84, pan=58, inst="basses_pizz")
+bd = S.track("bass_drum", 15, 47, {"full"}, vol=80, inst="bassdrum")
+for bar, c in enumerate(bars):
+    t = bar * B
+    r = VO[c][0] - 12 if VO[c][0] >= 43 else VO[c][0]
+    bp.add(t, .9, r, 78); bp.add(t + 2, .9, r + 7 if r + 7 <= 50 else r - 5, 64); bp.add(t + 3.5, .4, r, 56)
+    if bar >= 8:
+        if bar % 2 == 0:
+            bd.add(t, 1.5, 36, 70)
+        if bar < 28:
+            dr.add(t + 1, .2, 54, 38); dr.add(t + 3, .2, 54, 44)
 
 # Music A (art loop 6): full orchestra + choir in the full stem (spiccato low strings drive, horns hold the
 # harmony, tutti with the choir on the theme's second half).

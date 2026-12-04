@@ -113,6 +113,19 @@ class Song:
         mid.save(path)
 
 
+# Music B (art loop 7) leitmotifs, shared by the cues.
+# PALE: the Pale's own 4-note cell, two falling semitones a fifth apart (b2-1, b6-5 of the cue's tonic), short-short-long-long.
+PALE = ((1, .5), (0, .5), (8, 1.0), (7, 2.0))
+
+
+def pale_motif(track, t, tonic, vel=70, scale=1.0, legato=1.0):
+    """Write the Pale motif on `track` at beat t; `tonic` = MIDI pitch of the tonic below the cell; scale stretches it."""
+    for off, d in PALE:
+        track.add(t, d * scale * legato, tonic + off, vel)
+        t += d * scale
+    return t
+
+
 def fit(p, lo, hi):
     """Move a pitch by octaves into [lo, hi]."""
     while p < lo:
@@ -300,5 +313,59 @@ def render(song, outdir, workdir, target_lufs=-16.0, quality=4, verbose=False):
         info["stems"][stem].update({"file": os.path.basename(ogg), "lufs": round(measure_lufs(ogg), 1),
                                     "kb": os.path.getsize(ogg) // 1024})
     with open(os.path.join(outdir, f"{song.cue}.json"), "w") as f:
+        json.dump(info, f, indent=1)
+    return info
+
+
+def render_song(song, outdir, workdir, target_lufs=-17.0, quality=4, tail_s=7.0, verbose=False):
+    """Music B (art loop 7): a SONG is played once, not looped: one mix of all tracks, the hall tail rings out at the
+    end, 20 ms fade-in / 1.5 s fade-out, -17 LUFS (one under the cues' full stems, it plays over a ducked cue).
+    Writes song_<id>.ogg + song_<id>.json (seconds, bpm, title) into outdir."""
+    import math, zlib
+    import numpy as np
+    import soundfile as sf
+    import palesampler as ps
+    os.makedirs(outdir, exist_ok=True)
+    os.makedirs(workdir, exist_ok=True)
+    sr = ps.SR
+    L = int(round(song.loop_seconds * sr))
+    total = L + int(tail_s * sr)
+    spb = 60.0 / song.bpm
+    mix = np.zeros((total, 2), np.float32)
+    send = np.zeros((total, 2), np.float32)
+    for ti, tr in enumerate(song.tracks):
+        inst = tr.inst or ("drums" if tr.ch == 9 else ps.GM.get(tr.prog, "piano"))
+        rng = random.Random(zlib.crc32(f"{song.cue}/{tr.name}".encode()) & 0xFFFF)
+        notes = [(s * spb, d * spb, p, int(v + rng.randint(-5, 5))) for (s, d, p, v) in tr.notes]
+        g = 20 * math.log10(max(tr.vol, 1) / 100.0) + tr.gain
+        dry, wet = ps.render_track(notes, inst, total, seed=ti * 7 + 1, gain_db=g)
+        if verbose:
+            print("   %-14s %-13s %6.1f dB rms" % (tr.name, inst, 20 * math.log10(float(np.sqrt((dry ** 2).mean())) + 1e-9)))
+        mix += dry
+        if wet is not None and len(wet) == total:
+            send += wet
+        del dry, wet
+        if len(ps._wav) > 220:
+            ps._wav.clear()
+    mix += ps.reverb(send, level=0.6)
+    fo = int(1.5 * sr)
+    mix[-fo:] *= np.linspace(1.0, 0.0, fo, dtype=np.float32)[:, None] ** 2
+    fi = int(0.02 * sr)
+    mix[:fi] *= np.linspace(0.0, 1.0, fi, dtype=np.float32)[:, None]
+    pk = float(np.abs(mix).max()) or 1.0
+    name = "song_" + song.cue
+    raw = os.path.join(workdir, name + "_raw.wav")
+    eq = os.path.join(workdir, name + "_eq.wav")
+    sf.write(raw, mix * min(1.0, 0.7 / pk), sr, subtype="FLOAT")
+    _run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", raw, "-af", MIX_EQ_SAMPLES + ("," + song.eq if song.eq else ""), "-c:a", "pcm_f32le", eq])
+    gain = target_lufs - measure_lufs(eq)
+    ogg = os.path.join(outdir, name + ".ogg")
+    _run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", eq, "-af", f"volume={gain:.2f}dB,alimiter=limit=0.84:level=false",
+          "-c:a", "libvorbis", "-q:a", str(quality), ogg])
+    info = {"song": song.cue, "title": getattr(song, "title", song.cue), "bpm": song.bpm, "beats_per_bar": song.bpb, "bars": song.bars,
+            "seconds": round(total / sr, 2), "gain_db": round(gain, 2), "file": os.path.basename(ogg),
+            "lufs": round(measure_lufs(ogg), 1), "kb": os.path.getsize(ogg) // 1024,
+            "renderer": "palesampler (VSCO 2 CE + built choir/solo voice)"}
+    with open(os.path.join(outdir, name + ".json"), "w") as f:
         json.dump(info, f, indent=1)
     return info

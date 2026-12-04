@@ -1,0 +1,13 @@
+{
+ "song": "lantern",
+ "title": "Lantern Hymn",
+ "bpm": 66,
+ "beats_per_bar": 3,
+ "bars": 58,
+ "seconds": 165.18,
+ "gain_db": 1.75,
+ "file": "song_lantern.ogg",
+ "lufs": -17.0,
+ "kb": 2468,
+ "renderer": "palesampler (VSCO 2 CE + built choir/solo voice)"
+}

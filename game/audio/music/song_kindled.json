@@ -1,0 +1,13 @@
+{
+ "song": "kindled",
+ "title": "Kindled (sung)",
+ "bpm": 63,
+ "beats_per_bar": 3,
+ "bars": 64,
+ "seconds": 189.86,
+ "gain_db": 0.87,
+ "file": "song_kindled.ogg",
+ "lufs": -17.0,
+ "kb": 2739,
+ "renderer": "palesampler (VSCO 2 CE + built choir/solo voice)"
+}

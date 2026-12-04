@@ -4,11 +4,12 @@ Sources (Freesound, all CC0 1.0; public previews, no account needed; see CREDITS
   534114  BaDoink        "Choir Full Octave wExample"   a real choir, one note per semitone C4..C5
   763914  ShangusBurger  "CRWDSing_Uh Vowel Sung Near F 02" (Shane Vincent, GameSoundCon 2024): a crowd sings "uh" on F3
   315942  bevibeldesign  "high note"                    a woman holds a high G with vibrato
+  315856  bevibeldesign  "Female singing an E"          the same singer holds an E5 (loopable)
 Output: $PALE_SAMPLES/voices/bank/<voice>_<midi*100>.wav, read by palesampler.py:
   choir      the choir notes, slowed x3 (long notes without short loops), level evened out; two zones above C5
   choir_men  the same notes an octave down with the formants left to drop (deeper voices)
   men        the crowd on F3 moved to five pitches with formants kept
-  solo       the solo voice moved down in steps of two semitones with formants kept
+  solo       the solo voice: the G and the E, the E moved down in steps of two semitones with formants kept
 Nothing here imitates a named singer or choir; pitch/time changes use Rubber Band (GPL tool, not shipped).
 Usage: python3 build_voices.py   (needs ffmpeg + rubberband-cli; ~1 min)
 """
@@ -108,10 +109,19 @@ for sh in (-6, -3, 0, 3, 6):
     y = rb(body, "men", stretch=1.6, semis=sh, formant=True) if sh else rb(body, "men", stretch=1.6)
     save("men", m0 + sh, even(y, target=0.1))
 
-# --- solo voice: one held high note with natural vibrato
+# --- solo voice: two held notes of the same singer (Music B, art loop 7): the high G with natural vibrato and a
+# loopable E5. Every solo pitch from C5 up is now at most 4 semitones from a real sung note (was up to 14).
+rm_old = [f for f in os.listdir(OUT) if f.startswith("solo_")]
+for f in rm_old:
+    os.remove(os.path.join(OUT, f))
 x = read(315942)
 body = x[int(0.22 * SR): int(11.3 * SR)]
 m0 = midi_of(body)
 save("solo", m0, even(body, target=0.12, max_gain=3.0, fade=0.03))
-for sh in (-2, -4, -6, -8, -10, -12, -14):
-    save("solo", m0 + sh, even(rb(body, "solo", semis=sh, formant=True), target=0.12, max_gain=3.0, fade=0.03))
+save("solo", m0 - 1.5, even(rb(body, "solo", semis=-1.5, formant=True), target=0.12, max_gain=3.0, fade=0.03))
+x = read(315856)
+e0 = midi_of(x)
+# the E is 2.4 s and steady ("no attack, loopable"): slowed x4 like the choir notes, so long notes need no short loop
+for sh in (0, -2, -4, -6, -8, -10, -12):
+    y = rb(x, "soloE", stretch=4.0, semis=sh, formant=True) if sh else rb(x, "soloE", stretch=4.0)
+    save("solo", e0 + sh, even(y, target=0.12, max_gain=3.0, fade=0.05))

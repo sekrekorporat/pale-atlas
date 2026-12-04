@@ -370,6 +370,8 @@ func _drain(instant: bool) -> void:
 		t.tween_property(gate, "position:y", -1.8, 2.0)
 		if first:
 			say("drained")
+			if has_node("/root/Music"): # Music B: the "Belfry Lament" sounds once as the water goes down
+				get_node("/root/Music").play_song("lament")
 	puzzle_solved.emit()
 
 func pick_up_satchel() -> void:
@@ -413,6 +415,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if end_card != null:
 		get_viewport().set_input_as_handled()
 		if travel_enabled:
+			if has_node("/root/Music"):
+				get_node("/root/Music").auto = true # the hub's music follows the game again (the song stops by itself)
 			Save.travel(Save.HUB)
 		return
 	if _dialogue_busy():
@@ -535,6 +539,8 @@ func chapter_end() -> void:
 		lab.add_theme_color_override("font_color", Color(0.14, 0.14, 0.16))
 		bg.add_child(lab)
 	create_tween().tween_property(bg, "modulate:a", 1.0, 2.0)
+	if has_node("/root/Music"):
+		get_node("/root/Music").play_song("kindled", true) # the credits song; the end cue comes back after it
 	chapter_ended.emit()
 
 func _process(_delta: float) -> void:

@@ -3,7 +3,7 @@ beats_per_bar in the json is 3.5 quarter beats (= 7 eighths). Original melody.
 Form: 4 bars intro (ostinato + drums), 16 bars theme, 8 bars B section (stabs + piano runs), 4 bars build.
 quiet: low-string ostinato, light kit, piano melody.  full: + string-section melody, choir stabs, taiko, toms,
 piano runs.  voice: ostinato + kit + stabs, wordless choir carries the melody (story beats / last phase)."""
-from palelib import Song, n, ns, orchestrate, solo_takes
+from palelib import Song, n, ns, orchestrate, solo_takes, pale_motif
 
 S = Song("boss", 140, 3.5, 32, seed=59)
 B = 3.5
@@ -81,6 +81,33 @@ fall = [("B4", 3.5), ("G4", 3.5), ("E4", 3.5), ("F#4", 3.5), ("D5", 3.5), ("B4",
 vn.line(20 * B, fall, vel=74, legato=1.0)
 cm.line(20 * B, fall, vel=76, legato=1.0)
 pm.line(20 * B, [(p and n(p) - 12, d) for p, d in fall], vel=60)
+
+# Music B (art loop 7) leitmotif: the Pale motif (b2-1, b6-5: C B G F#, the same cell the Belfry bells toll). Low
+# piano octaves state it in the intro (every stem); in the build the trumpet + trombones hammer it once per bar
+# (full), the men's voices in the voice stem. One motif = 7 eighths = one bar.
+pi = S.track("pale_piano", 12, 0, {"quiet", "full", "voice"}, vol=90, pan=58, inst="piano")
+for bar in (1, 3):
+    pale_motif(pi, bar * B, n("B2"), vel=72, scale=7 / 8.0)
+    pale_motif(pi, bar * B, n("B1"), vel=66, scale=7 / 8.0)
+ptp = S.track("pale_trumpet", 13, 56, {"full"}, vol=84, pan=70, inst="trumpet")
+ptb = S.track("pale_trombones", 14, 57, {"full"}, vol=80, pan=44, inst="trombones")
+pmv = S.track("pale_men", 15, 52, {"voice"}, vol=92, inst="choir_low")
+for bar in range(28, 32):
+    pale_motif(ptp, bar * B, n("B4"), vel=84 + (bar - 28) * 4, scale=7 / 8.0, legato=.92)
+    pale_motif(ptb, bar * B, n("B2"), vel=80 + (bar - 28) * 4, scale=7 / 8.0, legato=.92)
+    pale_motif(pmv, bar * B, n("B2"), vel=78, scale=7 / 8.0)
+# Music B rhythm section (full stem): concert bass drum on every downbeat of the theme and B section, tambourine
+# on the 2+2+3 accents, a snare push into each new phrase.
+bd = S.track("bass_drum", 16, 47, {"full"}, vol=82, inst="bassdrum")
+p2 = S.track("perc2", 9, 0, {"full"}, vol=74)
+for bar in range(4, 32):
+    t = bar * B
+    bd.add(t, 1.2, 36, 78 if bar % 4 == 0 else 62)
+    for i in ACC:
+        p2.add(t + i * E8, .15, 54, 46 if i == 0 else 36)
+    if bar % 4 == 3:
+        for k in range(4):
+            p2.add(t + 2.5 + k * .25, .12, 38, 50 + k * 10)
 
 # Music A (art loop 6): brass + timpani + the choir on the theme under the stabs (full stem).
 orchestrate(S, B, bars, VO, MEL, t0, violins=False)

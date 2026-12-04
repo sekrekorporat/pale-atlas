@@ -1,0 +1,13 @@
+{
+ "song": "lament",
+ "title": "Belfry Lament",
+ "bpm": 72,
+ "beats_per_bar": 4,
+ "bars": 34,
+ "seconds": 120.33,
+ "gain_db": -1.38,
+ "file": "song_lament.ogg",
+ "lufs": -17.0,
+ "kb": 1659,
+ "renderer": "palesampler (VSCO 2 CE + built choir/solo voice)"
+}

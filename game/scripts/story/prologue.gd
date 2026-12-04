@@ -89,6 +89,8 @@ func _kindle_waystone(instant := false) -> void:
 			_lamp_light.light_energy = 1.5
 		return
 	Fx.puff(get_parent(), w.global_position + Vector3(0, 1.9, 0), Color(1, 0.8, 0.5, 0.9), 2.5, 0.6)
+	if has_node("/root/Music"): # Music B: the "Lantern Hymn" sounds once while the colour floods back
+		get_node("/root/Music").play_song("lantern")
 	var t := create_tween().set_parallel(true)
 	if _lamp_mat:
 		t.tween_property(_lamp_mat, "emission_energy_multiplier", 2.0, 1.5)
