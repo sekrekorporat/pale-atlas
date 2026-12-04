@@ -143,8 +143,14 @@ func _build_world() -> void:
 	_box(self, Vector3(11, 2, -5.7), Vector3(6, 4, 0.6), STONE)      # vestry walls
 	_box(self, Vector3(11, 2, -12.3), Vector3(6, 4, 0.6), STONE)
 	_box(self, Vector3(14.3, 2, -9), Vector3(0.6, 4, 7.2), STONE)
-	_box(self, Vector3(-5, 2, 2.3), Vector3(6, 4, 0.6), STONE)       # south wall, entrance gap x -2..2
-	_box(self, Vector3(5, 2, 2.3), Vector3(6, 4, 0.6), STONE)
+	# art15 P2.1: with the TOP camera at 8.5 m (was 15) the 4 m south wall stands between it and Teo within ~2.9 m
+	# of the wall (top_wall_s.png: 0 % of him showed). Both halves join the nave's TOP fade (group nave_pier:
+	# update_nave_fade screen-doors them to 0.8 only while they cross camera -> Teo; colliders stay).
+	for sx in [-5.0, 5.0]:
+		var sw := _box(self, Vector3(sx, 2, 2.3), Vector3(6, 4, 0.6), STONE)  # south wall, entrance gap x -2..2
+		sw.name = "SouthWall%s" % ("W" if sx < 0.0 else "E")
+		sw.add_to_group("nave_pier")
+		sw.add_to_group("cam_fade")
 	# art11 (spec 11 P4b): the walls round the stair head join the boss-fight camera fade (group cam_fade).
 	# art12 (spec 12 P3a): they also thin to 0.6 while the camera is within 2.0 m of them (meta near_fade).
 	_stair_wall(_box(self, Vector3(-4.75, 2, -20.3), Vector3(6.5, 4, 0.6), STONE)) # north wall, stair gap x -1.5..1.5

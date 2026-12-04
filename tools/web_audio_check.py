@@ -6,12 +6,15 @@ length (a web sample loops [play offset, end], QA13-09).
 For every sample Godot starts (AudioBufferSourceNode): does a path reach ctx.destination, and the gains of ALL six
 per-channel gain nodes behind its ChannelSplitter (L, R, ... in connect order). Level = RMS + peak at the inputs of
 ctx.destination (max over several reads), plus AudioContext state.
-usage: qa13_audio.py URL OUTDIR [stinger]   (stinger: also measure a 12 s window for the ?qastinger local test build)"""
+usage: qa13_audio.py URL OUTDIR [stinger|sfx]   (stinger: also measure a 12 s window for the ?qastinger local test build;
+sfx (art15, music_eval 14 §6 step 7): open URL with ?qa=arena, press J twice and check that the short samples it starts
+(the SFX bus: swings, hits) reach ctx.destination, with the level at the speakers during the swings)"""
 import json, os, sys, time
 from playwright.sync_api import sync_playwright
 
 url, out = sys.argv[1], sys.argv[2]
 STING = len(sys.argv) > 3 and sys.argv[3] == "stinger"
+SFX = len(sys.argv) > 3 and sys.argv[3] == "sfx"
 os.makedirs(out, exist_ok=True)
 T0 = time.time()
 LOG = open(f"{out}/run.log", "w")
@@ -94,6 +97,24 @@ with sync_playwright() as p:
     got = wait_log("Music: pack loaded", 420)
     ev(f"music pack loaded: {got}")
     pg.mouse.click(600, 30); sl(6.0)
+    if SFX:
+        probe("A_arena_before_J")
+        t_ctx = pg.evaluate("() => (window.__qaCtx[0] ? window.__qaCtx[0].currentTime : 0)")
+        pg.evaluate("() => { window.__lv = window.__qaLevel(3000); }")
+        for _ in range(2):
+            pg.keyboard.down("j"); sl(0.15); pg.keyboard.up("j"); sl(0.5)
+        lv = pg.evaluate("() => window.__lv")
+        src = pg.evaluate("() => window.__qaSources(400)")
+        new = [x for x in src if x["t"] >= t_ctx - 0.05 and 0 < x["dur"] < 3.0]
+        json.dump({"t_press": t_ctx, "new_short_sources": new, "level_during": lv}, open(f"{out}/sfx_drive.json", "w"), indent=1)
+        ok = len(new) > 0 and all(x["to_dest"] for x in new)
+        ev(f"SFX DRIVE: J x2 at ctx t={t_ctx:.2f}: {len(new)} short samples started (dur {[x['dur'] for x in new]}), "
+           f"reaching DEST {sum(x['to_dest'] for x in new)}; level during {lv} -> {'PASS' if ok else 'FAIL'}")
+        with open(f"{out}/console.log", "w") as f:
+            for t, l in logs:
+                f.write(f"[{t:7.1f}] {l}\n")
+        b.close()
+        sys.exit(0 if ok else 1)
     probe("A_title_after_pack")
     S = 360 / 720
     pg.mouse.click(int(180 * S), int(393 * S)); ev("clicked New game")

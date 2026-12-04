@@ -49,6 +49,16 @@ func _ready() -> void:
 		for i in 20:
 			bel.update_nave_fade(1.0 / 60.0, player.global_position + Vector3(0, 12, 0))
 		check("nave pier solid again when clear (CamFade %.2f)" % CamFade.current(np5), CamFade.current(np5) == 0.0 and CamFade.on_original(np5))
+		# art15 P2.1: the closer TOP camera (8.5 up, 6 back) looks through the south wall at Teo 1 m inside it.
+		var sww := bel.get_node_or_null("SouthWallW") as GeometryInstance3D
+		player.global_position = Vector3(-5, 0.9, 1.0)
+		for i in 20:
+			bel.update_nave_fade(1.0 / 60.0, player.global_position + Vector3(0, 8.5, 6.0))
+		check("P2.1: south wall between the TOP camera and Teo fades (CamFade %.2f)" % (CamFade.current(sww) if sww else -1.0), sww != null and CamFade.current(sww) >= 0.7 and not CamFade.on_original(sww))
+		player.global_position = Vector3(-5, 0.9, -9.0)
+		for i in 20:
+			bel.update_nave_fade(1.0 / 60.0, player.global_position + Vector3(0, 8.5, 6.0))
+		check("P2.1: south wall solid with Teo mid-nave (CamFade %.2f)" % (CamFade.current(sww) if sww else -1.0), sww != null and CamFade.current(sww) == 0.0)
 		player.global_position = keep
 	check("3 braziers", bel.braziers.size() == 3)
 	# satchel before draining

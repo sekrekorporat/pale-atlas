@@ -84,7 +84,9 @@ func _save(n: String) -> void:
 
 ## art15 P2.1: Teo 1 m inside each nave wall (n, e, s, w), clear of the gaps (stair x -1.5..1.5, door x -2..2,
 ## vestry door z -6..-12), for top_wall_*.png: >= 60 % of his box must still show (pixel difference vs Teo hidden).
-const WALLS := [["n", Vector3(-5, 0, -19)], ["e", Vector3(7, 0, -2.5)], ["s", Vector3(-5, 0, 1)], ["w", Vector3(-7, 0, -9)]]
+## "o" = the same settled pose in the open nave (no wade rings: he stands still), the reference figure for the share.
+## n moved off the altar (x -4.6) to x 4.8 (art15: the altar slab hid his legs, not the wall).
+const WALLS := [["n", Vector3(4.8, 0, -19)], ["e", Vector3(7, 0, -2.5)], ["s", Vector3(-5, 0, 1)], ["w", Vector3(-7, 0, -9)], ["o", Vector3(3, 0, -8.5)]]
 var _wall_i := 0
 
 func _place_wall() -> void:
