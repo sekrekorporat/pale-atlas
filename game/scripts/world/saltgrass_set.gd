@@ -13,6 +13,8 @@ const LANE_HALF := 4.0                  # half width of the sunken lanes north a
 const MASK_RECT := Rect2(-90, -90, 180, 180)
 const MASK_PX := Vector2i(288, 288)
 const ARENA := Vector2(0, -26)
+## Scuffed patches on the fighting ground: arena-local (x, z) + radius (art09).
+const SCUFFS := [Vector3(-3, 1, 2.0), Vector3(2.5, -2, 1.6), Vector3(4, 3, 2.3), Vector3(-1, -4.5, 1.8)]
 const STONE_POS := Vector2(0, -8)
 const WAYSTONE_BAND_R := 0.86   # corner of the bands round the shaft
 const WAYSTONE_KEEP_OUT := 1.06 # round collider: bands + 0.2 m
@@ -46,9 +48,13 @@ static func ground_at(x: float, z: float) -> Vector3:
 		dirt = maxf(dirt, lane * (0.85 if absf(z) > 21.0 else 0.7))
 	else:
 		dirt = maxf(dirt, (1.0 - smoothstep(0.5, 1.6, absf(x + wob))) * 0.55)
-	# The fighting ground: scuffed bare earth, patchy.
+	# The fighting ground (art09, LEAD 08 brief arena_notes 1-4): short grazed turf with four scuffed patches, not bare
+	# blotchy earth.
 	var ar := p.distance_to(ARENA)
-	dirt = maxf(dirt, (1.0 - smoothstep(8.0, 12.5, ar + wob * 1.5)) * (0.45 + 0.3 * _n(x * 5.0, z * 5.0 + 9.0)))
+	dirt = maxf(dirt, (1.0 - smoothstep(8.0, 12.5, ar + wob * 1.5)) * (0.12 + 0.2 * _n(x * 5.0, z * 5.0 + 9.0)))
+	for sc in SCUFFS:
+		var d := p.distance_to(ARENA + Vector2(sc.x, sc.y)) + wob * 0.35
+		dirt = maxf(dirt, 0.6 * (1.0 - smoothstep(sc.z - 0.8, sc.z, d)))
 	# Bare ground at the foot of the walls and banks.
 	var out := outside(x, z)
 	if out > 0.0:
@@ -137,7 +143,7 @@ static func _ground(scene: Node3D, root: Node3D) -> void:
 	# Salt-bleached: grey-green grass, pale chalky earth, old grey paving.
 	m.set_shader_parameter("grass_tint", Vector3(0.43, 0.5, 0.33))
 	m.set_shader_parameter("grass_tint2", Vector3(0.56, 0.54, 0.37)) # straw drifts in the turf
-	m.set_shader_parameter("mottle", 0.8)
+	m.set_shader_parameter("mottle", 0.5) # art09 (arena_notes 2-3): 0.8 left dark blotches on the fighting ground
 	m.set_shader_parameter("dirt_tint", Vector3(0.8, 0.76, 0.68))
 	m.set_shader_parameter("cobble_tint", Vector3(0.74, 0.75, 0.76))
 	m.set_shader_parameter("pale_x", -100000.0)
@@ -533,6 +539,8 @@ static func _grass(root: Node3D) -> void:
 		var g := ground_at(p.x, p.z)
 		if g.x > 0.25 or g.y > 0.4:
 			continue
+		if Vector2(p.x, p.z).distance_to(ARENA) < 7.0:
+			continue # the fighting ground gets its own short turf below; no long grass on it (readability)
 		var patch := _n(p.x * 2.4 + 90.0, p.z * 2.4) * 0.5 + 0.5
 		p.y = height(p.x, p.z) - 0.02
 		var kind := rng.randf()
@@ -565,6 +573,22 @@ static func _grass(root: Node3D) -> void:
 			var fs := rng.randf_range(0.8, 1.3)
 			fl.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(fs, fs, fs)), q + Vector3(rng.randf_range(-0.4, 0.4), 0, rng.randf_range(-0.4, 0.4))))
 			fcols.append(heads[int(patch * 37.0 + rng.randf() * 1.3) % heads.size()])
+	# (4) art09: the fighting ground is grazed turf: >= 9 tufts per m2, 5-9 cm tall, wherever it is not scuffed.
+	var ring := 0
+	var rtries := 0
+	while ring < 2900 and rtries < 9000:
+		rtries += 1
+		var a := rng.randf() * TAU
+		var rr := sqrt(rng.randf()) * 8.0
+		var p := Vector3(ARENA.x + cos(a) * rr, 0, ARENA.y + sin(a) * rr)
+		var g := ground_at(p.x, p.z)
+		if g.y >= 0.35 or g.x > 0.25:
+			continue
+		p.y = height(p.x, p.z) - 0.015
+		var s := rng.randf_range(0.05, 0.09) / 0.5 # _tuft_mesh(3, 0.62, 0.5) stands 0.5 m at scale 1
+		turf.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s * 1.6, s, s * 1.6)), p))
+		tcols.append(cover_tint(p.x, p.z, rng))
+		ring += 1
 	var box := AABB(Vector3(-50, -2, -80), Vector3(130, 14, 160))
 	var blade := WorldKit.foliage("grass_card", Color(0.7, 0.72, 0.52), 0.1, {"root_dark": 0.35, "cutoff": 0.35})
 	var low := WorldKit.foliage("grass_card", Color(0.68, 0.72, 0.53), 0.05, {"root_dark": 0.3, "cutoff": 0.32}) # close to the ground's own green: one cover, not lime dots

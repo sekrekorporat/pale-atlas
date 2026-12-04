@@ -317,6 +317,123 @@ static func _tower(belfry: Node3D, rng: RandomNumberGenerator) -> void:
 		SaltgrassSet.add_box(wd, SaltgrassSet.xf(c + Vector3(sx * 5.0, 7.6, 0), 0.0, Vector3(0, 0, sx * 45.0)), Vector3(3.0, 0.3, 0.3))
 		SaltgrassSet.add_box(wd, SaltgrassSet.xf(c + Vector3(sx * 6.0, 0.25, 0)), Vector3(1.3, 0.5, 1.3))
 	SaltgrassSet.commit(chamber, wd, surface("wood"), "BellFrame")
+	_chamber_deck(chamber, c, rng)
+
+## art09 (LEAD 08 brief moth_notes 4-5): a stage for the Cantor. Rain puddles, roof slates and two fallen rafters on
+## the deck (no colliders; nothing taller than 0.3 m inside r < 8 m, so the fight floor stays clear), and a rope
+## from each bell down to 1.2 m above the deck, frayed, swaying a little. Children of the chamber: they fall with it.
+static func _chamber_deck(chamber: Node3D, c: Vector3, rng: RandomNumberGenerator) -> void:
+	var pud := SurfaceTool.new()
+	pud.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for pp in [[-4.0, 3.0, 1.3], [3.0, 5.0, 0.9], [6.0, -2.0, 1.6], [-6.0, -4.0, 1.1], [0.5, -6.0, 0.8]]:
+		var ctr := c + Vector3(pp[0], 0.012, pp[1])
+		var n := 14
+		var rad: Array[float] = []
+		for k in n:
+			rad.append(float(pp[2]) * rng.randf_range(0.7, 1.15) * (1.0 if k % 3 else 0.85))
+		for k in n:
+			var a0 := TAU * k / n
+			var a1 := TAU * (k + 1) / n
+			var p0 := ctr + Vector3(cos(a0) * rad[k], 0, sin(a0) * rad[k] * 0.75)
+			var p1 := ctr + Vector3(cos(a1) * rad[(k + 1) % n], 0, sin(a1) * rad[(k + 1) % n] * 0.75)
+			for v in [ctr, p1, p0]:
+				pud.set_normal(Vector3.UP)
+				pud.add_vertex(v)
+	var pm := StandardMaterial3D.new()
+	pm.albedo_color = Color8(0x1e, 0x24, 0x28, 191)
+	pm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	pm.roughness = 0.08
+	pm.metallic = 0.0
+	pm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var pmi := MeshInstance3D.new()
+	pmi.name = "Puddles"
+	pmi.mesh = pud.commit()
+	pmi.material_override = pm
+	pmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	chamber.add_child(pmi)
+	var sl := SurfaceTool.new()
+	sl.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for k in 40:
+		var a := rng.randf() * TAU
+		var r := rng.randf_range(7.0, 10.0)
+		SaltgrassSet.add_box(sl, SaltgrassSet.xf(c + Vector3(cos(a) * r, 0.011, sin(a) * r), rng.randf() * 360.0), Vector3(0.25, 0.02, 0.18))
+	var smat := StandardMaterial3D.new()
+	smat.albedo_color = Color8(0x3a, 0x3f, 0x45)
+	smat.roughness = 0.7
+	SaltgrassSet.commit(chamber, sl, smat, "Slates")
+	var rf := SurfaceTool.new()
+	rf.begin(Mesh.PRIMITIVE_TRIANGLES)
+	SaltgrassSet.add_box(rf, SaltgrassSet.xf(c + Vector3(-7.5, 0.15, 5.0), 25.0), Vector3(0.3, 0.3, 4.5))
+	SaltgrassSet.add_box(rf, SaltgrassSet.xf(c + Vector3(7.0, 0.15, -6.0), -60.0), Vector3(0.3, 0.3, 4.5))
+	SaltgrassSet.commit(chamber, rf, surface("wood"), "Rafters")
+	var rmat := StandardMaterial3D.new()
+	rmat.albedo_color = Color8(0x6b, 0x5a, 0x45)
+	rmat.roughness = 0.9
+	var strand := CylinderMesh.new()
+	strand.top_radius = 0.012
+	strand.bottom_radius = 0.006
+	strand.height = 0.22
+	strand.radial_segments = 4
+	strand.rings = 1
+	var i := 0
+	for b in [[Vector3(0, 6.6, 0), 1.6], [Vector3(-3.6, 7.4, 0), 0.6], [Vector3(3.6, 7.4, 0), 0.6]]:
+		var top := c + (b[0] as Vector3) - Vector3(0, float(b[1]) * 0.75, 0)
+		var length := top.y - (c.y + 1.2)
+		var pivot := Node3D.new()
+		pivot.name = "BellRope%d" % i
+		pivot.position = top
+		chamber.add_child(pivot)
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.03
+		cm.bottom_radius = 0.03
+		cm.height = length
+		cm.radial_segments = 6
+		cm.rings = 2
+		var line := MeshInstance3D.new()
+		line.mesh = cm
+		line.material_override = rmat
+		line.position = Vector3(0, -length * 0.5, 0)
+		pivot.add_child(line)
+		for k in 3: # frayed end
+			var f := MeshInstance3D.new()
+			f.mesh = strand
+			f.material_override = rmat
+			var a := TAU * k / 3.0
+			f.position = Vector3(cos(a) * 0.03, -length - 0.09, sin(a) * 0.03)
+			f.rotation = Vector3(sin(a) * 0.35, 0, cos(a) * 0.35)
+			pivot.add_child(f)
+		# sway +-3 deg at 0.25 Hz (4 s period), each rope a little out of step
+		if pivot.is_inside_tree():
+			var tw := pivot.create_tween().set_loops()
+			pivot.rotation.z = deg_to_rad(-3.0)
+			tw.tween_interval(0.6 * i)
+			tw.tween_property(pivot, "rotation:z", deg_to_rad(3.0), 2.0).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+			tw.tween_property(pivot, "rotation:z", deg_to_rad(-3.0), 2.0).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		i += 1
+
+## art09 (LEAD 08 brief moth_notes 3 + 6): the bell chamber's own light, switched on (1.5 s) when the Cantor wakes so
+## the nave's top camera keeps its look: dimmer sky turned so the horizon behind the bell frame is the bright part,
+## lighter fog, and a low cold sun from the north-east behind the boss (rim light, pier shadows toward the camera).
+static func boss_light(belfry: Node3D) -> void:
+	var scene := belfry.get_parent()
+	if scene == null:
+		return
+	var we := scene.get_node_or_null("WorldEnvironment") as WorldEnvironment
+	var tw := belfry.create_tween().set_parallel(true)
+	if we and we.environment:
+		var env := we.environment
+		if env.sky and env.sky.sky_material is PanoramaSkyMaterial:
+			tw.tween_property(env.sky.sky_material, "energy_multiplier", 0.55, 1.5)
+		tw.tween_property(env, "sky_rotation", Vector3(0, deg_to_rad(BOSS_SKY_YAW), 0), 1.5)
+		tw.tween_property(env, "fog_light_color", Color(0.46, 0.5, 0.54), 1.5)
+	var sun := scene.get_node_or_null("Sun") as DirectionalLight3D
+	if sun:
+		var dir := Vector3(-0.55, -0.53, 0.65).normalized()
+		var q := Basis.looking_at(dir, Vector3.UP).get_rotation_quaternion()
+		tw.tween_property(sun, "quaternion", q, 1.5)
+		tw.tween_property(sun, "light_energy", 0.75, 1.5)
+
+const BOSS_SKY_YAW := 130.0
 
 ## The shaft under the tower: pilasters and a string course on the back wall, hanging timbers, rubble.
 static func _shaft(belfry: Node3D, root: Node3D, rng: RandomNumberGenerator) -> void:

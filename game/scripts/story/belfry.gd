@@ -445,6 +445,7 @@ func start_boss() -> void:
 	if player:
 		player.spawn_point = Vector3(0, 1, CHAMBER_Z - 1.0)
 	_area_card("The Cantor", true)
+	BelfrySet.boss_light(self)
 	say("boss")
 
 func _on_moth_phase(p: int) -> void:
