@@ -35,7 +35,6 @@ var ring_cd := 2.0
 var spiral_a := 0.0
 var spiral_tick := 0.0
 var wings: Array[Node3D] = []
-var eyes: Array[MeshInstance3D] = []
 var _blink := 0.0
 ## Live shockwaves: {"mesh": MeshInstance3D, "r": float, "hit": bool}
 var waves: Array = []
@@ -54,42 +53,105 @@ func _ready() -> void:
 	health.evaded.connect(_on_evaded)
 	health.damaged.connect(_on_damaged)
 
+## The model (art pass iteration 4): a furred body with a banded abdomen, feathered antennae, six ink legs and
+## four paper wings (fore + hind, shaders/pale_wing.gdshader) with inked veins and eight drawn eyes. The eyes blink
+## one at a time, glow pink before a dive or a bell strike, and shut for good as it loses health.
+const WING_SHADER := preload("res://shaders/pale_wing.gdshader")
+const EYES := 8 # 0-2 left forewing, 3-5 right forewing, 6 left hindwing, 7 right hindwing
+var body_mesh: MeshInstance3D
+var wing_mats: Array[ShaderMaterial] = [] # [left fore, right fore, left hind, right hind]
+var eye_open := PackedFloat32Array([1, 1, 1, 1, 1, 1, 1, 1])
+## Eyes that have shut for good, in the order they close.
+var eye_order: Array[int] = [2, 5, 6, 1, 4, 7, 0, 3]
+var eyes_shut := 0
+
 func _build_body() -> Shape3D:
-	var line := chalk(Color(0.97, 0.96, 0.92), 0.4)
-	var dark := chalk(Color(0.12, 0.11, 0.14), 0.0)
-	var b := CapsuleMesh.new()
-	b.radius = 0.35
-	b.height = 2.2
-	add_part(b, Vector3(0, 1.2, 0), Vector3(90, 0, 0), line)
-	for s in [-1, 1]:
+	var fur := chalk({"hatch": 1.0, "hatch_scale": 70.0, "bands": 6.0, "band_range": Vector2(0.06, 0.42)}, 0.02)
+	var bm := PaleMesh.new()
+	bm.loft([
+		[Vector3(0, -0.06, -1.18), 0.01, 0.01],
+		[Vector3(0, -0.05, -1.02), 0.11, 0.11],
+		[Vector3(0, -0.03, -0.75), 0.19, 0.19],
+		[Vector3(0, 0.0, -0.45), 0.23, 0.23],
+		[Vector3(0, 0.0, -0.2), 0.2, 0.2],
+		[Vector3(0, 0.05, 0.08), 0.33, 0.35],
+		[Vector3(0, 0.07, 0.38), 0.3, 0.32],
+		[Vector3(0, 0.03, 0.6), 0.16, 0.17],
+		[Vector3(0, 0.0, 0.76), 0.2, 0.19],
+		[Vector3(0, -0.03, 0.92), 0.12, 0.12],
+		[Vector3(0, -0.04, 1.0), 0.01, 0.01],
+	], 18, 4)
+	for sx in [-1.0, 1.0]:
+		bm.ellipsoid(Vector3(0.15 * sx, 0.05, 0.8), Vector3(0.075, 0.09, 0.1), 1.0, 10, 5) # eyes
+		# antenna stem + six legs: ink strokes
+		bm.loft(PaleMesh.flip([
+			[Vector3(0.07, 0.12, 0.84), 0.016, 0.016, 1.0], [Vector3(0.2, 0.4, 1.02), 0.014, 0.014, 1.0],
+			[Vector3(0.42, 0.55, 1.3), 0.011, 0.011, 1.0], [Vector3(0.62, 0.5, 1.58), 0.004, 0.004, 1.0],
+		], sx), 5, 4)
+		for k in 3:
+			var z := 0.42 - k * 0.22
+			bm.loft(PaleMesh.flip([
+				[Vector3(0.14, -0.22, z), 0.022, 0.022, 1.0], [Vector3(0.42, -0.5, z + 0.05 - k * 0.07), 0.016, 0.016, 1.0],
+				[Vector3(0.36, -0.82, z + 0.12 - k * 0.16), 0.012, 0.012, 1.0],
+				[Vector3(0.4, -0.98, z + 0.2 - k * 0.22), 0.004, 0.004, 1.0],
+			], sx), 5, 3)
+	body_mesh = part(body_root, bm.commit(), Vector3(0, 1.2, 0), fur)
+	# feathered antennae: a narrow leaf around each stem, drawn by the wing shader (many veins = barbs)
+	for sx in [-1.0, 1.0]:
+		var am := track(_wing_material(Vector2(1.0, 0.3), 5.0, []))
+		var lead := [Vector3(0.07, 0.12, 0.84), Vector3(0.14, 0.46, 1.06), Vector3(0.36, 0.66, 1.34), Vector3(0.62, 0.5, 1.58)]
+		var trail := [Vector3(0.07, 0.12, 0.84), Vector3(0.26, 0.34, 0.99), Vector3(0.48, 0.44, 1.26), Vector3(0.62, 0.5, 1.58)]
+		part(body_mesh, PaleMesh.new().membrane(lead, trail, 12, 4, sx).commit(), Vector3.ZERO, am)
+	for sx in [-1.0, 1.0]:
 		var pivot := Node3D.new()
-		pivot.position = Vector3(0.3 * s, 1.3, 0)
+		pivot.position = Vector3(0.24 * sx, 1.36, 0.12)
 		body_root.add_child(pivot)
 		wings.append(pivot)
-		for k in 3: # each wing = three outline strokes, like a sketch
-			var bm := BoxMesh.new()
-			bm.size = Vector3(3.2 - k * 0.7, 0.04, 0.07)
-			var mi := MeshInstance3D.new()
-			mi.mesh = bm
-			mi.material_override = line
-			mi.position = Vector3(s * (1.6 - k * 0.15), 0, -0.6 + k * 0.6)
-			mi.rotation_degrees.y = s * (12.0 - k * 12.0)
-			pivot.add_child(mi)
-		for k in 3: # drawn eyes
-			var em := SphereMesh.new()
-			em.radius = 0.16
-			em.height = 0.32
-			em.radial_segments = 8
-			em.rings = 4
-			var e := MeshInstance3D.new()
-			e.mesh = em
-			e.material_override = dark
-			e.position = Vector3(s * (0.9 + k * 0.7), 0.06, -0.25 + (k % 2) * 0.5)
-			pivot.add_child(e)
-			eyes.append(e)
+	# forewings: long, swept; three eyes each
+	for i in 2:
+		var sx := -1.0 if i == 0 else 1.0
+		var m := track(_wing_material(Vector2(3.3, 1.3), 9.0, [Vector3(0.3, 0.52, 0.3), Vector3(0.55, 0.5, 0.26), Vector3(0.78, 0.5, 0.2)]))
+		wing_mats.append(m)
+		var lead := [Vector3(0, 0, 0.3), Vector3(1.0, 0.06, 0.85), Vector3(2.3, 0.04, 0.95), Vector3(3.3, -0.02, 0.5)]
+		var trail := [Vector3(0, 0, -0.2), Vector3(1.0, 0, -0.5), Vector3(2.2, 0, -0.42), Vector3(3.28, -0.02, 0.42)]
+		part(wings[i], PaleMesh.new().membrane(lead, trail, 20, 8, sx).commit(), Vector3.ZERO, m)
+	# hindwings: round lobes behind and a little under the forewings; one big eye each
+	for i in 2:
+		var sx := -1.0 if i == 0 else 1.0
+		var m := track(_wing_material(Vector2(2.2, 1.3), 7.0, [Vector3(0.56, 0.5, 0.36)]))
+		wing_mats.append(m)
+		var lead := [Vector3(0, -0.03, -0.1), Vector3(0.9, -0.03, -0.42), Vector3(1.7, -0.03, -0.6), Vector3(2.15, -0.04, -1.1)]
+		var trail := [Vector3(0, -0.03, -0.55), Vector3(0.45, -0.03, -1.35), Vector3(1.15, -0.03, -1.85), Vector3(2.05, -0.04, -1.3)]
+		part(wings[i], PaleMesh.new().membrane(lead, trail, 16, 8, sx).commit(), Vector3.ZERO, m)
+	_push_eyes()
 	var sh := SphereShape3D.new()
 	sh.radius = 1.2
 	return sh
+
+func _wing_material(size: Vector2, veins: float, eye_list: Array) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = WING_SHADER
+	m.set_shader_parameter("wing_size", size)
+	m.set_shader_parameter("veins", veins)
+	var names := ["eye_a", "eye_b", "eye_c"]
+	for i in 3:
+		m.set_shader_parameter(names[i], eye_list[i] if i < eye_list.size() else Vector3.ZERO)
+	return m
+
+func _push_eyes() -> void:
+	if wing_mats.size() < 4:
+		return
+	wing_mats[0].set_shader_parameter("eye_open", Vector3(eye_open[0], eye_open[1], eye_open[2]))
+	wing_mats[1].set_shader_parameter("eye_open", Vector3(eye_open[3], eye_open[4], eye_open[5]))
+	wing_mats[2].set_shader_parameter("eye_open", Vector3(eye_open[6], 1, 1))
+	wing_mats[3].set_shader_parameter("eye_open", Vector3(eye_open[7], 1, 1))
+
+func _set_eye(v: float, idx: int) -> void:
+	eye_open[idx] = 0.0 if eye_order.find(idx) < eyes_shut else v
+	_push_eyes()
+
+func open_eye_count() -> int:
+	return EYES - eyes_shut
 
 func is_stunned() -> bool:
 	return stunned > 0.0
@@ -104,15 +166,20 @@ func _process(delta: float) -> void:
 		if stunned <= 0.0 and phase == 1:
 			health.invulnerable = true
 	var flap := 0.12 if stunned > 0.0 else 0.6
+	var rate := 9.0 if dive > 0.0 else 5.0
 	for i in wings.size():
-		wings[i].rotation.z = (1 if i == 0 else -1) * sin(t * (9.0 if dive > 0.0 else 5.0)) * flap
+		wings[i].rotation.z = (1 if i == 0 else -1) * sin(t * rate) * flap
+	# the wing tips lag behind the stroke (shader bend); hindwings a beat later
+	for i in wing_mats.size():
+		var lag := 0.9 if i < 2 else 1.5
+		wing_mats[i].set_shader_parameter("bend", -sin(t * rate - lag) * flap * (1.1 if i < 2 else 0.7))
 	_blink -= delta
-	if _blink <= 0.0 and not eyes.is_empty():
+	if _blink <= 0.0 and eyes_shut < EYES:
 		_blink = 0.5
-		var e := eyes[randi() % eyes.size()]
+		var idx := randi() % EYES
 		var tw := create_tween()
-		tw.tween_property(e, "scale:y", 0.1, 0.08)
-		tw.tween_property(e, "scale:y", 1.0, 0.2)
+		tw.tween_method(_set_eye.bind(idx), 1.0, 0.0, 0.08)
+		tw.tween_method(_set_eye.bind(idx), 0.0, 1.0, 0.2)
 	_update_waves(delta)
 
 func _think(delta: float) -> void:
@@ -269,6 +336,12 @@ func stun() -> void:
 
 func _on_damaged(_amount: float, _source: Node) -> void:
 	var f := health.hp / health.max_hp
+	# its eyes shut for good as it weakens: an in-world health read (the last one closes when it dies)
+	var shut := clampi(int((1.0 - f) * EYES), 0, EYES - 1 if f > 0.0 else EYES)
+	while eyes_shut < shut:
+		eye_open[eye_order[eyes_shut]] = 0.0
+		eyes_shut += 1
+	_push_eyes()
 	if phase == 1 and f <= 2.0 / 3.0:
 		set_phase(2)
 	elif phase == 2 and f <= 1.0 / 3.0:

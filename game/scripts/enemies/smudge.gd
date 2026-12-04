@@ -21,22 +21,61 @@ func _init() -> void:
 	display_name = "smudge"
 	move_speed = 1.2
 
+## The model (art pass iteration 4): a wet ink blot that never holds its shape (vertex wobble), wrapped in seven
+## dry-brush strokes that orbit on tilted rings, with ink dripping off it. All PaleMesh + pale_chalk.gdshader.
+var core: MeshInstance3D
+var drips: Array[MeshInstance3D] = []
+const BODY_Y := 1.3
+
 func _build_body() -> Shape3D:
-	var mat := chalk(Color(0.92, 0.9, 0.86))
-	var core := SphereMesh.new()
-	core.radius = 0.45
-	core.height = 0.9
-	core.radial_segments = 12
-	core.rings = 6
-	add_part(core, Vector3(0, 1.3, 0), Vector3.ZERO, chalk(Color(0.25, 0.22, 0.28), 0.0))
-	var stroke := BoxMesh.new()
-	stroke.size = Vector3(1.3, 0.07, 0.16)
-	for i in 6:
-		var mi := add_part(stroke, Vector3(0, 1.3, 0), Vector3(randf_range(-40, 40), i * 30.0, randf_range(-30, 30)), mat)
+	var dark := {"paper": Color(0.11, 0.1, 0.15), "ink": Color(0.93, 0.91, 0.86), "hatch": 0.0, "rim": 0.45, "wobble": 0.16}
+	core = part(body_root, PaleMesh.new().ellipsoid(Vector3.ZERO, Vector3(0.36, 0.4, 0.36), 0.0, 22, 14).commit(),
+		Vector3(0, BODY_Y, 0), chalk(dark, 0.0))
+	# strokes: flat ribbons along tilted arcs; charcoal ones close in, chalk ones (with an ink edge) further out
+	for i in 9:
+		var is_chalk := i % 3 == 0
+		var radius := (0.66 if is_chalk else 0.5) + 0.04 * (i % 4)
+		var arc := deg_to_rad(randf_range(150.0, 300.0))
+		var width := randf_range(0.05, 0.085) * (0.8 if is_chalk else 1.3)
+		var rings := []
+		var steps := 10
+		for k in steps + 1:
+			var u := float(k) / steps
+			var a := arc * u
+			var w := width * pow(sin(PI * clampf(u * 0.94 + 0.03, 0.0, 1.0)), 0.6)
+			rings.append([Vector3(cos(a) * radius, sin(u * 5.0 + i) * 0.05, sin(a) * radius), 0.005, maxf(w, 0.003)])
+		var look := {"paper": Color(0.94, 0.92, 0.88), "hatch": 0.0, "rim": 0.0, "dry": 0.7, "seed": _seed + i * 3.1}
+		if not is_chalk:
+			look["paper"] = Color(0.13, 0.12, 0.17)
+			look["dry"] = 0.95
+		var mat := chalk(look, 0.006 if is_chalk else 0.0)
+		var mi := part(body_root, PaleMesh.new().loft(rings, 8, 3).commit(), Vector3(0, BODY_Y, 0), mat)
+		mi.rotation_degrees = Vector3(randf_range(-42, 42), i * 40.0, randf_range(-34, 34))
 		strokes.append(mi)
+	var drop := PaleMesh.new().loft([
+		[Vector3(0, 0.09, 0), 0.003, 0.003], [Vector3(0, 0.02, 0), 0.022, 0.022], [Vector3(0, -0.03, 0), 0.034, 0.034],
+		[Vector3(0, -0.065, 0), 0.004, 0.004],
+	], 8, 3).commit()
+	var dm := chalk({"paper": Color(0.13, 0.11, 0.17), "hatch": 0.0, "rim": 0.0}, 0.0)
+	for i in 3:
+		var d := part(body_root, drop, Vector3(randf_range(-0.2, 0.2), BODY_Y - 0.4, randf_range(-0.2, 0.2)), dm)
+		d.set_meta("t", i * 0.37)
+		drips.append(d)
 	var s := SphereShape3D.new()
 	s.radius = 0.7
 	return s
+
+func _process(delta: float) -> void:
+	if health == null or health.is_dead():
+		return
+	# breathing blot + drips that fall, shrink and start again
+	var pump := 1.0 + sin(bob * 2.1) * 0.04 + (0.18 * clampf(1.0 - cooldown / 0.45, 0.0, 1.0) if cooldown < 0.45 and spiral_time <= 0.0 else 0.0)
+	core.scale = core.scale.lerp(Vector3.ONE * pump, clampf(10.0 * delta, 0.0, 1.0))
+	for d in drips:
+		var t: float = fmod(float(d.get_meta("t")) + delta * 0.55, 1.0)
+		d.set_meta("t", t)
+		d.position.y = BODY_Y - 0.38 - t * t * 0.95
+		d.scale = Vector3.ONE * (1.0 - t * 0.6)
 
 func _ready() -> void:
 	super._ready()
@@ -53,7 +92,8 @@ func _think(delta: float) -> void:
 	var p := find_player()
 	bob += delta
 	for i in strokes.size():
-		strokes[i].rotation.y += delta * (0.8 + i * 0.15)
+		# strokes whip round faster while a pattern is being drawn
+		strokes[i].rotation.y += delta * (0.8 + i * 0.15) * (2.4 if spiral_time > 0.0 or cooldown < 0.45 else 1.0)
 	velocity.x = 0.0
 	velocity.z = 0.0
 	if p == null:

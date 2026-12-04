@@ -21,39 +21,88 @@ func _init() -> void:
 	move_speed = 4.2
 	contact_damage = 8.0
 
+## The model (art pass iteration 4): a lanky hare drawn in chalk and ink, built from PaleMesh lofts. Each part hangs
+## on its joint, so `_process` can pose it: hop cycle, crouch with the ears laid back in the wind-up, a full
+## stretch in the lunge, sitting up on the haunches while it recovers. It has two forelegs and ONE hind leg; the
+## other is only a loose ink outline: the Pale-born are unfinished drawings.
+var torso: MeshInstance3D
+var head: MeshInstance3D
+var ears: Array[MeshInstance3D] = []
+var forelegs: Array[MeshInstance3D] = []
+var hindleg: MeshInstance3D
+var scribble: MeshInstance3D
+var _gait := 0.0
+const TORSO_Y := 0.46
+
 func _build_body() -> Shape3D:
 	var mat := chalk()
-	var body := SphereMesh.new()
-	body.radius = 0.38
-	body.height = 0.6
-	body.radial_segments = 12
-	body.rings = 6
-	add_part(body, Vector3(0, 0.35, 0), Vector3.ZERO, mat)
-	var head := SphereMesh.new()
-	head.radius = 0.2
-	head.height = 0.36
-	head.radial_segments = 10
-	head.rings = 5
-	add_part(head, Vector3(0, 0.6, 0.32), Vector3.ZERO, mat)
-	var ear := CylinderMesh.new()
-	ear.top_radius = 0.02
-	ear.bottom_radius = 0.06
-	ear.height = 0.5
-	ear.radial_segments = 6
-	add_part(ear, Vector3(0.08, 0.92, 0.26), Vector3(-15, 0, 12), mat)
-	add_part(ear, Vector3(-0.08, 0.92, 0.26), Vector3(-15, 0, -12), mat)
-	# Only three legs: the Pale-born are unfinished drawings.
-	var leg := CylinderMesh.new()
-	leg.top_radius = 0.04
-	leg.bottom_radius = 0.03
-	leg.height = 0.3
-	leg.radial_segments = 6
-	for p in [Vector3(0.16, 0.12, 0.18), Vector3(-0.16, 0.12, 0.18), Vector3(0.0, 0.12, -0.22)]:
-		add_part(leg, p, Vector3.ZERO, mat)
-	var eye := SphereMesh.new()
-	eye.radius = 0.05
-	eye.height = 0.1
-	add_part(eye, Vector3(0.1, 0.66, 0.47), Vector3.ZERO, Fx.unshaded(Color(0.15, 0.1, 0.2)))
+	var tm := PaleMesh.new()
+	tm.loft([
+		[Vector3(0, 0.04, -0.44), 0.01, 0.01],
+		[Vector3(0, 0.04, -0.37), 0.13, 0.14],
+		[Vector3(0, 0.07, -0.2), 0.19, 0.23],
+		[Vector3(0, 0.03, 0.0), 0.16, 0.185],
+		[Vector3(0, -0.01, 0.2), 0.145, 0.17],
+		[Vector3(0, 0.05, 0.33), 0.095, 0.115],
+		[Vector3(0, 0.15, 0.4), 0.07, 0.08],
+		[Vector3(0, 0.24, 0.44), 0.01, 0.01],
+	], 14, 4)
+	tm.ellipsoid(Vector3(0, 0.15, -0.42), Vector3(0.065, 0.065, 0.075), 0.0, 8, 5) # scut
+	torso = part(body_root, tm.commit(), Vector3(0, TORSO_Y, 0), mat)
+	var hm := PaleMesh.new()
+	hm.loft([
+		[Vector3(0, 0.0, -0.11), 0.01, 0.01],
+		[Vector3(0, 0.01, -0.07), 0.08, 0.085],
+		[Vector3(0, 0.0, 0.02), 0.078, 0.083],
+		[Vector3(0, -0.025, 0.12), 0.052, 0.055],
+		[Vector3(0, -0.035, 0.185), 0.036, 0.032, 0.0],
+		[Vector3(0, -0.04, 0.215), 0.022, 0.018, 1.0],
+		[Vector3(0, -0.04, 0.228), 0.004, 0.004, 1.0],
+	], 12, 4)
+	for sx in [-1.0, 1.0]:
+		hm.ellipsoid(Vector3(0.068 * sx, 0.025, 0.035), Vector3(0.018, 0.03, 0.036), 1.0, 8, 4) # eyes
+	head = part(torso, hm.commit(), Vector3(0, 0.2, 0.43), mat)
+	var ear := PaleMesh.new().loft([
+		[Vector3(0, 0, 0), 0.018, 0.014],
+		[Vector3(0, 0.13, -0.01), 0.046, 0.014],
+		[Vector3(0, 0.3, -0.03), 0.05, 0.012],
+		[Vector3(0, 0.43, -0.05), 0.03, 0.01, 1.0],
+		[Vector3(0, 0.5, -0.06), 0.004, 0.004, 1.0],
+	], 8, 3).commit()
+	var fore := PaleMesh.new().loft([
+		[Vector3(0, 0.03, 0), 0.02, 0.02],
+		[Vector3(0, 0, 0), 0.05, 0.06],
+		[Vector3(0, -0.16, 0.02), 0.03, 0.035],
+		[Vector3(0, -0.3, 0.0), 0.022, 0.025],
+		[Vector3(0, -0.365, 0.03), 0.028, 0.04, 0.5],
+		[Vector3(0, -0.37, 0.09), 0.004, 0.004, 0.8],
+	], 8, 3).commit()
+	for sx in [-1.0, 1.0]:
+		var e := part(head, ear, Vector3(0.042 * sx, 0.065, -0.04), mat)
+		e.rotation.z = -0.22 * sx
+		ears.append(e)
+		forelegs.append(part(torso, fore, Vector3(0.09 * sx, -0.08, 0.2), mat))
+	hindleg = part(torso, PaleMesh.new().loft([
+		[Vector3(0, 0.1, 0), 0.02, 0.03],
+		[Vector3(0, 0.04, 0), 0.06, 0.1],
+		[Vector3(0, -0.1, 0.06), 0.05, 0.08],
+		[Vector3(0, -0.22, -0.05), 0.03, 0.035],
+		[Vector3(0, -0.4, -0.01), 0.025, 0.03],
+		[Vector3(0, -0.425, 0.1), 0.03, 0.035, 0.5],
+		[Vector3(0, -0.43, 0.2), 0.004, 0.004, 0.8],
+	], 8, 3).commit(), Vector3(0.13, -0.02, -0.2), mat)
+	# The leg nobody finished drawing: two open ink strokes where the left hind leg should be.
+	var sc := PaleMesh.new()
+	sc.loft([
+		[Vector3(0, 0.1, 0.06), 0.004, 0.004, 1.0], [Vector3(-0.03, 0.0, 0.1), 0.007, 0.007, 1.0],
+		[Vector3(-0.02, -0.12, 0.13), 0.007, 0.007, 1.0], [Vector3(0, -0.24, 0.0), 0.006, 0.006, 1.0],
+		[Vector3(0.01, -0.33, 0.02), 0.003, 0.003, 1.0],
+	], 5, 4)
+	sc.loft([
+		[Vector3(0, 0.08, -0.08), 0.004, 0.004, 1.0], [Vector3(-0.02, -0.06, -0.1), 0.007, 0.007, 1.0],
+		[Vector3(0, -0.2, -0.11), 0.006, 0.006, 1.0], [Vector3(0.01, -0.27, -0.08), 0.003, 0.003, 1.0],
+	], 5, 4)
+	scribble = part(torso, sc.commit(), Vector3(-0.13, -0.02, -0.2), chalk({"hatch": 0.0, "rim": 0.0}, 0.006))
 	_lane_mat = StandardMaterial3D.new()
 	_lane_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_lane_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -111,7 +160,7 @@ func _think(delta: float) -> void:
 				state = WANDER
 		WINDUP:
 			_move(Vector3.ZERO, delta)
-			body_root.scale = body_root.scale.lerp(Vector3(1.15, 0.7, 1.15), clampf(10.0 * delta, 0, 1))
+			body_root.scale = body_root.scale.lerp(Vector3(1.06, 0.9, 1.06), clampf(10.0 * delta, 0, 1))
 			if p:
 				lunge_dir = flat_dir_to(p.global_position)
 			face(lunge_dir, delta, 14.0)
@@ -151,6 +200,55 @@ func _physics_process(delta: float) -> void:
 			lane.visible = false
 		return
 	_update_lane()
+
+## Pose the drawing from the AI state (visual only; hitboxes and timings live in _think).
+func _process(delta: float) -> void:
+	if torso == null or health == null or health.is_dead():
+		return
+	var sp := Vector2(velocity.x, velocity.z).length()
+	var k := clampf(sp / 3.5, 0.0, 1.0)
+	_gait += delta * (2.5 + sp * 2.6)
+	var hop := sin(_gait)
+	# targets: torso height + pitch, head pitch, ear pitch, fore / hind leg angle in world terms
+	var ty := TORSO_Y + maxf(hop, 0.0) * 0.1 * k
+	var tx := cos(_gait) * 0.17 * k
+	var hx := -cos(_gait) * 0.1 * k + sin(_gait * 0.31) * 0.05 * (1.0 - k)
+	var ex := -0.25 - 0.5 * k + cos(_gait - 0.9) * 0.22 * k + sin(_gait * 0.47) * 0.08 * (1.0 - k)
+	var fx := hop * 0.75 * k
+	var bx := -sin(_gait + 0.7) * 0.85 * k
+	match state:
+		WINDUP:
+			ty = TORSO_Y - 0.1
+			tx = 0.2
+			hx = -0.2
+			ex = -1.3
+			fx = -0.55
+			bx = 0.5
+		LUNGE:
+			ty = TORSO_Y + 0.06
+			tx = -0.12
+			hx = 0.1
+			ex = -1.45
+			fx = -1.2
+			bx = 1.15
+		RECOVER:
+			ty = TORSO_Y + 0.05
+			tx = -0.55
+			hx = 0.5
+			ex = 0.05 + sin(_gait * 2.3) * 0.12
+			fx = 0.35
+			bx = -0.15
+	var r := clampf(16.0 * delta, 0.0, 1.0)
+	torso.position.y = lerpf(torso.position.y, ty, r)
+	torso.rotation.x = lerp_angle(torso.rotation.x, tx, r)
+	head.rotation.x = lerp_angle(head.rotation.x, hx, r)
+	for i in ears.size():
+		ears[i].rotation.x = lerp_angle(ears[i].rotation.x, ex + (0.12 if i == 0 else 0.0), r * 0.6)
+	for i in forelegs.size():
+		var ph := 0.25 if i == 0 else 0.0
+		forelegs[i].rotation.x = lerp_angle(forelegs[i].rotation.x, fx + ph * k - torso.rotation.x, r)
+	hindleg.rotation.x = lerp_angle(hindleg.rotation.x, bx - torso.rotation.x, r)
+	scribble.rotation.x = hindleg.rotation.x * 0.8
 
 func _move(v: Vector3, delta: float) -> void:
 	velocity.x = lerpf(velocity.x, v.x, clampf(8.0 * delta, 0, 1))

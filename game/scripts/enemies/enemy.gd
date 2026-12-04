@@ -1,5 +1,5 @@
-## Base for Pale-born enemies: chalk-white bodies built from primitives, Health + Hurtbox,
-## knockback, hit flash, death puff. Subclasses override _build_body() and _think(delta).
+## Base for Pale-born enemies: chalk-white drawn bodies (PaleMesh + shaders/pale_*.gdshader), Health + Hurtbox,
+## knockback, hit flash, telegraph glow, death dissolve. Subclasses override _build_body() and _think(delta).
 class_name Enemy
 extends CharacterBody3D
 
@@ -17,12 +17,17 @@ var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity", 9
 var knock := Vector3.ZERO
 var stagger := 0.0
 var body_root: Node3D
-var _mats: Array[StandardMaterial3D] = []
+## Every Pale-born material (chalk bodies, ink outlines, wings): they share the uniforms tell / flash / dissolve.
+var _mats: Array[ShaderMaterial] = []
 var _flash := 0.0
+var _seed := randf() * 40.0
+var dissolve := 0.0
+const CHALK_SHADER := preload("res://shaders/pale_chalk.gdshader")
+const HULL_SHADER := preload("res://shaders/pale_hull.gdshader")
+const DISSOLVE_TIME := 0.55
 ## Telegraph: while > 0 the body pulses pink before an attack, so players can read it and dodge.
 var _tell := 0.0
 var _punch: Tween
-var _base_em: Array[Color] = []
 const TELL_COLOR := Color(1.0, 0.42, 0.55)
 
 func _ready() -> void:
@@ -65,11 +70,40 @@ func _build_body() -> Shape3D:
 func _think(_delta: float) -> void:
 	pass
 
-func chalk(color := Color(0.97, 0.96, 0.92), emission := 0.15) -> StandardMaterial3D:
-	var m := Fx.unshaded(color, emission)
+## A chalk material (shaders/pale_chalk.gdshader). `params` overrides uniforms (paper, ink, hatch, rim, wobble, dry,
+## bands...). `outline` > 0 adds the boiling ink outline as a second pass, that many metres wide.
+func chalk(params := {}, outline := 0.011) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = CHALK_SHADER
+	m.set_shader_parameter("seed", _seed)
+	for k in params:
+		m.set_shader_parameter(k, params[k])
 	_mats.append(m)
-	_base_em.append(m.emission)
+	if outline > 0.0:
+		var h := ShaderMaterial.new()
+		h.shader = HULL_SHADER
+		h.set_shader_parameter("seed", _seed)
+		h.set_shader_parameter("width", outline)
+		if params.has("wobble"):
+			h.set_shader_parameter("wobble", params["wobble"])
+		m.next_pass = h
+		_mats.append(h)
 	return m
+
+## Register any other Pale shader material (wings) so it gets tell / flash / dissolve too.
+func track(m: ShaderMaterial) -> ShaderMaterial:
+	m.set_shader_parameter("seed", _seed)
+	_mats.append(m)
+	return m
+
+## A mesh on a joint: the MeshInstance3D sits at `pos` under `parent`, so rotating it swings the part.
+func part(parent: Node3D, mesh: Mesh, pos: Vector3, mat: Material) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.position = pos
+	mi.material_override = mat
+	parent.add_child(mi)
+	return mi
 
 func add_part(mesh: Mesh, pos: Vector3, rot_deg := Vector3.ZERO, mat: Material = null) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
@@ -80,6 +114,21 @@ func add_part(mesh: Mesh, pos: Vector3, rot_deg := Vector3.ZERO, mat: Material =
 		mi.material_override = mat
 	body_root.add_child(mi)
 	return mi
+
+## 0..1 strength of the telegraph glow right now (pink pulse comes from the shader).
+func tell_amount() -> float:
+	return 1.0 if _tell > 0.0 else 0.0
+
+func triangle_count() -> int:
+	var total := 0
+	for mi in body_root.find_children("*", "MeshInstance3D", true, false):
+		var mesh := (mi as MeshInstance3D).mesh
+		if mesh:
+			for si in mesh.get_surface_count():
+				var arr := mesh.surface_get_arrays(si)
+				var idx = arr[Mesh.ARRAY_INDEX]
+				total += (idx.size() if idx != null else (arr[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()) / 3
+	return total
 
 func find_player() -> Node3D:
 	if not is_instance_valid(player):
@@ -102,13 +151,11 @@ func _physics_process(delta: float) -> void:
 		velocity.y -= gravity * delta
 	_flash = maxf(_flash - delta, 0.0)
 	_tell = maxf(_tell - delta, 0.0)
-	var pulse := 0.0
-	if _tell > 0.0:
-		pulse = 0.6 + 0.4 * sin(Time.get_ticks_msec() * 0.04)
-	for i in _mats.size():
-		var m := _mats[i]
-		m.emission = _base_em[i].lerp(TELL_COLOR, 1.0 if _tell > 0.0 else 0.0)
-		m.emission_energy_multiplier = 0.15 + _flash * 12.0 + pulse * 1.8
+	var tl := tell_amount()
+	var fl := clampf(_flash * 4.0, 0.0, 1.0)
+	for m in _mats:
+		m.set_shader_parameter("tell", tl)
+		m.set_shader_parameter("flash", fl)
 	if stagger > 0.0:
 		stagger -= delta
 		velocity.x = knock.x
@@ -141,8 +188,18 @@ func _on_died() -> void:
 	defeated.emit(self)
 	collision_layer = 0
 	hurtbox.set_deferred("monitorable", false)
-	Fx.puff(get_parent(), global_position + Vector3(0, 0.6, 0), Color(1, 1, 0.95, 0.9), 2.2, 0.45)
+	Fx.puff(get_parent(), global_position + Vector3(0, 0.6, 0), Color(1, 0.8, 0.55, 0.7), 1.6, 0.35)
 	Fx.shards(get_parent(), global_position + Vector3(0, 0.7, 0), Color(0.97, 0.96, 0.92))
+	# Death: the drawing burns away like paper from the cut (shader `dissolve`), then the node goes.
+	for m in _mats:
+		m.set_shader_parameter("tell", 0.0)
+		m.set_shader_parameter("flash", 0.0)
 	var t := create_tween()
-	t.tween_property(body_root, "scale", Vector3(1.4, 0.05, 1.4), 0.3)
+	t.tween_method(set_dissolve, 0.0, 1.0, DISSOLVE_TIME)
+	t.parallel().tween_property(body_root, "scale", body_root.scale * 1.06, DISSOLVE_TIME)
 	t.tween_callback(queue_free)
+
+func set_dissolve(v: float) -> void:
+	dissolve = v
+	for m in _mats:
+		m.set_shader_parameter("dissolve", v)
