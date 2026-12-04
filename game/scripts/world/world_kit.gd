@@ -169,6 +169,21 @@ static func spawn(parent: Node3D, piece: String, pos: Vector3, yaw_deg := 0.0, s
 		body.rotation.y = deg_to_rad(yaw_deg)
 	return n
 
+## A round collider (a well ring, a waystone shaft): box colliders leave Teo's arms and blade inside round props.
+static func round_collider(parent: Node3D, pos: Vector3, radius: float, height: float, body_name := "RoundBody") -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.name = body_name
+	body.collision_layer = Layers.bit(Layers.WORLD)
+	var cs := CollisionShape3D.new()
+	var shape := CylinderShape3D.new()
+	shape.radius = radius
+	shape.height = height
+	cs.shape = shape
+	body.add_child(cs)
+	parent.add_child(body, true)
+	body.position = pos + Vector3(0, height * 0.5, 0)
+	return body
+
 # ---------------------------------------------------------------- trees
 
 static func foliage(card: String, tint: Color, sway: float, opts := {}) -> ShaderMaterial:

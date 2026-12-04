@@ -14,6 +14,8 @@ const MASK_RECT := Rect2(-90, -90, 180, 180)
 const MASK_PX := Vector2i(288, 288)
 const ARENA := Vector2(0, -26)
 const STONE_POS := Vector2(0, -8)
+const WAYSTONE_BAND_R := 0.86   # corner of the bands round the shaft
+const WAYSTONE_KEEP_OUT := 1.06 # round collider: bands + 0.2 m
 
 static var _noise: FastNoiseLite
 
@@ -344,7 +346,12 @@ static func _waystone(scene: Node3D, root: Node3D) -> void:
 	root.add_child(n)
 	n.position = base
 	var step := WorldKit.surface("stone", 0.7, Color(0.7, 0.7, 0.7), {"grime": 0.2, "moss": 0.55})
-	for d in [[1.75, 0.1, 0.05], [1.15, 0.14, 0.17]]:
+	# Eval 07 SHOULD 1: the CSG shaft's own collider is a 0.7 m hexagon (flats at 0.61 m), but the bands cut round
+	# it reach 0.86 m at their corners and Teo's jump put a knee and an arm into the stone. A round body 0.2 m
+	# outside the bands keeps his capsule off the dressed shaft; the upper step lies inside it, the lower step is a
+	# low paving ring he stands on (top at 5 cm, so no feet sunk in stone).
+	WorldKit.round_collider(root, base, WAYSTONE_KEEP_OUT, 3.2, "WaystoneBody")
+	for d in [[1.75, 0.05, 0.025], [1.12, 0.2, 0.15]]:
 		var cm := CylinderMesh.new()
 		cm.top_radius = d[0] - 0.06
 		cm.bottom_radius = d[0]

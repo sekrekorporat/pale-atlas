@@ -208,8 +208,17 @@ static func _sign(root: Node3D, pos: Vector3, yaw_deg: float, text: String) -> v
 		l.rotation.y = 0.0 if side > 0 else PI
 		s.add_child(l)
 
+## Centre of the well's stone ring on the ground (the kit mesh is off-centre: crank and roof posts on one side) and
+## the radius Teo's capsule is kept out of (ring 0.79 m + 0.25 m for arms, scabbard and blade).
+const WELL_RING := Vector2(-0.105, -0.053)
+const WELL_RING_R := 0.79
+const WELL_KEEP_OUT := 1.04
+
 static func _props(root: Node3D) -> void:
-	WorldKit.spawn(root, "well", Vector3.ZERO, -110.0, 2.4, {"cloth": Color(0.5, 0.26, 0.2), "shrink": 0.85})
+	WorldKit.spawn(root, "well", Vector3.ZERO, -110.0, 2.4, {"cloth": Color(0.5, 0.26, 0.2)})
+	# Eval 07 SHOULD 1: the box alone (shrunk to 0.85) let Teo stand with his capsule on the ring, blade through the
+	# roof. The stone ring is 0.79 m round WELL_RING; this keeps his body a blade's width off it from every side.
+	WorldKit.round_collider(root, Vector3(WELL_RING.x, 0, WELL_RING.y), WELL_KEEP_OUT, 3.0, "WellRingBody")
 	WorldKit.spawn(root, "marketstand_1", Vector3(11.0, 0, 5.0), -65.0, 2.6, {"roof": "cloth", "cloth": Color(0.6, 0.27, 0.2)})
 	WorldKit.spawn(root, "marketstand_2", Vector3(-8.8, 0, -8.2), 47.0, 2.6, {"roof": "cloth", "cloth": Color(0.3, 0.38, 0.5)})
 	WorldKit.spawn(root, "cart", Vector3(-11.0, 0, 7.0), 70.0, 3.0, {})

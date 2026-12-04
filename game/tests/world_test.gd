@@ -102,6 +102,17 @@ func _ready() -> void:
 		q.collision_mask = Layers.bit(Layers.WORLD)
 		var hits := space.intersect_shape(q, 8).filter(func(h): return village.is_ancestor_of(h["collider"]))
 		check("talk spot %s is free of scenery" % spot, hits.is_empty())
+	# Eval 07 SHOULD 1: nothing gets closer to the well's stone ring than a blade's width, from any side.
+	var ring := Vector3(ThistlecombeSet.WELL_RING.x, 0, ThistlecombeSet.WELL_RING.y)
+	var nearest := 99.0
+	for k in 16:
+		var dir := Vector3(cos(k * TAU / 16.0), 0, sin(k * TAU / 16.0))
+		for y in [0.3, 1.0]:
+			var rq := PhysicsRayQueryParameters3D.create(ring + dir * 5.0 + Vector3(0, y, 0), ring + Vector3(0, y, 0), Layers.bit(Layers.WORLD))
+			rq.exclude = [player.get_rid()]
+			var rh := space.intersect_ray(rq)
+			nearest = minf(nearest, (Vector3(rh["position"].x, 0, rh["position"].z) - ring).length() if rh.has("position") else 0.0)
+	check("the well keeps Teo off its ring from every side (nearest %.2f m, ring %.2f m)" % [nearest, ThistlecombeSet.WELL_RING_R], nearest >= ThistlecombeSet.WELL_RING_R + 0.2)
 	var npc_bodies: Array[RID] = []
 	for co in scene.find_children("*", "CollisionObject3D", true, false):
 		if not village.is_ancestor_of(co) and co != player:

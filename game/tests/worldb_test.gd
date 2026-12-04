@@ -61,6 +61,17 @@ func _ready() -> void:
 	check("field: Teo stands on the ground (y %.2f)" % player.global_position.y, player.global_position.y > 0.5 and player.global_position.y < 1.4)
 	var space := main.get_world_3d().direct_space_state
 	var eye := Vector3(0, 1.0, 0)
+	# Eval 07 SHOULD 1: the collider round the waystone lies outside its dressed shaft (bands), from every side.
+	var stone := Vector3(SaltgrassSet.STONE_POS.x, 0, SaltgrassSet.STONE_POS.y)
+	var nearest := 99.0
+	for k in 16:
+		var dir := Vector3(cos(k * TAU / 16.0), 0, sin(k * TAU / 16.0))
+		for y in [0.5, 1.2, 2.2]:
+			var rq := PhysicsRayQueryParameters3D.create(stone + dir * 5.0 + Vector3(0, y, 0), stone + Vector3(0, y, 0), Layers.bit(Layers.WORLD))
+			rq.exclude = [player.get_rid()]
+			var rh := space.intersect_ray(rq)
+			nearest = minf(nearest, (Vector3(rh["position"].x, 0, rh["position"].z) - stone).length() if rh.has("position") else 0.0)
+	check("field: the waystone keeps Teo off its dressed shaft (nearest %.2f m, bands %.2f m)" % [nearest, SaltgrassSet.WAYSTONE_BAND_R], nearest >= SaltgrassSet.WAYSTONE_BAND_R + 0.15)
 	check("field: start -> waystone side is free", not _blocked(space, Vector3(0, 1, 4) , Vector3(1.6, 1, -5.5)))
 	check("field: waystone -> fighting ground is free", not _blocked(space, Vector3(1.6, 1, -8), Vector3(0, 1, -26)))
 	check("field: south lane is free", not _blocked(space, Vector3(0, 1, 6), Vector3(0, 1, 58)))
