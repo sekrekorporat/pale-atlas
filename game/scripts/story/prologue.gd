@@ -20,7 +20,7 @@ const LINES := {
 	],
 	"wave_3": [
 		["Mirela", "That's three. Even the blank gets bored eventually."],
-		["Mirela", "Go home and sleep, courier. I'll ink the hill in."],
+		["Mirela", "I'll ink the hill in. The old belfry stands north of you, courier, and it is drowning. Go and look, or go home and sleep."],
 	],
 }
 
@@ -43,6 +43,7 @@ func _ready() -> void:
 	_dim_waystone()
 	_wash_out()
 	_road_home()
+	_name_waystone()
 	if get_tree().current_scene == get_parent():
 		Save.enter_area(Save.FIELD)
 	if Save.flag("saltgrass_lit"):
@@ -54,6 +55,55 @@ func _ready() -> void:
 		var w := get_tree().get_first_node_in_group("waystones") as Node3D
 		if w:
 			player.global_position = Vector3(w.global_position.x, 1.0, w.global_position.z + 3.0)
+	_downs_card()
+
+# ---------- wayfinding (art13 side a): area card + the waystone's name until it is lit ----------
+var waystone_tag: NameTag
+
+## "Saltgrass Downs" card on arrival (same look as the hub's and the Belfry's). On the very first walk onto the Downs
+## the HUD's intro lines hold the middle of the screen for 9 s, so the card waits until they are gone.
+func _downs_card() -> void:
+	var delay := 0.0
+	var hud := get_parent().get_node_or_null("HUD")
+	if hud and hud.get("_t") != null and float(hud.get("_t")) < 9.0:
+		delay = 9.3 - float(hud.get("_t"))
+	var ui := CanvasLayer.new()
+	ui.name = "AreaCard"
+	ui.layer = 6
+	ui.add_to_group("area_card") # the wayfinder hides while a card shows
+	add_child(ui)
+	var l := Label.new()
+	l.text = "Saltgrass Downs"
+	l.position = Vector2(0, 150)
+	l.size = Vector2(1280, 60)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.add_theme_font_size_override("font_size", 40)
+	l.add_theme_color_override("font_color", Color(0.97, 0.95, 0.9))
+	l.add_theme_color_override("font_outline_color", Color(0.08, 0.08, 0.1))
+	l.add_theme_constant_override("outline_size", 8)
+	ui.add_child(l)
+	if delay > 0.0:
+		ui.visible = false
+		ui.remove_from_group("area_card")
+	var t := create_tween()
+	if delay > 0.0:
+		t.tween_interval(delay)
+		t.tween_callback(func():
+			ui.visible = true
+			ui.add_to_group("area_card"))
+	t.tween_interval(2.0)
+	t.tween_property(l, "modulate:a", 0.0, 1.2)
+	t.tween_callback(ui.queue_free)
+
+func _name_waystone() -> void:
+	if Save.flag("saltgrass_lit"):
+		return
+	var w := get_tree().get_first_node_in_group("waystones") as Node3D
+	if w == null:
+		return
+	waystone_tag = NameTag.make("Saltgrass waystone", 2.45, Color(0.15, 0.15, 0.17))
+	waystone_tag.name = "WaystoneName"
+	w.add_child(waystone_tag)
 
 var _lamp_mat: StandardMaterial3D
 var _lamp_light: OmniLight3D
@@ -80,6 +130,8 @@ func _kindle_waystone(instant := false) -> void:
 		return
 	w.set_meta("lit", true)
 	Save.set_flag("saltgrass_lit")
+	if is_instance_valid(waystone_tag):
+		waystone_tag.queue_free()
 	_colour_flood(w.global_position, instant)
 	if instant:
 		if _lamp_mat:
@@ -130,6 +182,8 @@ func beat(id: String) -> void:
 	done[id] = true
 	if id == "waystone":
 		_kindle_waystone()
+	if id == "wave_3":
+		Save.set_flag("downs_cleared") # the wayfinder points north from now on
 	DialogueBox.say(get_tree(), LINES[id])
 
 func _process(_delta: float) -> void:

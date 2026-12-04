@@ -83,6 +83,7 @@ static func build(root: Node3D) -> Node3D:
 	_ground(set_root)
 	_houses(set_root)
 	_props(set_root)
+	WorldKit.signpost(set_root, Vector3(-11, 0, 3.5), 90.0, "Saltgrass Downs") # art13 wayfinding: names the west road mouth
 	_green(set_root)
 	_grass(set_root)
 	_light(root)

@@ -34,12 +34,13 @@ const TALK := {
 	"Mirela": [
 		["Mirela", "Courier. Wipe your boots, this floor is older than your family."],
 		["Mirela", "Here. Your mother's lantern. It's been in my drawer for eight years. It's sulking."],
+		["Mirela", "A waystone holds its piece of the map. When its lamp dies, the hill around it goes white."],
 		["Teo", "It's cold."],
-		["Mirela", "So is the Saltgrass stone. West road, past the fence. Light it and come back with your eyebrows."],
+		["Mirela", "So is the Saltgrass waystone. West gate, past the fence, out on the Downs. Light it and come back with your eyebrows."],
 		["Mirela", "And Teo. If the map goes white where you're standing, keep walking. Don't wait for it to finish."],
 	],
 	"Mirela_again": [
-		["Mirela", "West road. The stone won't walk to you."],
+		["Mirela", "West gate. The waystone won't walk to you."],
 	],
 	"Oona": [
 		["Oona", "You're going down to the marsh? Then keep an ear open for me."],
@@ -62,6 +63,8 @@ const TALK := {
 
 var player: Player
 var npcs := {}
+## npc spot name -> its NameTag (the next person to talk to gets the ember dot, NameTag.set_marked)
+var tags := {}
 ## npc spot name -> Array[Npc] (empty when the greybox fallback is used)
 var people := {}
 var prompt: Label
@@ -131,6 +134,7 @@ func _make_npc(npc_name: String, pos: Vector3, c: Color) -> void:
 	var tag := NameTag.make(npc_name, 2.05 if npc_name != "Children" else 1.6)
 	tag.position.x = 0.45 if npc_name == "Children" else 0.0
 	n.add_child(tag)
+	tags[npc_name] = tag
 	npcs[npc_name] = n
 
 # ---------- UI ----------
@@ -149,20 +153,18 @@ func _build_ui() -> void:
 	prompt.add_theme_constant_override("outline_size", 6)
 	prompt.visible = false
 	ui.add_child(prompt)
+	# art13 (wayfinding): the visible quest box moved into hud.gd so the Downs and the Belfry show it too; this label
+	# stays as a hidden mirror of the same lines (tests read hub.quest_log).
 	quest_log = Label.new()
-	quest_log.position = Vector2(930, 16)
-	quest_log.add_theme_font_size_override("font_size", 15)
-	quest_log.add_theme_color_override("font_color", Color(0.97, 0.95, 0.9))
-	quest_log.add_theme_color_override("font_outline_color", Color(0.08, 0.08, 0.1))
-	quest_log.add_theme_constant_override("outline_size", 5)
-	var hud_script = load("res://scripts/hud.gd")
-	hud_script.plate(quest_log)
+	quest_log.name = "QuestLogMirror"
+	quest_log.visible = false
 	ui.add_child(quest_log)
 	_refresh_log()
 
 func _area_card(text: String) -> void:
 	var ui := CanvasLayer.new()
 	ui.layer = 6
+	ui.add_to_group("area_card") # the wayfinder hides while a card shows
 	add_child(ui)
 	var l := Label.new()
 	l.text = text
@@ -185,15 +187,15 @@ static func quest_lines() -> PackedStringArray:
 	if not Save.flag("has_lantern"):
 		out.append("· Visit Mirela's map shop")
 	elif not Save.flag("saltgrass_lit"):
-		out.append("· Light the Saltgrass waystone (west road)")
+		out.append("· Light the Saltgrass waystone (west gate)")
 	else:
 		out.append("· Saltgrass waystone lit ✓")
 		if Save.flag("chapter1_done"):
 			out.append("· Drowned Belfry cleared ✓")
 		else:
-			out.append("· Clear the Drowned Belfry (north road from the waystone)")
+			out.append("· Climb the Drowned Belfry (north road, past the waystone)")
 	if Save.flag("bell_quest"):
-		out.append("· Find Tamsin's boat bell (marsh)")
+		out.append("· Find Tamsin's boat bell (the marsh: a later chapter)")
 	return out
 
 func _refresh_log() -> void:
@@ -265,6 +267,8 @@ func _process(_delta: float) -> void:
 			print("Godot perf hub: %d fps, %d draw calls, %d k tris" % [Engine.get_frames_per_second(), Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000.0)])
 	if player == null:
 		return
+	if tags.has("Mirela"): # ember dot over the person whose talk is the next step (only Mirela in chapter 1)
+		(tags["Mirela"] as NameTag).set_marked(not Save.flag("has_lantern"))
 	var n := nearest_npc()
 	prompt.visible = n != "" and not _dialogue_busy()
 	prompt.text = "[F]  talk to %s" % n

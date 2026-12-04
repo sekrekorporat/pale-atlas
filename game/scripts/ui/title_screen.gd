@@ -176,7 +176,7 @@ func _ready() -> void:
 	options.add_child(vol)
 	_button(options, "Delete save", _on_delete)
 	hint = Label.new()
-	hint.text = "Move WASD / left stick · Attack J K / mouse · Dodge Shift · Talk F"
+	hint.text = "Move WASD / left stick · Attack J K / mouse · Dodge Shift · Talk F · Lantern E · Lock Tab"
 	hint.position = Vector2(120, 650)
 	hint.add_theme_color_override("font_color", Color("#55524c"))
 	add_child(hint)
