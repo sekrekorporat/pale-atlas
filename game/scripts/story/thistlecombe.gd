@@ -166,7 +166,7 @@ func _area_card(text: String) -> void:
 	add_child(ui)
 	var l := Label.new()
 	l.text = text
-	l.position = Vector2(0, 420)
+	l.position = Vector2(0, 150) # upper third: off Teo and off the dialogue box (eval 06 SHOULD 5)
 	l.size = Vector2(1280, 60)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.add_theme_font_size_override("font_size", 40)

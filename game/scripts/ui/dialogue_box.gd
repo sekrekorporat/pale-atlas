@@ -10,6 +10,7 @@ const CHARS_PER_SEC := 45.0
 const HOLD_BASE := 1.4
 const HOLD_PER_CHAR := 0.045
 
+const BOTTOM := 706.0 # bottom edge of the box on the 1280x720 canvas (the health bars sit left of it)
 var panel: PanelContainer
 var name_label: Label
 var text_label: Label
@@ -46,7 +47,7 @@ func _ready() -> void:
 	sb.content_margin_top = 12
 	sb.content_margin_bottom = 14
 	panel.add_theme_stylebox_override("panel", sb)
-	panel.position = Vector2(380, 540)
+	panel.position = Vector2(330, BOTTOM - 96)
 	panel.custom_minimum_size = Vector2(620, 96)
 	panel.size = Vector2(620, 96)
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -88,6 +89,8 @@ func is_busy() -> bool:
 func _process(delta: float) -> void:
 	if not panel.visible:
 		return
+	# eval 06 SHOULD 5: the box hugs the bottom edge whatever its height, so it stays off Teo and the speaker
+	panel.position.y = BOTTOM - panel.size.y
 	var total := text_label.text.length()
 	if text_label.visible_characters < total and text_label.visible_characters != -1:
 		shown += delta * CHARS_PER_SEC
