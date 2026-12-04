@@ -93,6 +93,9 @@ white flash = you hit it, orange ember edge = it is burning away.
 - Shaders (unshaded, so they look the same in every light): `shaders/pale_chalk.gdshader` (body), `pale_hull`
   (outline, an inverted hull as `next_pass`), `pale_wing` (veins, eye-spots, flap bend), shared noise in
   `pale_noise.gdshaderinc`. Every one takes `tell`, `flash` and `dissolve` (0..1); `Enemy` drives them.
+- What they throw and where they will hit is drawn in the same hand: white glyph shot = chalk ball with an ink
+  line, dark = ink blot in a boiling pink line; the hare's lunge lane is pink chalk scrawl with chevrons
+  (`shaders/pale_lane.gdshader`).
 - Parts sit on joints (MeshInstance3D at the pivot) and are posed in code from the AI state: no skeleton needed.
 
 | | Chalk Hare | Smudge | Choir Moth (boss) |

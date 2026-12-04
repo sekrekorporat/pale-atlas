@@ -20,12 +20,18 @@ Loop files: `/work/pale-atlas-ops/loop/iter_04/{plan,dev}.md`, web shots in `ite
   close for good as health drops.
 - **Dialogue two-shot** (`player.gd`): `set_talk_focus(node)`; while set (orbit camera, no lock-on, Teo standing)
   the camera eases to 0.85 rad off the Teo→speaker line on the side it was already on, pitch −0.16, arm 5.0 → 2.9 m,
-  and returns pitch + arm in 0.9 s after. `Npc._process` sets and clears it for its own conversation.
+  frame dropped 0.5 m (`TALK_DROP`, via `v_offset`) so both stand above the dialogue box; pitch + arm return in
+  0.9 s after. `_talk_room(yaw)` ray-tests each side every 0.4 s: blocked side → the other one, both blocked → no
+  two-shot. `Npc._process` sets and clears the focus for its own conversation.
+- **Shots and lane in the same hand**: `GlyphShot._mesh_for` (white = chalk ball + ink line, dark = ink blot +
+  boiling pink line, same radius), hare lunge lane = `shaders/pale_lane.gdshader` (uniform `alpha`). The hub talk
+  prompt sits at the bottom centre like the Belfry's.
 - **Name tags** (`scripts/ui/name_tag.gd`, class `NameTag`, `NameTag.make(text, height)`): smaller, depth-tested,
   fade out inside 3.4–5 m of Teo and whenever the dialogue box is open. Used in the hub and for field Mirela.
 - Tests: new `tests/enemy_test.tscn` (25 checks); `npc_test` gained the two-shot and name-tag checks.
   `tools/assets/look.sh <out> enemies` renders the close-ups (`game/dev/look_enemies.gd`).
-- **Known gaps**: glyph shots, lane/ring telegraphs and the Moth's shockwaves are still the old flat shapes;
+- **Known gaps**: the Smudge's warning ring (feel_test reads `_ring_mat.albedo_color`), the Moth's shockwaves and
+  ember shots are still the old flat shapes; the Smudge has no "eye" (planned, dropped);
   the hare's gait is posed parts, not a rig (fine at game distance, stiff in a close-up); enemies make no sound;
   budget housekeeping from eval 03 SHOULD 4 (decimate the cast) and children's proportions are iteration 5.
 - Note for the next run: the machine was rebuilt at 10:33 on 4 Dec; `godot` and Xvfb were missing until
