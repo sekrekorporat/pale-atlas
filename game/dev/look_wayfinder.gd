@@ -13,6 +13,7 @@ var _step := 0
 var _wait := 0
 
 func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS # the open map pauses the tree; this driver must keep counting frames
 	var args := OS.get_cmdline_user_args()
 	if args.size() > 0:
 		out_dir = args[0]
@@ -24,6 +25,9 @@ func _ready() -> void:
 	Save.data = Save._fresh()
 	Save.set_flag("intro_seen")
 	Save.set_flag("has_lantern")
+	if only == "wf_map": # second arg "wf_map": render the map frame alone
+		_step = 4
+		return
 	_load(Save.HUB)
 
 func _load(path: String) -> void:
