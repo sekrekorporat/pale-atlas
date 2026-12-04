@@ -1,5 +1,29 @@
 # PALE ATLAS — handoff (newest session on top)
 
+## Session art13 — ART loop iteration 13 (MAIN BUILDER, Opus, 5 Dec 02:09–~04:05; THROUGHPUT v3 with sides 13a/13b)
+Brief: `/work/pale-atlas-ops/loop/iter_13/spec.md` (LEAD 12). Report: `iter_13/dev.md` ("Calls I made", "for round 14").
+- **Boss pacing** (`enemies/choir_moth.gd`, QA12-02): `MAX_HP` 600, `CAP` = per-window damage [_, 50, 35, 45] by
+  phase, `STUN_IMMUNE` 4 s, `RING_WINDOW` 2 s, `DIVE_WINDOW` 1.5 s, `WINDOW_TELL` 0.35. `pacing` (default true) turns
+  it all on; tests that push phases by hand set `moth.pacing = false` (see belfry_test). `_open_window(secs)` resets the
+  window (stun / ring / dive landing); `_on_damaged` refunds damage past the cap or below the next phase floor and
+  counts `guarded`; counters `stuns`, `rings`, `dives_landed`, `guarded`, `phase_t[]` for tests. A phase-3 dive ends
+  where it lands (contact damage only during the swoop) and he stays down for the window. Boss damage: glyph 7,
+  ring 8, contact 12; phase-3 dive cooldown 3 s.
+- **Intro hold** (`story/belfry.gd::start_boss`, QA12-03): `moth.hold` until the dialogue box finishes, or 7 s.
+- **`tests/boss_pace_test`**: two whole fights with real `player.press()` inputs (honest + light-only bots); prints
+  `BOSSPACE …` lines with phase times. `tools/check.sh` gives a test more frames when its .gd starts with
+  `## check-frames: N` (this one 26000).
+- **Belfry fades**: `NEAR_FADE_R` 3.0 (all cam_fade nodes thin to 0.6 near the fight camera); nave wall piers are
+  `NavePier0..8` (group `nave_pier`, `belfry_set.gd`), faded by `belfry.gd::update_nave_fade()` in the TOP view only
+  (they join group cam_fade once CamFade registers them, so `_update_fades` skips group nave_pier). CameraWalls 2 m
+  outside the parapet with a gap over the stair (QA12-05). `TEO_KEY_ENERGY` 1.3.
+- QA12-09 (half): belfry.gd ignores F for a frame after a line closed; `Player._talking_calm()` swallows the Space hop
+  while a line is open and no enemy is alive. The real fix (DialogueBox marks the event handled, thistlecombe.gd guard)
+  is outside MAIN's files: round 14.
+- Saves: `_load_valid()` only accepts HUB / FIELD / BELFRY scenes (QA12-04).
+- Clip demo `cantor5` (`scripts/qa/demo_driver.gd`): `tools/record_clip.sh cantor5 <dir> qa=moth` (starts him at
+  455 hp so stun → guarded → phase 2 + bell fits in ~14 s).
+
 ## Session art12 — ART loop iteration 12 (MAIN BUILDER, Opus, 5 Dec 00:21–~02:20; THROUGHPUT v3 with sides 12a/12b)
 Brief: `/work/pale-atlas-ops/loop/iter_12/spec.md` (LEAD 11). Report: `iter_12/dev.md` ("Calls I made").
 - **Camera fade that renders** (QA11-01: `GeometryInstance3D.transparency` is NOT drawn by the Compatibility renderer;

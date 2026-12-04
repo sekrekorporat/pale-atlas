@@ -509,7 +509,7 @@ func _physics_process(delta: float) -> void:
 	_perfect_cd = maxf(_perfect_cd - delta, 0.0)
 	iframes = maxf(iframes - delta, 0.0)
 	health.invulnerable = iframes > 0.0 or state == State.DEAD
-	if Input.is_action_just_pressed("jump"):
+	if Input.is_action_just_pressed("jump") and not _talking_calm():
 		press("jump")
 
 	if not is_on_floor():
@@ -1195,3 +1195,15 @@ func _update_view(delta: float) -> void:
 		var w := smoothstep(0.0, 1.0, cam_blend)
 		target = from.interpolate_with(target, w)
 	view_cam.global_transform = target
+
+
+## art13 (QA12-09): Space advances a dialogue line; outside a fight it must not also make Teo hop. In a fight (any
+## enemy alive in the scene) the jump still works, a bell ring may roll in under a line.
+func _talking_calm() -> bool:
+	var box := get_tree().get_first_node_in_group("dialogue_box") as DialogueBox
+	if box == null or not box.panel.visible:
+		return false
+	for e in get_tree().get_nodes_in_group("enemies"):
+		if is_instance_valid(e) and not (e as Node).is_queued_for_deletion():
+			return false
+	return true

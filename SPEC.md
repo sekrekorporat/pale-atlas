@@ -172,6 +172,13 @@ Still open: by-eye tuning on a real GPU (SwiftShader runs ~2 fps). Skeletal anim
         the spring arm's mask only during the fight); stair-head walls thin to 0.6 within 2 m of the camera; warm key
         light on Teo in the fight; north parapet closed (QA11-07); broken saves never offered by Continue nor overwritten
         (`.bad`, QA11-03/04, `tests/save_test`). Fade pixel proof: `look.sh <dir> fade` + `tools/fade_proof.py`.
+  - [x] (art13) The Cantor fight is paced (QA12-02/QA11-05: it died in 10–16 s): HP 600, damage per hit window capped
+        50 / 35 / 45 by phase, hits past the cap or outside a window are refused ("guarded"), 4 s stun immunity after a
+        stun ("wary of the light"), phase-2 windows open on each bell ring, phase-3 windows on each dive landing, and the
+        intro line holds him (QA12-03). `tests/boss_pace_test` plays the fight with real inputs: honest bot 60–120 s,
+        light-only 60–150 s (check.sh honours `## check-frames: N` in a test's .gd). Deck: every cam_fade node thins to
+        0.6 within 3 m of the fight camera, TeoKey 1.3; CameraWalls 2 m outside the parapet (QA12-05); nave wall piers
+        fade in the TOP view (QA11-11); a save naming the title / a test scene loads the hub (QA12-04).
   - [x] (art12a) Title at dusk (`TitleBackdrop`: dusk sun/sky/haze, flame core in glass + glow, embers, muted Downs
         grass, far hills, tree clear of the lantern, heavier wordmark; credits in a rolling box, hover focuses: QA11-08/09).
   - [x] (art12b) First AI ambience: Downs + hub beds, bell + shimmer stingers (Stable Audio Open Small, CPU; autoload

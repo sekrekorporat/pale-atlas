@@ -30,7 +30,7 @@ func _ready() -> void:
 			Save.data["flags"] = {"has_lantern": true, "intro_seen": true, "saltgrass_lit": true}
 		"waystone":
 			Save.data["flags"] = {"has_lantern": true, "intro_seen": true}
-		"belfry", "moth", "shaft":
+		"belfry", "moth", "shaft", "cantor5":
 			Save.data["flags"] = {"has_lantern": true, "intro_seen": true, "saltgrass_lit": true}
 	_run.call_deferred()
 
@@ -266,6 +266,8 @@ func _run() -> void:
 			await _moth(false)
 		"shaft":
 			await _moth(true)
+		"cantor5":
+			await _cantor5()
 		_:
 			push_warning("unknown demo " + demo)
 	await finish()
@@ -446,3 +448,94 @@ func _phase2(moth: ChoirMoth, seconds: float) -> void:
 		t += 1.0 / 60.0
 	stop()
 	note("phase2 jumps %d" % jumps)
+
+
+## art13 clip (spec 13 MAIN, clips/boss_cantor5.mp4): the paced fight in under 20 s. The Cantor starts at 455 hp so
+## one stun spends its 50-hp window (hits after that are refused: "guarded"), the second stun takes it to 400 =
+## phase 2, and the first bell ring follows. Honest play otherwise: ember to stun, light/light/heavy while stunned.
+func _cantor5() -> void:
+	await find_player()
+	var bel := get_tree().current_scene.get_node_or_null("Belfry")
+	await wait(0.6)
+	await walk_to(Vector3(0, 0, -27.5), 0.6)
+	await wait(0.4)
+	var moth: ChoirMoth = bel.moth
+	if not is_instance_valid(moth):
+		note("no moth")
+		return
+	for k in 10: # the intro line holds the Cantor (QA12-03); skip it
+		if not dialogue_busy():
+			break
+		await tap("interact")
+		await wait(0.3)
+	moth.health.hp = 455.0
+	note("fight, hp %.0f" % moth.health.hp)
+	var t := 0.0
+	var stuns := moth.stuns
+	var guarded := moth.guarded
+	var ring_t := -1.0
+	var atk := 0.0
+	var ember := 0.0
+	var dodged := false
+	while t < 32.0 and is_instance_valid(moth):
+		keep_alive(60.0)
+		if not is_instance_valid(player.lock_target):
+			player.toggle_lock()
+		if moth.stuns != stuns:
+			stuns = moth.stuns
+			note("stun %d (hp %.0f)" % [stuns, moth.health.hp])
+		if moth.guarded != guarded:
+			if guarded == 0 or moth.guarded - guarded >= 3:
+				note("guarded %d (hp %.0f)" % [moth.guarded, moth.health.hp])
+			guarded = moth.guarded
+		if moth.phase >= 2 and ring_t < 0.0 and moth.rings > 0:
+			ring_t = t
+			note("phase %d, bell ring (hp %.0f)" % [moth.phase, moth.health.hp])
+		if ring_t >= 0.0 and t > ring_t + 2.5:
+			break
+		var to := moth.global_position - player.global_position
+		to.y = 0.0
+		atk -= 1.0 / 60.0
+		ember -= 1.0 / 60.0
+		if moth.dive <= 0.0:
+			dodged = false
+		if moth.phase == 1:
+			if moth.dive > 0.0 and moth.dive < 0.95 and not dodged and to.length() < 6.0:
+				dodged = true
+				steer(to.cross(Vector3.UP))
+				player.press("dodge")
+			elif moth.is_stunned():
+				if to.length() > 1.9:
+					steer(to)
+				else:
+					steer(to, 0.3)
+					if atk <= 0.0:
+						_press_n += 1
+						player.press("heavy" if _press_n % 3 == 0 else "light")
+						atk = 0.34
+			else:
+				if to.length() > 5.0:
+					steer(to)
+				elif to.length() < 3.0:
+					steer(-to)
+				else:
+					stop()
+				if ember <= 0.0:
+					ember = 0.7
+					player.press("magic")
+		else:
+			var flat := player.global_position - moth.center
+			flat.y = 0.0
+			var d := flat.length()
+			if d < 6.0:
+				steer(flat if d > 0.1 else Vector3(0, 0, 1))
+			else:
+				stop()
+			for w in moth.waves:
+				var gap: float = d - float(w["r"])
+				if gap > 0.4 and gap < 1.5 and player.is_on_floor():
+					player.press("jump")
+		await get_tree().physics_frame
+		t += 1.0 / 60.0
+	stop()
+	note("clip end")

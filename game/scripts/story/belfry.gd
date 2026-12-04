@@ -477,6 +477,8 @@ func use(what: String) -> void:
 	elif what == "satchel":
 		pick_up_satchel()
 
+var _dlg_frame := -10 # last frame a dialogue line was on screen (QA12-09)
+
 func _dialogue_busy() -> bool:
 	var box := get_tree().get_first_node_in_group("dialogue_box") as DialogueBox
 	return box != null and box.panel.visible
@@ -491,7 +493,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				get_node("/root/Music").auto = true # the hub's music follows the game again (the song stops by itself)
 			Save.travel(Save.HUB)
 		return
-	if _dialogue_busy():
+	# art13 (QA12-09): the F that closes the last line must not also re-use the nearest thing (the box sees the key
+	# first and is already shut when it gets here): ignore F for a frame after a line was on screen.
+	if _dialogue_busy() or Engine.get_process_frames() - _dlg_frame <= 1:
 		return
 	var u := nearest_use()
 	if u != "":
@@ -636,6 +640,8 @@ func chapter_end() -> void:
 	chapter_ended.emit()
 
 func _process(_delta: float) -> void:
+	if _dialogue_busy():
+		_dlg_frame = Engine.get_process_frames()
 	if player == null:
 		return
 	update_pier_fade(_delta)
