@@ -13,6 +13,8 @@ with sync_playwright() as p:
                           args=["--no-sandbox", "--disable-dev-shm-usage", "--use-gl=angle",
                                 "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"])
     pg = b.new_page(viewport={"width": 1280, "height": 720})
+    # SwiftShader needs ~25 s for the first frame after the engine starts; the default 30 s limit is too tight.
+    pg.set_default_timeout(120000)
     logs = []
     pg.on("console", lambda m: logs.append(f"{m.type}: {m.text}"))
     pg.on("pageerror", lambda e: logs.append(f"pageerror: {e}"))
