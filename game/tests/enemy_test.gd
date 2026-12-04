@@ -101,6 +101,16 @@ func _ready() -> void:
 	check("moth is a model (%d tris)" % tris, tris > 2500 and tris <= 15000)
 	check("moth: 2 wing joints, 4 wings, 8 eyes", moth.wings.size() == 2 and moth.wing_mats.size() == 4 and moth.eye_open.size() == ChoirMoth.EYES)
 	check("moth wing shader", moth.wing_mats[0].shader == ChoirMoth.WING_SHADER)
+	# art09: the boss is the Cantor, a hooded figure on ropes: taller than wide at rest, nothing wing-shaped
+	var box := AABB()
+	var first := true
+	for mi in moth.body_root.find_children("*", "MeshInstance3D", true, false):
+		var gb: AABB = (mi as MeshInstance3D).global_transform * (mi as MeshInstance3D).get_aabb()
+		box = gb if first else box.merge(gb)
+		first = false
+	var wide := maxf(box.size.x, box.size.z)
+	check("Cantor stands tall, not wing-shaped (h %.2f vs w %.2f)" % [box.size.y, wide], box.size.y >= 1.6 * wide)
+	check("Cantor name", moth.display_name == "Cantor")
 	var msh := _shape_of(moth) as SphereShape3D
 	check("moth hitbox unchanged", msh != null and is_equal_approx(msh.radius, 1.2) and moth.is_in_group("boss"))
 	var blinked := false

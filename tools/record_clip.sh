@@ -14,7 +14,7 @@ case "$DEMO" in
   combat) QA="qa=arena" ;;
   waystone) QA="qa=field" ;;
   belfry) QA="qa=belfry" ;;
-  moth|shaft) QA="qa=moth" ;;
+  moth|boss|shaft) QA="qa=moth" ;;
   *) QA="${3:-}" ;;
 esac
 [ -n "${3:-}" ] && QA="$3"

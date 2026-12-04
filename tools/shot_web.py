@@ -36,8 +36,8 @@ with sync_playwright() as p:
     pg.keyboard.press("Space"); sl(1.5)
     pg.screenshot(path=f"{out}/moved.png")
     # Combat inputs (use ?qa=arena in the URL to start next to the enemies): lock on, light x3, heavy, ember.
-    # ?qa=moth: the boss intro locks onto the Choir Moth by itself (art05), and Tab would switch that lock OFF again.
-    if "qa=moth" not in url:
+    # ?qa=moth / ?qa=boss: the boss intro locks onto the Cantor by itself (art05), and Tab would switch that lock OFF again.
+    if "qa=moth" not in url and "qa=boss" not in url:
         pg.keyboard.press("Tab")
     sl(1.0)
     for k in ["j", "j", "j"]:

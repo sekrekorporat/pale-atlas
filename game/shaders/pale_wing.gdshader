@@ -1,4 +1,4 @@
-// Choir Moth wing: a sheet of paper with inked veins and drawn eyes that blink. UV.x = span (root → tip),
+// Pale paper sheet (the Cantor's stole, hymn-book pages and sleeves; formerly the Choir Moth's wings): a sheet of paper with inked veins and drawn eyes that blink. UV.x = span (root → tip),
 // UV.y = chord (leading → trailing edge). `bend` curls the tip so a flap looks soft.
 shader_type spatial;
 render_mode unshaded, cull_disabled;
@@ -20,6 +20,8 @@ uniform vec3 eye_a = vec3(0.3, 0.5, 0.0);
 uniform vec3 eye_b = vec3(0.55, 0.5, 0.0);
 uniform vec3 eye_c = vec3(0.78, 0.5, 0.0);
 uniform vec3 eye_open = vec3(1.0, 1.0, 1.0);
+// > 1 squeezes the eyes across the sheet (UV.y): the Cantor's stole bands run vertically, so its eyes stand upright.
+uniform float eye_aspect = 1.0;
 
 varying vec3 opos;
 
@@ -34,6 +36,7 @@ vec3 eye(vec2 uv, vec3 e, float open) {
 		return vec3(0.0);
 	}
 	vec2 dd = (uv - e.xy) * wing_size;
+	dd.y *= eye_aspect;
 	float o = max(open, 0.07);
 	float r = length(vec2(dd.x, dd.y / o)) / e.z;
 	float rc = length(dd) / e.z;

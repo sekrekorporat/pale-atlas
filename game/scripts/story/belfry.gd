@@ -3,9 +3,9 @@
 ## - Brazier puzzle: three braziers with I / II / III cut into their plinths. Light them (F, the lantern) in that
 ##   order and the water drains and the stair gate drops; a wrong one hisses and puts them all out.
 ## - Lore find: the courier's satchel (N.H.) in the vestry, reachable once the water is down.
-## - Bell chamber (orbit camera, broken roof): entering wakes the Choir Moth (scripts/enemies/choir_moth.gd).
+## - Bell chamber (orbit camera, broken roof): entering wakes the Cantor (scripts/enemies/choir_moth.gd; the Choir Moth until art09).
 ##   Phase 3 drops the floor: everyone falls into the shaft below, a SIDE CameraZone lane over the flooded nave.
-## - Death: the moth's lines drift up through the roof; Mirela's line; chapter-end card (F → Thistlecombe).
+## - Death: the Cantor's lines drift up through the roof; Mirela's line; chapter-end card (F → Thistlecombe).
 ## Flags: belfry_water_low, belfry_satchel, belfry_moth_down, chapter1_done, mirela_joined.
 extends Node3D
 
@@ -38,7 +38,7 @@ const LINES := {
 		["Letter", "\"...the stones are warm when they shouldn't be. I've stopped counting villages. If the light is the thing that's hungry, then—\""],
 		["Teo", "Then what?"],
 	],
-	"boss": [["Teo", "...It's drawing itself. Every eye on those wings is looking at the lantern."]],
+	"boss": [["Teo", "...It's drawing itself. Every eye on that stole is looking at the lantern."]],
 	"down": [
 		["Teo", "Its lines aren't fading. They're drifting. Out through the roof. Toward the white."],
 		["Mirela", "...Write that down."],
@@ -78,7 +78,7 @@ func _ready() -> void:
 		player.spawn_point = ENTRANCE
 	if Save.flag("belfry_water_low"):
 		_drain(true)
-	if Arena._qa_flag("moth") and player:
+	if (Arena._qa_flag("moth") or Arena._qa_flag("boss")) and player: # ?qa=boss (art09) = old ?qa=moth
 		_drain(true)
 		player.global_position = Vector3(0, 1, -22)
 	if spawn_enemies and not Save.flag("belfry_water_low"):
@@ -299,7 +299,7 @@ var _card_ui: CanvasLayer
 
 func _area_card(text: String, boss := false) -> void:
 	# One card at a time: the boss title used to print over the area title.
-	# A boss card (art08, eval 07 SHOULD 5a) is smaller, sits on the top edge (right half) and goes sooner: the moth hangs in the
+	# A boss card (art08, eval 07 SHOULD 5a) is smaller, sits on the top edge (right half) and goes sooner: the boss hangs in the
 	# upper third of the frame when it wakes, right where the area card would print.
 	if _card_ui != null and is_instance_valid(_card_ui):
 		_card_ui.queue_free()
@@ -444,7 +444,7 @@ func start_boss() -> void:
 	moth.defeated.connect(_on_moth_down)
 	if player:
 		player.spawn_point = Vector3(0, 1, CHAMBER_Z - 1.0)
-	_area_card("The Choir Moth", true)
+	_area_card("The Cantor", true)
 	say("boss")
 
 func _on_moth_phase(p: int) -> void:

@@ -1,5 +1,5 @@
 ## P3 part 2 checks (SPEC S3, S4): Drowned Belfry top-down camera, brazier order puzzle (wrong order resets, right
-## order drains the water and drops the gate), satchel gated by the water, Choir Moth wake-up, phase 1 immunity +
+## order drains the water and drops the gate), satchel gated by the water, Cantor (ex Choir Moth) wake-up, phase 1 immunity +
 ## ember stun, phase 2 bell shockwave (hits on the floor, jump clears it), phase 3 floor collapse into the side-view
 ## shaft, death → flags, Mirela line, chapter-end card, quest log.
 extends Node
@@ -59,9 +59,20 @@ func _ready() -> void:
 	check("boss wakes in the chamber", bel.boss_started and is_instance_valid(bel.moth))
 	var moth: ChoirMoth = bel.moth
 	check("moth in boss group", moth.is_in_group("boss"))
+	# art09 (Parvez msg 36992 "not a moth"): the boss is the Cantor; nothing the player reads at the intro says moth.
+	check("boss is called Cantor", moth.display_name == "Cantor")
+	var moth_text := ""
+	for l in bel.LINES["boss"]:
+		if str(l[1]).to_lower().contains("moth") or str(l[0]).to_lower().contains("moth"):
+			moth_text = str(l[1])
+	for n in get_tree().root.find_children("*", "Label", true, false) + get_tree().root.find_children("*", "RichTextLabel", true, false):
+		var txt := str(n.get("text"))
+		if txt.to_lower().contains("moth"):
+			moth_text = txt
+	check("no 'moth' in the boss intro text (%s)" % moth_text, moth_text == "")
 	# art08 (eval 07 SHOULD 5a): the boss's name prints on the top edge beside the controls plate, not across the moth.
 	var card := bel._card_ui.get_node_or_null("Card") as Label if is_instance_valid(bel._card_ui) else null
-	check("the boss card sits on the top edge, clear of the moth and the controls plate", card != null and card.text == "The Choir Moth" and card.position.y < 40.0 and card.position.x >= 670.0 and card.get_theme_font_size("font_size") <= 30)
+	check("the boss card sits on the top edge, clear of the moth and the controls plate", card != null and card.text == "The Cantor" and card.position.y < 40.0 and card.position.x >= 670.0 and card.get_theme_font_size("font_size") <= 30)
 	await frames(10)
 	check("camera back to orbit", player.camera_mode_name() == "orbit")
 	await frames(3)

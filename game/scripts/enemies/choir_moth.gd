@@ -1,12 +1,14 @@
-## Choir Moth (SPEC S4, docs/STORY.md "Boss"): a huge moth drawn in white lines that circles the silent bells; its
-## wings are covered in drawn eyes that blink shut one at a time. Group "boss" (Music switches to the boss cue).
-## Phase 1 (hp > 2/3): circles and dives; every wingbeat fires a fan of glyph-shot, alternating white (cut it) and
-##   dark (dodge it). It is out of reach: only an ember (the lantern flare) stuns it, then it drops to the floor and
-##   can be cut for STUN_TIME.
-## Phase 2 (hp > 1/3): hangs low under the great bell and rings it: shockwave rings roll across the floor (jump
-##   them) while it fires dark spirals in bursts.
-## Phase 3: the floor gives way (the Belfry script moves everyone to the side-view shaft and sets `center`/`lane_z`);
-##   it sweeps along the lane, fires white fans in the lane plane and dives.
+## The Cantor (SPEC S4, docs/STORY.md "Boss"; replaced the Choir Moth in art09 on Parvez's ask, msg 36992): the
+## drowned choirmaster of the Belfry, redrawn by the Pale in white lines, hanging on three bell ropes. He conducts:
+## every baton stroke fires a fan of glyph-shot; his stole and hymn book carry eight drawn eyes that shut as he weakens.
+## (Class/file name kept as ChoirMoth / choir_moth.gd: save flags and QA URLs refer to it. Group "boss" for the music.)
+## Phase 1 (hp > 2/3): circles the chamber on his ropes and swings down at Teo (the dive); every beat fires a fan,
+##   alternating white (cut it) and dark (dodge it). He is out of reach: only an ember (the lantern flare) stuns him,
+##   then he drops to the floor and can be cut for STUN_TIME.
+## Phase 2 (hp > 1/3): takes the middle rope and tolls the great bell: shockwave rings roll across the floor (jump
+##   them) while he fires dark spirals in bursts.
+## Phase 3: the floor gives way and the ropes snap (the Belfry script moves everyone to the side-view shaft and sets
+##   `center`/`lane_z`); he sweeps along the lane, fires white fans in the lane plane and dives.
 class_name ChoirMoth
 extends Enemy
 
@@ -41,7 +43,7 @@ var waves: Array = []
 
 func _init() -> void:
 	max_hp = 240.0
-	display_name = "Choir Moth"
+	display_name = "Cantor"
 	contact_damage = 12.0
 	move_speed = 7.0
 	gravity = 0.0
@@ -53,80 +55,202 @@ func _ready() -> void:
 	health.evaded.connect(_on_evaded)
 	health.damaged.connect(_on_damaged)
 
-## The model (art pass iteration 4): a furred body with a banded abdomen, feathered antennae, six ink legs and
-## four paper wings (fore + hind, shaders/pale_wing.gdshader) with inked veins and eight drawn eyes. The eyes blink
-## one at a time, glow pink before a dive or a bell strike, and shut for good as it loses health.
+## The model (art pass iteration 9, Parvez msg 36992 "not a moth"): THE CANTOR, a tall hooded choirmaster drawn in
+## white lines, hanging on three bell ropes (design: pale-atlas-ops/loop/iter_09/visual/cantor_design.png). A stole with
+## six drawn eyes hangs down his front and an open hymn book with two more sits at his chest (shaders/pale_wing.gdshader,
+## the same eight eyes as before: they blink, glow pink before an attack and shut for good as he loses health).
+## Body-local, y up; pose_root sits where the old body centre was (0, 1.2, 0): hood top +1.6, hem -1.6.
 const WING_SHADER := preload("res://shaders/pale_wing.gdshader")
-const EYES := 8 # 0-2 left forewing, 3-5 right forewing, 6 left hindwing, 7 right hindwing
+const HULL_LINE := preload("res://shaders/pale_hull.gdshader")
+const EYES := 8 # 0-2 left stole band, 3-5 right stole band, 6 left book page, 7 right book page
 var body_mesh: MeshInstance3D
-var wing_mats: Array[ShaderMaterial] = [] # [left fore, right fore, left hind, right hind]
+var wing_mats: Array[ShaderMaterial] = [] # [left stole band, right stole band, left page, right page]
 var eye_open := PackedFloat32Array([1, 1, 1, 1, 1, 1, 1, 1])
 ## Eyes that have shut for good, in the order they close.
 var eye_order: Array[int] = [2, 5, 6, 1, 4, 7, 0, 3]
 var eyes_shut := 0
+## Pose joints (all under pose_root): hood, stole bands, book pages, hem; ropes hang from the world (rope_root).
+var pose_root: Node3D
+var head: Node3D
+var stoles: Array[Node3D] = []
+var pages: Array[Node3D] = []
+var hem: Node3D
+var rope_root: Node3D
+var ropes: Array[Node3D] = []
+var _frays: Array[Node3D] = []
+const ROPE_LEN := 12.0
+const ROPE_STUB := 0.8
+## Rope anchors on the body (pose space): nape (the middle rope, the one he tolls the bell with) and shoulder blades.
+const ROPE_AT := [Vector3(0, 1.45, -0.2), Vector3(-0.3, 1.0, -0.15), Vector3(0.3, 1.0, -0.15)]
+const SHOULDER := [Vector3(-0.29, 1.0, 0.0), Vector3(0.29, 1.0, 0.0)]
+## Rest hand positions relative to each shoulder (left holds the book, right raises the baton).
+const HAND_REST := [Vector3(0.19, -0.65, 0.5), Vector3(0.46, 0.55, 0.35)]
+var _arm_q: Array[Quaternion] = [Quaternion.IDENTITY, Quaternion.IDENTITY]
+var _prev_beat := 0.0
+var _beat_len := 1.8
+var _stroke := 9.0      # seconds since the last baton stroke
+var _prev_ring := 0.0
+var _pull := 9.0        # seconds since the last bell pull
+
+static func _hz(y: float) -> Vector2:
+	# robe half-widths (x, z) at height y (pose space), linear between the design rings
+	var ys := [1.0, 0.3, -0.8, -1.6]
+	var w := [Vector2(0.29, 0.18), Vector2(0.22, 0.16), Vector2(0.36, 0.28), Vector2(0.5, 0.4)]
+	if y >= ys[0]:
+		return w[0]
+	for i in 3:
+		if y >= ys[i + 1]:
+			return (w[i] as Vector2).lerp(w[i + 1], (ys[i] - y) / (ys[i] - ys[i + 1]))
+	return w[3]
+
+static func _front_z(x: float, y: float) -> float:
+	var h := _hz(y)
+	return h.y * sqrt(maxf(0.0, 1.0 - (x / h.x) * (x / h.x)))
 
 func _build_body() -> Shape3D:
-	var fur := chalk({"hatch": 1.0, "hatch_scale": 70.0, "bands": 6.0, "band_range": Vector2(0.06, 0.42)}, 0.02)
-	var bm := PaleMesh.new()
-	bm.loft([
-		[Vector3(0, -0.06, -1.18), 0.01, 0.01],
-		[Vector3(0, -0.05, -1.02), 0.11, 0.11],
-		[Vector3(0, -0.03, -0.75), 0.19, 0.19],
-		[Vector3(0, 0.0, -0.45), 0.23, 0.23],
-		[Vector3(0, 0.0, -0.2), 0.2, 0.2],
-		[Vector3(0, 0.05, 0.08), 0.33, 0.35],
-		[Vector3(0, 0.07, 0.38), 0.3, 0.32],
-		[Vector3(0, 0.03, 0.6), 0.16, 0.17],
-		[Vector3(0, 0.0, 0.76), 0.2, 0.19],
-		[Vector3(0, -0.03, 0.92), 0.12, 0.12],
-		[Vector3(0, -0.04, 1.0), 0.01, 0.01],
-	], 18, 4)
-	for sx in [-1.0, 1.0]:
-		bm.ellipsoid(Vector3(0.15 * sx, 0.05, 0.8), Vector3(0.075, 0.09, 0.1), 1.0, 10, 5) # eyes
-		# antenna stem + six legs: ink strokes
-		bm.loft(PaleMesh.flip([
-			[Vector3(0.07, 0.12, 0.84), 0.016, 0.016, 1.0], [Vector3(0.2, 0.4, 1.02), 0.014, 0.014, 1.0],
-			[Vector3(0.42, 0.55, 1.3), 0.011, 0.011, 1.0], [Vector3(0.62, 0.5, 1.58), 0.004, 0.004, 1.0],
-		], sx), 5, 4)
-		for k in 3:
-			var z := 0.42 - k * 0.22
-			bm.loft(PaleMesh.flip([
-				[Vector3(0.14, -0.22, z), 0.022, 0.022, 1.0], [Vector3(0.42, -0.5, z + 0.05 - k * 0.07), 0.016, 0.016, 1.0],
-				[Vector3(0.36, -0.82, z + 0.12 - k * 0.16), 0.012, 0.012, 1.0],
-				[Vector3(0.4, -0.98, z + 0.2 - k * 0.22), 0.004, 0.004, 1.0],
-			], sx), 5, 3)
-	body_mesh = part(body_root, bm.commit(), Vector3(0, 1.2, 0), fur)
-	# feathered antennae: a narrow leaf around each stem, drawn by the wing shader (many veins = barbs)
-	for sx in [-1.0, 1.0]:
-		var am := track(_wing_material(Vector2(1.0, 0.3), 5.0, []))
-		var lead := [Vector3(0.07, 0.12, 0.84), Vector3(0.14, 0.46, 1.06), Vector3(0.36, 0.66, 1.34), Vector3(0.62, 0.5, 1.58)]
-		var trail := [Vector3(0.07, 0.12, 0.84), Vector3(0.26, 0.34, 0.99), Vector3(0.48, 0.44, 1.26), Vector3(0.62, 0.5, 1.58)]
-		part(body_mesh, PaleMesh.new().membrane(lead, trail, 12, 4, sx).commit(), Vector3.ZERO, am)
-	for sx in [-1.0, 1.0]:
+	var robe := chalk({"hatch": 1.0, "hatch_scale": 70.0, "bands": 0.0}, 0.02)
+	pose_root = Node3D.new()
+	pose_root.position = Vector3(0, 1.2, 0)
+	body_root.add_child(pose_root)
+	# robe: one loft from the neck down to the hem (closed at both ends)
+	var rm := PaleMesh.new()
+	rm.loft([
+		[Vector3(0, 1.17, 0), 0.04, 0.03],
+		[Vector3(0, 1.1, 0), 0.2, 0.13],
+		[Vector3(0, 1.0, 0), 0.29, 0.18],
+		[Vector3(0, 0.3, 0), 0.22, 0.16],
+		[Vector3(0, -0.8, 0), 0.36, 0.28],
+		[Vector3(0, -1.5, 0), 0.48, 0.385],
+		[Vector3(0, -1.6, 0), 0.5, 0.4],
+		[Vector3(0, -1.61, 0), 0.01, 0.01],
+	], 24, 6)
+	body_mesh = part(pose_root, rm.commit(), Vector3.ZERO, robe)
+	# hood + flat ink face oval (no features), on a neck joint so it can bow
+	head = Node3D.new()
+	head.position = Vector3(0, 1.12, 0)
+	pose_root.add_child(head)
+	var hm := PaleMesh.new()
+	hm.ellipsoid(Vector3(0, 0.18, 0), Vector3(0.25, 0.31, 0.27), 0.0, 16, 10)
+	hm.ellipsoid(Vector3(0, 0.15, 0.235), Vector3(0.14, 0.19, 0.045), 1.0, 14, 6)
+	part(head, hm.commit(), Vector3.ZERO, robe)
+	# arms: pivots at the shoulders (wings[0] = left, wings[1] = right: other code still finds two joints)
+	for i in 2:
 		var pivot := Node3D.new()
-		pivot.position = Vector3(0.24 * sx, 1.36, 0.12)
-		body_root.add_child(pivot)
+		pivot.position = SHOULDER[i]
+		pose_root.add_child(pivot)
 		wings.append(pivot)
-	# forewings: long, swept; three eyes each
+	var hand: Vector3 = HAND_REST[0]
+	var el := Vector3(-0.1, -0.45, 0.2)
+	var am := PaleMesh.new().loft([[Vector3.ZERO, 0.07, 0.07], [el, 0.06, 0.06], [hand, 0.05, 0.05], [hand + Vector3(0.03, 0.02, 0.05), 0.01, 0.01]], 10, 4)
+	part(wings[0], am.commit(), Vector3.ZERO, robe)
+	_sleeve(wings[0], el, el.lerp(hand, 0.55))
+	hand = HAND_REST[1]
+	el = Vector3(0.3, 0.15, 0.2)
+	var bdir := Vector3(0.45, 0.85, 0.15).normalized()
+	var arm := PaleMesh.new().loft([[Vector3.ZERO, 0.07, 0.07], [el, 0.06, 0.06], [hand, 0.05, 0.05], [hand + bdir * 0.04, 0.01, 0.01]], 10, 4)
+	arm.loft([[hand, 0.018, 0.018, 1.0], [hand + bdir * 0.3, 0.012, 0.012, 1.0], [hand + bdir * 0.55, 0.003, 0.003, 1.0]], 6, 3) # baton
+	part(wings[1], arm.commit(), Vector3.ZERO, robe)
+	_sleeve(wings[1], el, el.lerp(hand, 0.55))
+	# stole: two bands 0.15 m wide, 2.3 m long, down the front from the shoulders; three upright eyes each
 	for i in 2:
 		var sx := -1.0 if i == 0 else 1.0
-		var m := track(_wing_material(Vector2(3.3, 1.3), 9.0, [Vector3(0.3, 0.52, 0.3), Vector3(0.55, 0.5, 0.26), Vector3(0.78, 0.5, 0.2)]))
+		var top := Vector3(0.135 * sx, 1.02, _front_z(0.135, 1.02) + 0.025)
+		var pv := Node3D.new()
+		pv.position = top
+		pose_root.add_child(pv)
+		stoles.append(pv)
+		var lead := []
+		var trail := []
+		for k in 7:
+			var y := 1.02 - 2.3 * k / 6.0
+			lead.append(Vector3(0.06 - 0.135, y - top.y, _front_z(0.06, y) + 0.025 - top.z))
+			trail.append(Vector3(0.21 - 0.135, y - top.y, _front_z(0.21, y) + 0.025 - top.z))
+		var m := track(_wing_material(Vector2(2.3, 0.15), 3.0, [Vector3(0.45, 0.5, 0.068), Vector3(0.63, 0.5, 0.068), Vector3(0.81, 0.5, 0.068)]))
+		m.set_shader_parameter("eye_aspect", 1.7)
 		wing_mats.append(m)
-		var lead := [Vector3(0, 0, 0.3), Vector3(1.0, 0.06, 0.85), Vector3(2.3, 0.04, 0.95), Vector3(3.3, -0.02, 0.5)]
-		var trail := [Vector3(0, 0, -0.2), Vector3(1.0, 0, -0.5), Vector3(2.2, 0, -0.42), Vector3(3.28, -0.02, 0.42)]
-		part(wings[i], PaleMesh.new().membrane(lead, trail, 20, 8, sx).commit(), Vector3.ZERO, m)
-	# hindwings: round lobes behind and a little under the forewings; one big eye each
+		part(pv, PaleMesh.new().membrane(lead, trail, 24, 4, sx).commit(), Vector3.ZERO, m)
+	# hymn book at the chest, opened 130 deg (each page 25 deg off flat, edges toward the viewer); one eye per page
+	var book := Node3D.new()
+	book.position = Vector3(0, 0.35, 0.55)
+	pose_root.add_child(book)
 	for i in 2:
 		var sx := -1.0 if i == 0 else 1.0
-		var m := track(_wing_material(Vector2(2.2, 1.3), 7.0, [Vector3(0.56, 0.5, 0.36)]))
+		var hinge := Node3D.new()
+		book.add_child(hinge)
+		pages.append(hinge)
+		var m := track(_wing_material(Vector2(0.38, 0.38), 2.0, [Vector3(0.5, 0.5, 0.1)]))
 		wing_mats.append(m)
-		var lead := [Vector3(0, -0.03, -0.1), Vector3(0.9, -0.03, -0.42), Vector3(1.7, -0.03, -0.6), Vector3(2.15, -0.04, -1.1)]
-		var trail := [Vector3(0, -0.03, -0.55), Vector3(0.45, -0.03, -1.35), Vector3(1.15, -0.03, -1.85), Vector3(2.05, -0.04, -1.3)]
-		part(wings[i], PaleMesh.new().membrane(lead, trail, 16, 8, sx).commit(), Vector3.ZERO, m)
+		var lead := [Vector3(0.0, 0.19, 0), Vector3(0.19, 0.19, 0), Vector3(0.38, 0.19, 0)]
+		var trail := [Vector3(0.0, -0.19, 0), Vector3(0.19, -0.19, 0), Vector3(0.38, -0.19, 0)]
+		part(hinge, PaleMesh.new().membrane(lead, trail, 8, 8, sx).commit(), Vector3.ZERO, m)
+		hinge.rotation.y = deg_to_rad(25.0) * -sx
+	# hem: no feet; ink strokes hang below it like water running off (they lag behind when he moves)
+	hem = Node3D.new()
+	hem.position = Vector3(0, -1.58, 0)
+	pose_root.add_child(hem)
+	var hk := PaleMesh.new()
+	var hem_mesh: ArrayMesh
+	var angs := [15.0, 55.0, 88.0, 120.0, 152.0, 230.0, 300.0]
+	var lens := [0.42, 0.55, 0.33, 0.6, 0.38, 0.5, 0.3]
+	for k in angs.size():
+		var a := deg_to_rad(angs[k])
+		var p := Vector3(cos(a) * 0.49, 0.0, sin(a) * 0.39)
+		var L: float = lens[k]
+		hk.loft([[p, 0.006, 0.006, 1.0], [p + Vector3(0.012, -L * 0.45, -0.03), 0.005, 0.005, 1.0], [p + Vector3(-0.01, -L, -0.06), 0.002, 0.002, 1.0]], 5, 3)
+	hem_mesh = hk.commit()
+	# bell ropes: ink lines from the nape and shoulder blades straight up out of sight. They hang from the world, not
+	# from the body, so they stay vertical when he swings. Fog off (lesson art04: the haze eats thin ink).
+	rope_root = Node3D.new()
+	add_child(rope_root)
+	var rmat := ShaderMaterial.new()
+	rmat.shader = HULL_LINE
+	rmat.set_shader_parameter("width", 0.004)
+	rmat.set_shader_parameter("min_px", 0.0016)
+	track(rmat)
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 0.012 # + the ink line around it = ~0.025 m drawn radius
+	cyl.bottom_radius = 0.012
+	cyl.height = 1.0
+	cyl.radial_segments = 6
+	cyl.rings = 1
+	var fray := PaleMesh.new()
+	for k in 3:
+		var a := TAU * k / 3.0 + 0.4
+		fray.loft([[Vector3.ZERO, 0.012, 0.012, 1.0], [Vector3(cos(a) * 0.06, 0.12, sin(a) * 0.06), 0.008, 0.008, 1.0], [Vector3(cos(a) * 0.1, 0.2, sin(a) * 0.1), 0.002, 0.002, 1.0]], 5, 2)
+	var fray_mesh := fray.commit()
+	part(hem, hem_mesh, Vector3.ZERO, rmat)
+	for i in ROPE_AT.size():
+		var rp := Node3D.new()
+		rope_root.add_child(rp)
+		var line := MeshInstance3D.new()
+		line.mesh = cyl
+		line.position = Vector3(0, 0.5, 0)
+		line.material_override = rmat
+		line.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var holder := Node3D.new()
+		holder.name = "Line"
+		holder.scale = Vector3(1, ROPE_LEN, 1)
+		holder.add_child(line)
+		rp.add_child(holder)
+		var fr := MeshInstance3D.new()
+		fr.mesh = fray_mesh
+		fr.material_override = rmat
+		fr.position = Vector3(0, ROPE_STUB, 0)
+		fr.visible = false
+		rp.add_child(fr)
+		_frays.append(fr)
+		ropes.append(rp)
 	_push_eyes()
 	var sh := SphereShape3D.new()
 	sh.radius = 1.2
 	return sh
+
+## A narrow sleeve drape hanging 0.9 m from a forearm segment (paper, no eyes).
+func _sleeve(arm: Node3D, a: Vector3, b: Vector3) -> void:
+	var m := track(_wing_material(Vector2(0.9, 0.22), 3.0, []))
+	var down := Vector3(0, -0.9, -0.05)
+	# UV.x runs down the drape, so the ragged edge of the paper is the sleeve's side, the inked end its hem
+	part(arm, PaleMesh.new().membrane([a, a + down * 0.5, a + down], [b, b + down * 0.5, b + down], 10, 3).commit(), Vector3.ZERO, m)
 
 func _wing_material(size: Vector2, veins: float, eye_list: Array) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
@@ -165,14 +289,7 @@ func _process(delta: float) -> void:
 		stunned -= delta
 		if stunned <= 0.0 and phase == 1:
 			health.invulnerable = true
-	var flap := 0.12 if stunned > 0.0 else 0.6
-	var rate := 9.0 if dive > 0.0 else 5.0
-	for i in wings.size():
-		wings[i].rotation.z = (1 if i == 0 else -1) * sin(t * rate) * flap
-	# the wing tips lag behind the stroke (shader bend); hindwings a beat later
-	for i in wing_mats.size():
-		var lag := 0.9 if i < 2 else 1.5
-		wing_mats[i].set_shader_parameter("bend", -sin(t * rate - lag) * flap * (1.1 if i < 2 else 0.7))
+	_pose(delta)
 	_blink -= delta
 	if _blink <= 0.0 and eyes_shut < EYES:
 		_blink = 0.5
@@ -181,6 +298,79 @@ func _process(delta: float) -> void:
 		tw.tween_method(_set_eye.bind(idx), 1.0, 0.0, 0.08)
 		tw.tween_method(_set_eye.bind(idx), 0.0, 1.0, 0.2)
 	_update_waves(delta)
+
+## Poses (design sheet "Motion"), blended over ~0.12 s. Reads the fight state only; changes no fight numbers.
+func _pose(delta: float) -> void:
+	if pose_root == null:
+		return
+	var k := clampf(delta / 0.12, 0.0, 1.0)
+	# a baton stroke starts whenever the beat timer is wound up again (each glyph fan)
+	if beat > _prev_beat + 0.2:
+		_stroke = 0.0
+		_beat_len = maxf(beat, 0.5)
+	_prev_beat = beat
+	_stroke += delta
+	if ring_cd > _prev_ring + 0.5:
+		_pull = 0.0
+	_prev_ring = ring_cd
+	_pull += delta
+	var is_stun := stunned > 0.0
+	var diving := dive > 0.0 and dive <= 0.9
+	var winding := dive > 0.9
+	# body: pendulum sway on the ropes; pitched 60 deg toward the target on a dive, leaning back in the wind-up
+	var pitch := sin(t * 1.3) * deg_to_rad(4.0)
+	if diving:
+		pitch = deg_to_rad(60.0)
+	elif winding:
+		pitch = deg_to_rad(-12.0)
+	elif is_stun:
+		pitch = 0.0
+	pose_root.rotation.x = lerp_angle(pose_root.rotation.x, pitch, k)
+	pose_root.rotation.z = lerp_angle(pose_root.rotation.z, 0.0 if is_stun else sin(t * 0.9) * deg_to_rad(3.0), k)
+	# stunned on the deck: the hem rests on the floor instead of sinking into it (visual only; hitbox unchanged)
+	var lift := 0.45 if is_stun and phase == 1 else 0.0
+	pose_root.position.y = lerpf(pose_root.position.y, 1.2 + lift, k)
+	head.rotation.x = lerp_angle(head.rotation.x, deg_to_rad(30.0) if is_stun else 0.0, k)
+	# arms: aim each rigid arm so its hand reaches the pose's target (shoulder space)
+	for i in 2:
+		var rest: Vector3 = HAND_REST[i]
+		var target := rest
+		if is_stun:
+			target = Vector3(0.06 if i == 1 else -0.06, -1.0, 0.12)
+		elif phase == 2:
+			# both hands on the middle rope above the hood; each bell strike pulls it down 0.6 m in 0.25 s
+			var drop := 0.6 * (clampf(_pull / 0.25, 0.0, 1.0) if _pull < 0.25 else clampf(1.0 - (_pull - 0.25) / 0.6, 0.0, 1.0))
+			target = Vector3(0.0, 1.9 - drop, -0.12) - (SHOULDER[i] as Vector3)
+		elif i == 1:
+			# right arm: the baton strokes down 60 deg in 0.12 s on each beat, then rises back over the rest of the beat
+			var down := 0.0
+			if _stroke < 0.12:
+				down = _stroke / 0.12
+			else:
+				down = clampf(1.0 - (_stroke - 0.12) / maxf(_beat_len - 0.12, 0.1), 0.0, 1.0)
+			target = rest.rotated(Vector3(0.3, 0, 1).normalized(), -deg_to_rad(60.0) * down)
+		var q := Quaternion(rest.normalized(), target.normalized())
+		var kk := 1.0 if (i == 1 and _stroke < 0.12 and not is_stun and phase != 2) else k * 1.5
+		_arm_q[i] = _arm_q[i].slerp(q, clampf(kk, 0.0, 1.0))
+		wings[i].quaternion = _arm_q[i]
+	# book shuts while stunned (pages together), open 130 deg otherwise
+	for i in 2:
+		var sx := -1.0 if i == 0 else 1.0
+		pages[i].rotation.y = lerp_angle(pages[i].rotation.y, deg_to_rad(90.0 if is_stun else 25.0) * -sx, k)
+	# stole streams behind on a dive; the hem lags behind the motion
+	for st in stoles:
+		st.rotation.x = lerp_angle(st.rotation.x, deg_to_rad(45.0) if diving else sin(t * 1.7) * deg_to_rad(3.0), k)
+	var fwd := body_root.global_transform.basis.z
+	var v_fwd := velocity.dot(fwd)
+	hem.rotation.x = lerp_angle(hem.rotation.x, clampf(v_fwd * 0.05, -0.5, 0.5) + sin(t * 2.1) * 0.05, k)
+	# ropes: from the anchors straight up; in phase 3 (the floor gave way) they have snapped: 0.8 m frayed stubs
+	var snapped := phase >= 3
+	for i in ropes.size():
+		var rp := ropes[i]
+		rp.global_position = pose_root.global_transform * (ROPE_AT[i] as Vector3)
+		rp.global_rotation = Vector3.ZERO
+		(rp.get_node("Line") as Node3D).scale.y = ROPE_STUB if snapped else ROPE_LEN
+		_frays[i].visible = snapped
 
 func _think(delta: float) -> void:
 	if hold or find_player() == null:

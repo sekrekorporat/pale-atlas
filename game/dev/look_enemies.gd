@@ -132,25 +132,25 @@ func _physics_process(_d: float) -> void:
 			smudge.pattern = 2
 		88: _shot("smudge_tell")
 		95: _look(Vector3(-30, 2.6, 0), Vector3(2.5, 4.5, 7.5))
-		110: _shot("moth_top")
+		110: _shot("boss_top")
 		111: _look(Vector3(-30, 2.6, 0), Vector3(0.0, 0.6, 8.0))
-		120: _shot("moth_front")
+		120: _shot("boss_front")
 		121: _look(Vector3(-30, 2.8, 0.3), Vector3(-1.6, 1.6, 3.2))
-		130: _shot("moth_close")
+		130: _shot("boss_close")
 		131:
 			moth.telegraph(5.0)
 			_look(Vector3(-30, 2.6, 0), Vector3(-3.5, 3.5, 6.0))
-		140: _shot("moth_tell")
+		140: _shot("boss_tell")
 		141:
 			moth._tell = 0.0
 			moth.health.invulnerable = false
 			moth.health.hp = moth.health.max_hp * 0.4
 			moth._on_damaged(1.0, null)
-		150: _shot("moth_hurt")
+		150: _shot("boss_hurt")
 		151:
 			moth.health.hp = 0.0
 			moth.set_dissolve(0.45)
-		158: _shot("moth_dissolve")
+		158: _shot("boss_dissolve")
 		160:
 			_shot("end")
 			get_tree().quit()
