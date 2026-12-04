@@ -37,7 +37,7 @@ const SOUNDS := {
 	"flare": ["flare.ogg"],
 	"burn_away": ["burn_away.ogg"],
 	"step_stone": ["step_stone_1.ogg", "step_stone_2.ogg", "step_stone_3.ogg"],
-	"step_grass": ["step_grass_1.ogg", "step_grass_2.ogg", "step_grass_3.ogg"],
+	"step_grass": ["step_grass_1.ogg", "step_grass_2.ogg"],
 }
 ## Per-id trim in dB on top of the file's own level (files are mastered: swings/steps -26, hits/hurt/flare/burn -20
 ## LUFS short-term max).

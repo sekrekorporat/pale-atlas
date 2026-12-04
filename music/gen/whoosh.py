@@ -5,7 +5,10 @@ Why: every Stable Audio Open Small swing take of rounds 13-14 (seeds 301-307) ca
 90 % of its energy below 320 Hz, nothing above 640 Hz), which is not a blade through air. A swish is broadband noise
 whose band sweeps up and back down while the blade passes the ear; that is what this builds.
 
-  whoosh.py <out.wav> <kind> <seed>      kind = light | heavy   -> 44.1 kHz mono float WAV (then build_sfx.py build)
+  whoosh.py <out.wav> <kind> <seed>      kind = light | heavy | roll   -> 44.1 kHz mono float WAV (then build_sfx.py build)
+
+roll (Teo's dodge roll, a coat brushing the ground): a wide, flat, low sweep plus a grainy rustle (the amplitude is
+modulated by low-passed noise, 6-40 Hz), so it reads as cloth, not as a blade.
 
 Method: white noise -> STFT -> each frame multiplied by a log-frequency Gaussian band centred on fc(t) (a rise-peak-fall
 sweep) -> ISTFT -> amplitude envelope (fast rise, longer tail) -> a little air above the band (a 2nd, wider, quieter
@@ -22,6 +25,7 @@ KINDS = {
     # length s, sweep start/peak/end Hz, band width (octaves, sigma), peak time (share of length), air level
     'light': dict(dur=0.34, f0=600.0, f1=2300.0, f2=900.0, width=0.62, tpk=0.42, air=0.35, body=0.0),
     'heavy': dict(dur=0.58, f0=280.0, f1=1500.0, f2=420.0, width=0.65, tpk=0.47, air=0.25, body=0.45),
+    'roll': dict(dur=0.46, f0=450.0, f1=1000.0, f2=520.0, width=1.0, tpk=0.30, air=0.55, body=0.30, grain=0.75),
 }
 
 
@@ -51,6 +55,9 @@ def make(kind, seed):
     body = k['body'] * np.exp(-0.5 * ((lf - np.log2(fc * 0.45)[None, :]) / 0.8) ** 2)
     _, y = signal.istft(Z * (band + air + body), SR, nperseg=nper, noverlap=nper - 128)
     y = y[:n]
+    if k.get('grain'):  # cloth rustle: amplitude follows band-limited noise (6-40 Hz)
+        g = signal.sosfiltfilt(signal.butter(2, [6.0, 40.0], 'bandpass', fs=SR, output='sos'), rng.standard_normal(n))
+        y = y * np.clip(1.0 + k['grain'] * g / max(np.abs(g).max(), 1e-9), 0.1, None)
     # envelope: rise to the peak (blade nearest the ear), then a longer fall; 3 ms fade-in, clean tail
     m = int(k['dur'] * SR)
     u = np.linspace(0.0, 1.0, m)

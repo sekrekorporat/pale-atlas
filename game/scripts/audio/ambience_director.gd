@@ -27,7 +27,7 @@ const BEDS := {
 	"hub": {"a": "amb_hub_a.ogg", "b": "amb_hub_b.ogg"},
 }
 # No "belfry" bed yet (art12b): all 8 generated belfry takes rang the bell (strikes/peals = notes), so none passed the bed
-# gate. The belfry scene still maps to area "belfry": entering it fades the outside bed out to silence. Add the entry
+# gate; art14b: 0 of 12 drip / wind takes passed either (low knocks = strike onsets, clicks > 5/min). The belfry scene still maps to area "belfry": entering it fades the outside bed out to silence. Add the entry
 # here when a bed passes.
 ## Layer levels inside a bed (each file is mastered to the same loudness; layer b is the quieter second layer).
 const LAYER_DB := {"a": 0.0, "b": -6.0}

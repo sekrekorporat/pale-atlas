@@ -91,7 +91,9 @@ Same runner (`sao_gen_run.py --jobs`, ONNX, CPU, steps 8), queued through heavyq
 | `sfx/hit_pale.ogg` | hit_pale seed 308, 3 s | "a single dull chalky thud, a wooden stick hitting a sack of chalk powder, short impact with a puff of dust, close, dry, no music" | alimiter 0.2, build_sfx -20 | ST max -34.6, TP -2.0, 0.15 s |
 | `sfx/hurt_teo.ogg` | hurt_teo seed 311, 3 s | "a single muffled punch to a padded leather coat, short body impact, close, dry, no voice, no music" | build_sfx -20 (limited copy failed the gate: pitched 0.8) | ST max -34.9, TP -2.2 |
 | `sfx/flare.ogg` | flare seed 315, 3 s | "a lantern flame flaring up with a soft fiery whoosh and a few crackles, close, no music" | alimiter 0.5, build_sfx -22.4 (keeps TP under -2 after Vorbis) | ST max -22.5, TP -2.8, 1.29 s |
-| `sfx/swing_light_1/2.ogg`, `sfx/swing_heavy.ogg` | NOT generated: `whoosh.py` seeds 903 / 901 / 953 | - | build_sfx -26 | ST max -26.2 / -26.3 / -26.3 |
+| `sfx/swing_light_1/2.ogg`, `sfx/swing_heavy.ogg` | NOT generated: `whoosh.py` light 903 / 901, heavy 953 | - | build_sfx -26 | ST max -26.2 / -26.3 / -26.3 |
+| `sfx/roll_cloth.ogg` | NOT generated: `whoosh.py roll` seed 971 | - | build_sfx -26 | ST max -26.2, TP -4.2, 0.46 s |
+| `sfx/step_grass_1/2.ogg` | step_grass seeds 327 / 326, 2 s | (prompt in `jobs_h2_orig.json`, side_b_work) | build_sfx -26 (TP cap) | ST max -30.0 / -36.3 |
 
 - Shimmer seeds 201 (no onset) and 202 (a train of onsets) failed the stinger gate.
 - Swings: all 7 SAO takes (seeds 301-307) failed the "pitched" test. Local-prominence analysis shows no real tone in
@@ -102,6 +104,13 @@ Same runner (`sao_gen_run.py --jobs`, ONNX, CPU, steps 8), queued through heavyq
 - hit / hurt are single 0.1-0.2 s transients: TP <= -2 dBTP caps them about 15 dB under the -20 LUFS short-term
   target, and limiting does not raise a 0.15 s event's short-term loudness. They ship quiet; a longer, fuller take is
   the fix (not a gain trim, which would clip).
-- burn_away: 0 of 2 takes passed (swirl 12-16 dB). roll_cloth and the footsteps: see side_b.md of iter 14.
+- burn_away: 0 of 2 takes passed (swirl 12-16 dB). roll_cloth: SAO seeds 320-321 failed (pitched 0.62 / 0.75), so
+  `whoosh.py roll` (wide low sweep + a 6-40 Hz grain rustle) made it; 3 of 3 pass. step_stone: seeds 323-324 failed
+  (3 steps per take = "melody"), stays silent. step_grass: 2 of 2 pass, SOUNDS trimmed to 2 variants.
+- Belfry bed: NOT built. 0 of 12 takes passed gate_amb13 belfry: seeds 211-217 ("flooded stone tower, slow water
+  drips", 211 at 11 s, 212-217 at 8 s because 11 s decodes need > 2200 MB) and 221-225 (a new prompt, "tall empty stone
+  tower at night, cold still air, soft low wind through high window openings, faint distant rumble, quiet room tone").
+  All have low-band onsets (1-13 per take) and 22-1065 clicks/min (limit 5); a transient smoother
+  (side_b_work/detransient.py) did not bring any take under the gate.
 
 `whoosh.py <out.wav> <light|heavy> <seed>`: 44.1 kHz float WAV with 0.1 s of silence first (build_sfx cuts it).
