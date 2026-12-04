@@ -8,5 +8,6 @@ uniform vec3 deep_col : source_color = vec3(0.16, 0.18, 0.20); // #292e33, wet b
 void fragment() {
 	float f = pow(1.0 - clamp(dot(normalize(VIEW), NORMAL), 0.0, 1.0), 3.0);
 	ALBEDO = mix(deep_col, sky_col, clamp(0.25 + 0.75 * f, 0.0, 1.0));
-	ALPHA = smoothstep(0.0, 0.35, COLOR.a) * mix(0.55, 0.90, f);
+	// art11 call: spec smoothstep(0.0, 0.35) left the rim crisp in look.sh belfry (only ~10 % of the radius faded)
+	ALPHA = smoothstep(0.0, 1.0, COLOR.a) * mix(0.55, 0.90, f);
 }
