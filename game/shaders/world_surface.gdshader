@@ -1,0 +1,80 @@
+// World kit surface (art05). One PBR set (albedo with roughness in alpha + OpenGL normal map) laid onto any hard
+// surface without UVs: the pattern follows the face itself (rows run level on walls, across the slope on roofs,
+// north-up on floors), at a fixed size in metres, whatever the model's scale or turn. On top: darker toward the
+// ground (cheap ambient occlusion and splash dirt), slow brightness drift so repeats do not show, moss on low and
+// sheltered parts, and the Pale: west of `pale_x` everything drains to paper white.
+shader_type spatial;
+
+uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform float tile = 0.5;
+uniform vec3 tint : source_color = vec3(1.0);
+uniform float rough_mul = 1.0;
+uniform float normal_depth = 1.0;
+uniform float grime = 0.3;
+uniform float grime_height = 1.2;
+uniform float macro = 0.2;
+uniform float moss = 0.0;
+uniform float turn = 0.0;
+uniform float pale_x = -100000.0;
+uniform float pale_w = 14.0;
+
+varying vec3 wpos;
+varying vec3 wnrm;
+
+float hash(vec2 p) {
+	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+
+float vnoise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+
+void vertex() {
+	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	wnrm = normalize(MODEL_NORMAL_MATRIX * NORMAL);
+}
+
+void fragment() {
+	// The true face normal (from the surface itself), so smooth-shaded kit pieces still get a flat, unsmeared pattern.
+	vec3 n = normalize(cross(dFdx(wpos), dFdy(wpos)));
+	if (dot(n, wnrm) < 0.0) {
+		n = -n;
+	}
+	vec3 down = vec3(0.0, -1.0, 0.0) + n * n.y;
+	float len = length(down);
+	vec3 side = vec3(1.0, 0.0, 0.0);
+	if (len < 0.12) {
+		down = vec3(0.0, 0.0, 1.0);
+	} else {
+		down /= len;
+		side = normalize(cross(n, down));
+	}
+	vec2 uv = vec2(dot(wpos, side), dot(wpos, down)) * tile;
+	vec3 tng = side;
+	vec3 bin = -down;
+	if (turn > 0.5) {
+		uv = uv.yx;
+		tng = down;
+		bin = -side;
+	}
+	vec4 a = texture(albedo_tex, uv);
+	float m = vnoise(wpos.xz * 0.31 + wpos.y * 0.17) * 0.65 + vnoise(wpos.xz * 1.3 + wpos.y * 0.9) * 0.35;
+	vec3 col = a.rgb * tint * (1.0 + (m - 0.5) * 2.0 * macro);
+	float low = 1.0 - smoothstep(0.0, grime_height, wpos.y);
+	col *= 1.0 - grime * low * (0.6 + 0.4 * m);
+	float mossy = moss * clamp(low * 0.7 + max(n.y, 0.0) * 0.5 + (m - 0.5) * 0.9, 0.0, 1.0);
+	col = mix(col, vec3(0.16, 0.2, 0.09) * (0.6 + a.g), mossy * 0.8);
+	float pale = 1.0 - smoothstep(pale_x - pale_w, pale_x, wpos.x + (m - 0.5) * 3.0);
+	col = mix(col, vec3(0.94, 0.93, 0.9), pale * 0.92);
+	ALBEDO = col;
+	ROUGHNESS = clamp(mix(a.a * rough_mul, 1.0, max(mossy, pale)), 0.05, 1.0);
+	METALLIC = 0.0;
+	NORMAL_MAP = texture(normal_tex, uv).rgb;
+	NORMAL_MAP_DEPTH = normal_depth * (1.0 - pale);
+	TANGENT = normalize((VIEW_MATRIX * vec4(tng, 0.0)).xyz);
+	BINORMAL = normalize((VIEW_MATRIX * vec4(bin, 0.0)).xyz);
+}

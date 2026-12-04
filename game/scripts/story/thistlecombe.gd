@@ -1,5 +1,6 @@
-## Thistlecombe hub (SPEC S1, docs/STORY.md "Village"). Greybox built in code: a ring of flint cottages around a dry
-## well on a chalk hill, washing lines, Mirela's map shop, a fence on the west edge that fades into white (the Pale).
+## Thistlecombe hub (SPEC S1, docs/STORY.md "Village"): timber houses around a dry well on a chalk hill, washing
+## lines, Mirela's map shop, a fence on the west road that fades into white (the Pale). The set itself is built by
+## scripts/world/thistlecombe_set.gd (art05); this script owns the people, the talk and the quests.
 ## NPCs (group "npcs"): Mirela (hands over the lantern, starts the main quest), Oona the well-keeper (boat-bell side
 ## quest), two children playing "Pale tag" (one can't remember the word "river"). Talk with F / pad A within 2.6 m.
 ## Quest log (top right) reads Save flags. The west road (x < -30) leads to Saltgrass Downs (main.tscn) once Teo has
@@ -89,60 +90,15 @@ func _mat(c: Color, alpha := 1.0) -> StandardMaterial3D:
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	return m
 
-func _box(pos: Vector3, size: Vector3, c: Color, collide := true, alpha := 1.0) -> CSGBox3D:
-	var b := CSGBox3D.new()
-	b.size = size
-	b.position = pos
-	b.use_collision = collide
-	b.material = _mat(c, alpha)
-	add_child(b)
-	return b
-
 func _build_world() -> void:
-	var village := Node3D.new()
-	village.name = "Village"
-	add_child(village)
-	_box(Vector3(0, -0.5, 0), Vector3(90, 1, 70), Color(0.36, 0.4, 0.3)) # grass over chalk
-	_box(Vector3(-20, 0.01, 0), Vector3(30, 0.02, 3), Color(0.6, 0.58, 0.52), false) # west road
-	# Ring of cottages around the well (radius 11), doors facing in; the map shop is the NE one.
-	for i in 7:
-		var a := TAU * i / 7.0 + 0.3
-		var p := Vector3(cos(a) * 12.5, 0, sin(a) * 12.5)
-		if p.x < -8 and abs(p.z) < 5:
-			continue # leave the west road open
-		var h := _box(p + Vector3(0, 1.6, 0), Vector3(5, 3.2, 4.2), Color(0.38, 0.37, 0.36))
-		h.rotation.y = -a + PI / 2
-		var roof := _box(p + Vector3(0, 3.6, 0), Vector3(5.6, 0.8, 4.8), Color(0.3, 0.26, 0.24), false)
-		roof.rotation.y = h.rotation.y
-	# Mirela's map shop sign + bench (the bench matters later).
-	_box(Vector3(6, 2.6, -9.6), Vector3(1.6, 0.6, 0.1), Color(0.85, 0.82, 0.72), false)
-	_box(Vector3(8.5, 0.25, -7.5), Vector3(1.8, 0.5, 0.5), Color(0.38, 0.3, 0.22))
-	# Dry well.
-	var well := CSGCylinder3D.new()
-	well.radius = 1.3
-	well.height = 1.0
-	well.sides = 10
-	well.position = Vector3(0, 0.5, 0)
-	well.use_collision = true
-	well.material = _mat(Color(0.47, 0.45, 0.42))
-	add_child(well)
-	_box(Vector3(0, 1.8, 0), Vector3(2.8, 0.15, 0.15), Color(0.3, 0.25, 0.2), false)
-	# Washing lines with pale sheets.
-	for z in [-3.5, -7.5]: # behind the well, not between Teo and the camera at the start
-		_box(Vector3(-2, 2.2, z), Vector3(7, 0.03, 0.03), Color(0.2, 0.2, 0.2), false)
-		for k in 4:
-			_box(Vector3(-4.5 + k * 1.7, 1.75, z), Vector3(1.1, 0.85, 0.04), Color(0.92, 0.9, 0.84), false)
-	# West fence fading into the Pale: posts lose colour and alpha towards the edge.
-	for k in 14:
-		var t := k / 13.0
-		var c := Color(0.32, 0.27, 0.22).lerp(Color(1, 1, 1), t)
-		_box(Vector3(-16 - k * 1.1, 0.6, 2.4), Vector3(0.15, 1.2, 0.15), c, false, 1.0 - t * 0.85)
-		_box(Vector3(-16 - k * 1.1, 0.6, -2.4), Vector3(0.15, 1.2, 0.15), c, false, 1.0 - t * 0.85)
-	_box(Vector3(-40, 1.5, 0), Vector3(18, 3, 60), Color(1, 1, 1), false, 0.55) # the blank beyond
-	# Low walls so Teo stays on the hill (north, south, east).
-	_box(Vector3(0, 0.5, -34), Vector3(90, 1, 1), Color(0.5, 0.49, 0.46))
-	_box(Vector3(0, 0.5, 34), Vector3(90, 1, 1), Color(0.5, 0.49, 0.46))
-	_box(Vector3(44, 0.5, 0), Vector3(1, 1, 70), Color(0.5, 0.49, 0.46))
+	# Art pass iteration 5 ("World A"): the whole set (ground, houses, well, stalls, fences, trees, grass, sky and
+	# light) is built by scripts/world/thistlecombe_set.gd from the CC0 kit. Same footprint as the old greybox.
+	ThistlecombeSet.build(self)
+	var info := get_node_or_null("../HUD/Info") as Label
+	if info: # dark text was for the old white sky
+		info.add_theme_color_override("font_color", Color(0.97, 0.95, 0.9))
+		info.add_theme_color_override("font_outline_color", Color(0.08, 0.08, 0.1))
+		info.add_theme_constant_override("outline_size", 5)
 
 func _make_npc(npc_name: String, pos: Vector3, c: Color) -> void:
 	var n := Node3D.new()
@@ -195,7 +151,9 @@ func _build_ui() -> void:
 	quest_log = Label.new()
 	quest_log.position = Vector2(930, 16)
 	quest_log.add_theme_font_size_override("font_size", 15)
-	quest_log.add_theme_color_override("font_color", Color(0.15, 0.15, 0.17))
+	quest_log.add_theme_color_override("font_color", Color(0.97, 0.95, 0.9))
+	quest_log.add_theme_color_override("font_outline_color", Color(0.08, 0.08, 0.1))
+	quest_log.add_theme_constant_override("outline_size", 5)
 	ui.add_child(quest_log)
 	_refresh_log()
 

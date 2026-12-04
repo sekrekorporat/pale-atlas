@@ -1,0 +1,404 @@
+## The Thistlecombe set (art pass iteration 5, "World A"): everything you see in the hub that is not a person.
+## Rolling ground with a painted cobble / dirt / grass blend, timber houses round the well (lit windows), market
+## stalls, cart, barrels, lanterns, washing lines, fences down the west road that drain into the Pale, dry-stone
+## boundary walls, trees, bushes, swaying grass and wildflowers, an overcast sky with a low warm sun and haze.
+## All in code from the CC0 kit (WorldKit). Gameplay footprint is the same as the greybox: flat ground, a well at
+## the origin, walls at z = +-34 and x = 44, the west road open along z = 0.
+class_name ThistlecombeSet
+extends RefCounted
+
+const TERRAIN := preload("res://shaders/world_terrain.gdshader")
+const FLOWER := preload("res://shaders/world_flower.gdshader")
+const VEIL := preload("res://shaders/world_veil.gdshader")
+const PALE_X := -22.0
+const PALE_W := 12.0
+const MASK_RECT := Rect2(-56, -48, 112, 96)
+const MASK_PX := Vector2i(224, 192)
+
+## piece, position, extra yaw (deg; 0 = door towards the well), size, style
+const HOUSES := [
+	["house_1", Vector3(11.5, 0, -13.5), 0.0, 2.6, {"roof": "slate", "lit": true}], # Mirela's map shop
+	["house_2", Vector3(-2.5, 0, -19.5), 0.0, 2.6, {"roof": "thatch", "lit": true, "plaster": Color(1.16, 1.08, 0.94)}],
+	["house_3", Vector3(-15.5, 0, -13.0), 0.0, 2.6, {}],
+	["house_1", Vector3(-15.0, 0, 13.0), 0.0, 2.6, {"roof": "thatch", "lit": true, "plaster": Color(1.2, 1.1, 0.98)}],
+	["house_2", Vector3(0.5, 0, 20.0), 0.0, 2.6, {"roof": "slate", "lit": true}],
+	["house_4", Vector3(14.0, 0, 14.5), 0.0, 2.6, {}],
+	["bell_tower", Vector3(21.0, 0, 1.5), 0.0, 2.4, {"roof": "slate", "lit": true}],
+	["house_2", Vector3(27.0, 0, -14.0), 20.0, 2.6, {"roof": "thatch", "lit": false, "plaster": Color(1.1, 1.05, 0.96)}],
+	["house_1", Vector3(27.5, 0, 15.5), -15.0, 2.6, {"roof": "slate", "lit": true, "plaster": Color(1.14, 1.1, 1.0)}],
+	["house_1", Vector3(-9.0, 0, 30.0), 10.0, 2.4, {"roof": "thatch", "lit": false}],
+]
+
+static var _noise: FastNoiseLite
+
+static func _n(x: float, z: float) -> float:
+	if _noise == null:
+		_noise = FastNoiseLite.new()
+		_noise.seed = 41
+		_noise.frequency = 0.05
+	return _noise.get_noise_2d(x, z)
+
+static func _seg(p: Vector2, a: Vector2, b: Vector2) -> float:
+	var ab := b - a
+	var t := clampf((p - a).dot(ab) / ab.length_squared(), 0.0, 1.0)
+	return p.distance_to(a + ab * t)
+
+## What the ground is at a spot: x = cobbles, y = trodden dirt, z = shade (under eaves and walls). 0..1 each.
+static func ground_at(x: float, z: float) -> Vector3:
+	var p := Vector2(x, z)
+	var wob := _n(x * 3.0, z * 3.0) * 1.2
+	var d := p.length() + wob
+	var cobble := 1.0 - smoothstep(9.3, 10.6, d)
+	cobble = maxf(cobble, 1.0 - smoothstep(2.2, 3.4, _seg(p, Vector2(5, -7), Vector2(9.5, -11.5)) + wob * 0.5))
+	var dirt := 1.0 - smoothstep(11.6, 13.8, d)
+	dirt = maxf(dirt, 1.0 - smoothstep(1.5, 2.6, _seg(p, Vector2(-9, 0), Vector2(-70, 0)) + wob * 0.6))
+	var shade := 0.0
+	for h in HOUSES:
+		var c := Vector2(h[1].x, h[1].z)
+		var door := c * (1.0 - 4.2 / c.length())
+		dirt = maxf(dirt, 1.0 - smoothstep(0.7, 1.5, _seg(p, c.normalized() * 11.0, door) + wob * 0.4))
+		shade = maxf(shade, 1.0 - smoothstep(3.6, 5.6, p.distance_to(c)))
+	return Vector3(cobble, dirt, shade)
+
+static func _height(x: float, z: float) -> float:
+	# Flat where Teo walks; beyond the walls the downs roll away and rise. West (the Pale) stays low and blank.
+	var out := maxf(maxf(absf(z) - 36.0, x - 46.0), maxf(-x - 50.0, 0.0) * 0.4)
+	if out <= 0.0:
+		return 0.0
+	var k := smoothstep(0.0, 70.0, out)
+	var roll := _n(x * 0.35, z * 0.35) * 0.5 + 0.5
+	var west := smoothstep(-30.0, -70.0, x)
+	return k * (3.0 + roll * 26.0 * k) * (1.0 - west * 0.85) - smoothstep(0.0, 12.0, out) * 1.2 * (1.0 - k)
+
+static func build(root: Node3D) -> Node3D:
+	WorldKit.pale_x = PALE_X
+	WorldKit.pale_w = PALE_W
+	var set_root := Node3D.new()
+	set_root.name = "Village"
+	root.add_child(set_root)
+	_ground(set_root)
+	_houses(set_root)
+	_props(set_root)
+	_green(set_root)
+	_grass(set_root)
+	_light(root)
+	return set_root
+
+static func _ground(root: Node3D) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var half := 168.0
+	var cells := 84
+	var step := half * 2.0 / cells
+	for iz in cells:
+		for ix in cells:
+			var x0 := -half + ix * step
+			var z0 := -half + iz * step
+			var c := [Vector3(x0, 0, z0), Vector3(x0 + step, 0, z0), Vector3(x0 + step, 0, z0 + step), Vector3(x0, 0, z0 + step)]
+			for k in 4:
+				c[k].y = _height(c[k].x, c[k].z)
+			for k in [0, 1, 2, 0, 2, 3]:
+				st.add_vertex(c[k])
+	st.index()
+	st.generate_normals()
+	var mi := MeshInstance3D.new()
+	mi.name = "Ground"
+	mi.mesh = st.commit()
+	var img := Image.create(MASK_PX.x, MASK_PX.y, false, Image.FORMAT_RGB8)
+	for py in MASK_PX.y:
+		for px in MASK_PX.x:
+			var g := ground_at(MASK_RECT.position.x + (px + 0.5) * MASK_RECT.size.x / MASK_PX.x, MASK_RECT.position.y + (py + 0.5) * MASK_RECT.size.y / MASK_PX.y)
+			img.set_pixel(px, py, Color(g.x, g.y, g.z))
+	var m := ShaderMaterial.new()
+	m.shader = TERRAIN
+	m.set_shader_parameter("mask_tex", ImageTexture.create_from_image(img))
+	m.set_shader_parameter("mask_rect", Vector4(MASK_RECT.position.x, MASK_RECT.position.y, MASK_RECT.size.x, MASK_RECT.size.y))
+	for s in ["grass", "dirt", "cobble"]:
+		m.set_shader_parameter(s + "_tex", WorldKit.tex(s + "_ar"))
+		m.set_shader_parameter(s + "_n", WorldKit.tex(s + "_n"))
+	m.set_shader_parameter("grass_tint", Vector3(0.74, 0.86, 0.5))
+	m.set_shader_parameter("dirt_tint", Vector3(0.95, 0.88, 0.76))
+	m.set_shader_parameter("cobble_tint", Vector3(0.92, 0.9, 0.86))
+	m.set_shader_parameter("pale_x", PALE_X)
+	m.set_shader_parameter("pale_w", PALE_W)
+	mi.material_override = m
+	root.add_child(mi)
+	var body := StaticBody3D.new()
+	body.name = "GroundBody"
+	body.collision_layer = Layers.bit(Layers.WORLD)
+	var cs := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(400, 1, 400)
+	cs.shape = shape
+	body.add_child(cs)
+	root.add_child(body)
+	body.position = Vector3(0, -0.5, 0)
+	# Boundary: dry-stone walls north, south and east (same lines as the greybox walls).
+	WorldKit.stone_wall(root, Vector3(-45, 0, -34), Vector3(44.5, 0, -34), 1.05)
+	WorldKit.stone_wall(root, Vector3(-45, 0, 34), Vector3(44.5, 0, 34), 1.05)
+	WorldKit.stone_wall(root, Vector3(44, 0, -34), Vector3(44, 0, 34), 1.05)
+	# The blank beyond the west road: a soft white curtain, so the road ends in nothing.
+	var veil := ShaderMaterial.new()
+	veil.shader = VEIL
+	for k in 3:
+		var q := QuadMesh.new()
+		q.size = Vector2(260, 36)
+		var mi2 := MeshInstance3D.new()
+		mi2.name = "PaleVeil"
+		mi2.mesh = q
+		mi2.material_override = veil
+		mi2.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(mi2)
+		mi2.position = Vector3(-36.0 - k * 5.0, 17.5, 0)
+		mi2.rotation.y = PI / 2
+
+static func _houses(root: Node3D) -> void:
+	for h in HOUSES:
+		var p: Vector3 = h[1]
+		var style: Dictionary = h[4].duplicate()
+		style["shrink"] = 0.84
+		var yaw := rad_to_deg(atan2(-p.x, -p.z)) + float(h[2])
+		var n := WorldKit.spawn(root, h[0], p, yaw, h[3], style)
+		if n:
+			n.add_to_group("houses")
+
+static func _sign(root: Node3D, pos: Vector3, yaw_deg: float, text: String) -> void:
+	var s := Node3D.new()
+	s.name = "ShopSign"
+	root.add_child(s)
+	s.position = pos
+	s.rotation.y = deg_to_rad(yaw_deg)
+	var wood := WorldKit.surface("beam", 0.7, Color(0.8, 0.74, 0.68), {"grime": 0.3})
+	WorldKit.post(s, 0.08, 2.9, wood, Vector3.ZERO)
+	WorldKit.box(s, Vector3(1.3, 0.07, 0.07), wood, Vector3(0.6, 2.8, 0))
+	WorldKit.box(s, Vector3(1.0, 0.62, 0.05), WorldKit.surface("planks", 0.9, Color(1.15, 1.08, 0.92), {"grime": 0.1}), Vector3(0.7, 2.4, 0))
+	for side in [-1.0, 1.0]:
+		var l := Label3D.new()
+		l.text = text
+		l.font_size = 64
+		l.pixel_size = 0.005
+		l.modulate = Color(0.2, 0.14, 0.1)
+		l.outline_size = 0
+		l.position = Vector3(0.7, 2.4, 0.03 * side)
+		l.rotation.y = 0.0 if side > 0 else PI
+		s.add_child(l)
+
+static func _props(root: Node3D) -> void:
+	WorldKit.spawn(root, "well", Vector3.ZERO, -110.0, 2.4, {"cloth": Color(0.5, 0.26, 0.2), "shrink": 0.85})
+	WorldKit.spawn(root, "marketstand_1", Vector3(11.0, 0, 5.0), -65.0, 2.6, {"roof": "cloth", "cloth": Color(0.6, 0.27, 0.2)})
+	WorldKit.spawn(root, "marketstand_1", Vector3(-8.8, 0, -8.2), 47.0, 2.6, {"roof": "cloth", "cloth": Color(0.3, 0.38, 0.5)})
+	WorldKit.spawn(root, "cart", Vector3(-11.0, 0, 7.0), 70.0, 3.0, {})
+	WorldKit.spawn(root, "bench_1", Vector3(9.8, 0, -5.6), -62.0, 3.0, {})
+	for b in [Vector3(9.6, 0, -10.6), Vector3(10.4, 0, -10.0), Vector3(12.9, 0, 2.6), Vector3(-10.9, 0, -6.2), Vector3(-1.8, 0, 14.2)]:
+		WorldKit.spawn(root, "barrel", b, b.x * 37.0, 3.6, {})
+	for c in [Vector3(13.6, 0, 3.4), Vector3(13.2, 0, 4.3), Vector3(-10.2, 0, -5.4), Vector3(-2.7, 0, 14.6), Vector3(12.2, 0, 10.2)]:
+		WorldKit.spawn(root, "crate", c, c.z * 23.0, 4.2, {})
+	WorldKit.spawn(root, "crate", Vector3(13.4, 0.67, 3.8), 31.0, 3.6, {"collide": false})
+	for h in [Vector3(-12.6, 0, 8.6), Vector3(-13.3, 0, 7.8), Vector3(-12.9, 0.62, 8.2), Vector3(15.5, 0, 10.4)]:
+		WorldKit.spawn(root, "hay", h, h.x * 19.0, 5.0, {"collide": h.y < 0.1})
+	for l in [[Vector3(3.0, 0, -11.0), -70.0], [Vector3(-9.6, 0, -3.5), 20.0], [Vector3(-9.6, 0, 3.5), -20.0], [Vector3(5.5, 0, 10.8), 110.0], [Vector3(12.6, 0, -1.6), 190.0]]:
+		WorldKit.lantern_post(root, l[0], l[1])
+	_sign(root, Vector3(8.4, 0, -11.6), 140.0, "MAPS")
+	WorldKit.washing_line(root, Vector3(-10.5, 0, -10.0), Vector3(-5.5, 0, -13.6), 4)
+	WorldKit.washing_line(root, Vector3(5.0, 0, 14.0), Vector3(10.5, 0, 11.5), 4)
+	# The west road: fences both sides, running out into the Pale (their wood drains to white with the ground).
+	var x := -11.5
+	while x > -42.0:
+		for z in [-2.8, 2.8]:
+			WorldKit.spawn(root, "fence", Vector3(x, 0, z + 0.12 * sin(x * 1.7)), 2.0 * sin(x * 2.3), 3.0, {"collide": false})
+		x -= 2.37
+	for r in [[Vector3(-13.5, 0, -4.6), 1.6], [Vector3(16.5, 0, -6.5), 1.2], [Vector3(6.5, 0, 26.0), 2.2], [Vector3(-24.0, 0, -22.0), 2.6], [Vector3(33.0, 0, 3.0), 2.0], [Vector3(-20.0, 0, 24.0), 1.8]]:
+		WorldKit.spawn(root, "rock_moss_2" if int(r[0].x) % 2 == 0 else "rock_1", r[0], r[0].z * 31.0, r[1], {})
+
+static func _free_spot(p: Vector3, margin: float) -> bool:
+	if p.x < -8.0 and absf(p.z) < 6.5:
+		return false
+	for h in HOUSES:
+		if Vector2(p.x - h[1].x, p.z - h[1].z).length() < 5.2 + margin:
+			return false
+	return true
+
+static func _green(root: Node3D) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 505
+	var kinds := ["commontree_1", "commontree_3", "commontree_3"]
+	var tints := [Color(0.78, 0.84, 0.62), Color(0.7, 0.8, 0.55), Color(0.86, 0.84, 0.58), Color(0.66, 0.78, 0.6)]
+	var placed: Array[Vector3] = []
+	var tries := 0
+	while placed.size() < 46 and tries < 900:
+		tries += 1
+		var a := rng.randf() * TAU
+		var r := rng.randf_range(21.0, 78.0) if placed.size() >= 22 else rng.randf_range(20.0, 33.0)
+		var p := Vector3(cos(a) * r, 0, sin(a) * r * 0.85)
+		if p.x < -40.0 or not _free_spot(p, 2.0):
+			continue
+		if absf(absf(p.z) - 34.0) < 1.6 or absf(p.x - 44.0) < 1.6:
+			continue
+		var ok := true
+		for q in placed:
+			if q.distance_to(p) < 4.5:
+				ok = false
+				break
+		if not ok:
+			continue
+		p.y = _height(p.x, p.z) - 0.1
+		placed.append(p)
+		WorldKit.tree(root, kinds[rng.randi() % kinds.size()], p, rng.randf() * 360.0, rng.randf_range(2.6, 4.2), tints[rng.randi() % tints.size()])
+	var n := 0
+	tries = 0
+	while n < 34 and tries < 600:
+		tries += 1
+		var p := Vector3(rng.randf_range(-34, 42), 0, rng.randf_range(-33, 33))
+		var g := ground_at(p.x, p.z)
+		if g.x > 0.05 or g.y > 0.2 or p.length() < 13.0:
+			continue
+		# Bushes hug walls and house corners: keep the ones near a house or the boundary.
+		var near := absf(absf(p.z) - 34.0) < 3.0 or absf(p.x - 44.0) < 3.0
+		for h in HOUSES:
+			var d := Vector2(p.x - h[1].x, p.z - h[1].z).length()
+			if d < 4.6:
+				near = false
+				break
+			if d < 7.5:
+				near = true
+		if not near or (p.x < -8.0 and absf(p.z) < 4.0):
+			continue
+		n += 1
+		WorldKit.bush(root, "bush_1" if n % 2 == 0 else "bush_2", p, rng.randf() * 360.0, rng.randf_range(1.0, 1.7), tints[rng.randi() % tints.size()])
+
+static func _tuft_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for k in 3:
+		var a := k * PI / 3.0 + 0.2
+		var ax := Vector3(cos(a), 0, sin(a)) * 0.5
+		var c := [-ax, ax, ax + Vector3(0, 0.55, 0), -ax + Vector3(0, 0.55, 0)]
+		var uv := [Vector2(0, 1), Vector2(1, 1), Vector2(1, 0), Vector2(0, 0)]
+		for i in [0, 1, 2, 0, 2, 3]:
+			st.set_normal(Vector3.UP)
+			st.set_uv(uv[i])
+			st.set_color(Color(1, 1, 1, 1.0 - uv[i].y))
+			st.add_vertex(c[i])
+	return st.commit()
+
+static func _grass(root: Node3D) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 77
+	var xf: Array[Transform3D] = []
+	var cols: Array[Color] = []
+	var fl: Array[Transform3D] = []
+	var fcols: Array[Color] = []
+	var heads := [Color(0.96, 0.95, 0.9), Color(0.95, 0.82, 0.3), Color(0.62, 0.55, 0.9), Color(0.92, 0.6, 0.7), Color(0.96, 0.95, 0.9)]
+	var tries := 0
+	while xf.size() < 11000 and tries < 60000:
+		tries += 1
+		var p := Vector3(rng.randf_range(-38, 50), 0, rng.randf_range(-40, 40))
+		var g := ground_at(p.x, p.z)
+		if g.x > 0.25 or g.y > 0.3 or g.z > 0.75:
+			continue
+		p.y = _height(p.x, p.z)
+		var patch := _n(p.x * 2.2 + 90.0, p.z * 2.2) * 0.5 + 0.5
+		if rng.randf() > 0.35 + patch * 0.65:
+			continue
+		var s := rng.randf_range(0.7, 1.5) * (0.75 + patch * 0.5)
+		xf.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(0.8, 1.3), s)), p))
+		var v := rng.randf_range(0.8, 1.15)
+		cols.append(Color(v * (0.95 + patch * 0.2), v, v * 0.9, 1.0))
+		if patch > 0.55 and rng.randf() < 0.16 and fl.size() < 1300:
+			var fs := rng.randf_range(0.8, 1.3)
+			fl.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(fs, fs, fs)), p + Vector3(rng.randf_range(-0.4, 0.4), 0, rng.randf_range(-0.4, 0.4))))
+			fcols.append(heads[int(patch * 37.0 + rng.randf() * 1.3) % heads.size()])
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = _tuft_mesh()
+	mm.instance_count = xf.size()
+	for i in xf.size():
+		mm.set_instance_transform(i, xf[i])
+		mm.set_instance_color(i, cols[i])
+	var grass := MultiMeshInstance3D.new()
+	grass.name = "Grass"
+	grass.multimesh = mm
+	grass.material_override = WorldKit.foliage("grass_card", Color(0.62, 0.74, 0.38), 0.07, {"root_dark": 0.55, "cutoff": 0.35})
+	grass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	grass.custom_aabb = AABB(Vector3(-60, -2, -60), Vector3(130, 12, 120))
+	root.add_child(grass)
+	var quad := SurfaceTool.new()
+	quad.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var qc := [Vector3(-0.09, 0, 0), Vector3(0.09, 0, 0), Vector3(0.09, 0.52, 0), Vector3(-0.09, 0.52, 0)]
+	var quv := [Vector2(0, 1), Vector2(1, 1), Vector2(1, 0), Vector2(0, 0)]
+	for i in [0, 1, 2, 0, 2, 3]:
+		quad.set_normal(Vector3.UP)
+		quad.set_uv(quv[i])
+		quad.add_vertex(qc[i])
+	var fm := MultiMesh.new()
+	fm.transform_format = MultiMesh.TRANSFORM_3D
+	fm.use_colors = true
+	fm.mesh = quad.commit()
+	fm.instance_count = fl.size()
+	for i in fl.size():
+		fm.set_instance_transform(i, fl[i])
+		fm.set_instance_color(i, fcols[i])
+	var flowers := MultiMeshInstance3D.new()
+	flowers.name = "Flowers"
+	flowers.multimesh = fm
+	var fmat := ShaderMaterial.new()
+	fmat.shader = FLOWER
+	fmat.set_shader_parameter("pale_x", PALE_X)
+	fmat.set_shader_parameter("pale_w", PALE_W)
+	flowers.material_override = fmat
+	flowers.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	flowers.custom_aabb = grass.custom_aabb
+	root.add_child(flowers)
+
+## Sky, sun, haze and grade. Changes the scene's own WorldEnvironment and Sun (siblings of the hub node).
+static func _light(root: Node3D) -> void:
+	var scene := root.get_parent()
+	if scene == null:
+		return
+	var we := scene.get_node_or_null("WorldEnvironment") as WorldEnvironment
+	if we:
+		var env := Environment.new()
+		var sky_mat := PanoramaSkyMaterial.new()
+		sky_mat.panorama = WorldKit.tex("sky_overcast")
+		sky_mat.energy_multiplier = 1.0
+		var sky := Sky.new()
+		sky.sky_material = sky_mat
+		sky.radiance_size = Sky.RADIANCE_SIZE_64
+		env.background_mode = Environment.BG_SKY
+		env.sky = sky
+		env.sky_rotation = Vector3(0, deg_to_rad(120), 0)
+		env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+		env.ambient_light_energy = 0.9
+		env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+		env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+		env.tonemap_exposure = 1.0
+		env.tonemap_white = 5.0
+		env.glow_enabled = true
+		env.glow_intensity = 0.55
+		env.glow_strength = 0.95
+		env.glow_bloom = 0.04
+		env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
+		env.glow_hdr_threshold = 1.1
+		env.fog_enabled = true
+		env.fog_light_color = Color(0.74, 0.79, 0.84)
+		env.fog_density = 0.0045
+		env.fog_sky_affect = 0.25
+		env.fog_height = -4.0
+		env.fog_height_density = 0.02
+		env.adjustment_enabled = true
+		env.adjustment_contrast = 1.1
+		env.adjustment_saturation = 1.12
+		env.adjustment_brightness = 1.0
+		we.environment = env
+	var sun := scene.get_node_or_null("Sun") as DirectionalLight3D
+	if sun:
+		sun.rotation_degrees = Vector3(-36, 38, 0)
+		sun.light_color = Color(1.0, 0.9, 0.76)
+		sun.light_energy = 1.35
+		sun.shadow_enabled = true
+		sun.shadow_blur = 1.6
+		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+		sun.directional_shadow_max_distance = 70.0
+		sun.shadow_bias = 0.06
+		sun.shadow_normal_bias = 1.5

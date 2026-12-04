@@ -148,7 +148,7 @@ func _ready() -> void:
 
 	# --- two-shot beside a wall: the camera must take the free side instead of pressing into Teo's head ---
 	var spot_ok := false
-	for cand: Vector3 in [Vector3(0, 0, 0), Vector3(4, 0, 4), Vector3(-4, 0, 4), Vector3(4, 0, -4), Vector3(-4, 0, -4), Vector3(0, 0, 8), Vector3(8, 0, 0), Vector3(-8, 0, 0)]:
+	for cand: Vector3 in [Vector3(0, 0, 7), Vector3(-4, 0, -4), Vector3(4, 0, -4), Vector3(0, 0, 8), Vector3(7, 0, 0), Vector3(-7, 0, 0)]: # not the well itself (art05: it is a real well now)
 		player.global_position = cand + Vector3(0, 1, 0)
 		player.velocity = Vector3.ZERO
 		await _wait(25)
@@ -174,7 +174,7 @@ func _ready() -> void:
 		player.set_talk_focus(dummy)
 		await _wait(90)
 		var cam_dist := player.camera.global_position.distance_to(player.arm.global_position)
-		print("     two-shot beside a wall: side %.0f, camera %.2f m from Teo" % [player._talk_side, cam_dist])
+		print("     two-shot beside a wall: side %.0f, camera %.2f m from Teo at %s | + %s | - %s" % [player._talk_side, cam_dist, str(player.global_position), player.talk_spot_report(Player.TALK_ANGLE), player.talk_spot_report(-Player.TALK_ANGLE)])
 		check("two-shot takes the free side when a wall is beside Teo", player._talk_side == -1.0)
 		check("and the camera keeps its distance", cam_dist > 2.4)
 		player.set_talk_focus(null)
