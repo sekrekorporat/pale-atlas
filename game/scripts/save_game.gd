@@ -22,7 +22,7 @@ func _ready() -> void:
 # ---------- settings (art14 B3, QA12-06): two volume rows, kept apart from the save slot ----------
 ## "Music" = the Music bus; "Sound" = Ambience + SFX. Linear 0..1, stored in their own file so "Delete save" keeps them.
 ## The SFX bus keeps its own base level (SFX_BASE_DB, as in the bus layout) under the Sound row.
-const SFX_BASE_DB := -4.0
+const SFX_BASE_DB := 0.0 # art15b: 0 dB since round 15 (spec 15 B2; was -4), same value as the bus layout
 var settings_path := "user://pale_atlas_settings.cfg"
 var music_volume := 1.0
 var sound_volume := 1.0

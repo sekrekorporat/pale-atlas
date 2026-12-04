@@ -22,25 +22,28 @@ extends Node
 signal requested(id: String)
 
 const BUS := "SFX"
-const BUS_DB := -4.0
+const BUS_DB := 0.0          # art15b (spec 15 B2): -4 -> 0, combat sounds sat under the music (MEVAL 14 2c)
 const POOL := 8
 const PITCH_VAR := 0.06
+## Random level per footstep, +-dB (art15b, MEVAL 14 2b: real walking varies ~3 dB step to step, ours alternated
+## loud/soft). Steps only: the one-shots carry their level variants in their files and stay under their true peak.
+const LEVEL_VAR := 1.5
 const STEP_MIN_SPEED := 1.5   # m/s on the floor
 const STEP_MIN_GAP := 0.30    # s between footsteps at a full run
 ## id -> variant files (a different variant than last time when there are several)
 const SOUNDS := {
 	"swing_light": ["swing_light_1.ogg", "swing_light_2.ogg"],
 	"swing_heavy": ["swing_heavy.ogg"],
-	"hit_pale": ["hit_pale.ogg"],
-	"hurt_teo": ["hurt_teo.ogg"],
+	"hit_pale": ["hit_pale_1.ogg", "hit_pale_2.ogg", "hit_pale_3.ogg"],   # art15b: thump + Gravity Sound hits (CC BY 4.0)
+	"hurt_teo": ["hurt_teo_1.ogg", "hurt_teo_2.ogg", "hurt_teo_3.ogg"],   # art15b: Punch Flesh + Hit 2 (CC BY 4.0)
 	"roll_cloth": ["roll_cloth.ogg"],
 	"flare": ["flare.ogg"],
 	"burn_away": ["burn_away.ogg"],
 	"step_stone": ["step_stone_1.ogg", "step_stone_2.ogg", "step_stone_3.ogg"],
-	"step_grass": ["step_grass_1.ogg", "step_grass_2.ogg"],
+	"step_grass": ["step_grass_1.ogg", "step_grass_2.ogg", "step_grass_3.ogg", "step_grass_4.ogg"],
 }
-## Per-id trim in dB on top of the file's own level (files are mastered: swings/steps -26, hits/hurt/flare/burn -20
-## LUFS short-term max).
+## Per-id trim in dB on top of the file's own level (files are mastered: swings -26, steps -30 (art15b), hits/hurt/
+## flare/burn -20 LUFS short-term max; art15b hits/hurt -12 LUFS momentary max at <= -2 dBTP).
 const SOUND_DB := {}
 
 var dir := "res://audio/sfx/"   # var, not const: the test points it at a missing folder
@@ -140,7 +143,8 @@ func play(id: String, pitch: float = 1.0, db: float = 0.0) -> bool:
 		p.stop()
 		p.stream = s
 		p.pitch_scale = ps
-		p.volume_db = float(SOUND_DB.get(id, 0.0)) + db
+		var lv := randf_range(-LEVEL_VAR, LEVEL_VAR) if id.begins_with("step_") else 0.0
+		p.volume_db = float(SOUND_DB.get(id, 0.0)) + db + lv
 		p.play()
 		play_calls += 1
 	return true

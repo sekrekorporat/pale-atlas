@@ -10,7 +10,7 @@
 extends Node
 
 const LAYOUT := "res://default_bus_layout.tres"
-const WANT := [["Master", "", 0.0], ["Music", "Master", 0.0], ["Ambience", "Master", 0.0], ["SFX", "Master", -4.0]]
+const WANT := [["Master", "", 0.0], ["Music", "Master", 0.0], ["Ambience", "Master", 0.0], ["SFX", "Master", 0.0]]
 const SCRIPTS := ["res://scripts/music_director.gd", "res://scripts/audio/ambience_director.gd",
 	"res://scripts/audio/sfx.gd"]
 
