@@ -92,6 +92,9 @@ func _init_pack() -> void:
 	_http.name = "PackFetch"
 	add_child(_http)
 	_http.request_completed.connect(_on_pack)
+	# The browser already undoes the host's gzip (GitHub Pages sends Content-Encoding: gzip); with accept_gzip on,
+	# Godot tried to unpack the body a second time and failed with RESULT_BODY_DECOMPRESS_FAILED (first art06 deploy).
+	_http.accept_gzip = false
 	for path in ["/tmp/pale_" + PACK, "user://" + PACK]: # memory first: no need to keep 20 MB in IndexedDB
 		_pack_path = path
 		_http.download_file = path
@@ -183,6 +186,8 @@ func play(c: String, l: String = "") -> void:
 	if l != "":
 		base_layer = l
 		layer = l
+	if pack_state == "failed":
+		return # no stems to play: stay silent instead of logging a loader error per stem
 	if pack_state == "loading": # start it when the stems have arrived (the last request wins)
 		_wanted = c
 		return
