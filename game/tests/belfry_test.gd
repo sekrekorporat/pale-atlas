@@ -216,7 +216,8 @@ func _ready() -> void:
 	var mpos := moth.global_position
 	moth.global_position = bel.CHAMBER + Vector3(0, 3.2, 0)
 	var C: Vector3 = bel.CHAMBER
-	for edge: Array in [["west", Vector3(-10.45, 1, 0)], ["east", Vector3(10.45, 1, 0)], ["north", Vector3(0, 1, -9.45)], ["south", Vector3(-3.0, 1, 9.45)]]:
+	for edge: Array in [["west", Vector3(-10.45, 1, 0)], ["east", Vector3(10.45, 1, 0)], ["north", Vector3(0, 1, -9.45)], ["south", Vector3(-3.0, 1, 9.45)],
+			["north-east corner", Vector3(10.45, 1, -9.45)], ["south-west corner", Vector3(-10.45, 1, 9.45)]]:
 		player.global_position = C + edge[1]
 		player.velocity = Vector3.ZERO
 		if not is_instance_valid(player.lock_target):
