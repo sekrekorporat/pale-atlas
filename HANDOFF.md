@@ -15,7 +15,10 @@ an account usage limit within 90 s (incident_dev07.md); a loop watchdog now repo
 - **Parvez on the Belfry cue (4 Dec 18:37, msg 36898): "more choirs/solo opera".** Done for that cue in this run:
   the choir sings the Belfry tune through the whole full stem, men's and tutti choir louder, a solo soprano takes
   the second half of the tune (full + voice stems). The same direction for the other five cues and the songs is
-  open (written into `/work/pale-atlas-ops/loop/MUSIC_BRIEF.md` by another run). Do not lower the solo in the songs
+  open (written into `/work/pale-atlas-ops/loop/MUSIC_BRIEF.md` by another run). The new Belfry render scores LOWER on
+  Audiobox (CE/PQ 6.52/7.35; the render before it 6.77/7.57; FluidR3 baseline 6.74/7.42) and was shipped on his word;
+  to go back: `git checkout 59f9a30 -- game/audio/music/dungeon.json game/audio/music/dungeon_*.ogg music/src/cue_dungeon.py`.
+  Web music proven live at 18:58 on build 899d43d: "Music: pack loaded (music.pck)" after 18 s. Do not lower the solo in the songs
   for the Audiobox score (tried: −5 dB gives CE +0.13 at best; reverted after his message).
 - **check.sh is race-proof (eval 06 MUST 1)**: every Godot process of a check runs with its own
   `XDG_DATA_HOME=$(mktemp -d)`, so `user://` (the save file) is never shared with a game, a shot run or another
