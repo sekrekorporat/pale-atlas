@@ -104,7 +104,13 @@ func _box(parent: Node, pos: Vector3, size: Vector3, c: Color, collide := true) 
 	b.size = size
 	b.position = pos
 	b.use_collision = collide
-	b.material = _mat(c)
+	# World B set: every box keeps its collider and gets a real surface (stone, flagstones, timber).
+	var kind := "wood"
+	if c == STONE or c == DARK_STONE:
+		kind = "wall"
+		if size.y <= 1.01 and minf(size.x, size.z) >= 3.0:
+			kind = "floor" if c == DARK_STONE else "deck"
+	b.material = BelfrySet.surface(kind, pos.y < -5.0)
 	parent.add_child(b)
 	return b
 
@@ -135,13 +141,18 @@ func _build_world() -> void:
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(22, 22)
 	water.mesh = pm
-	water.material_override = _mat(Color(0.33, 0.4, 0.42), 0.55)
+	water.material_override = BelfrySet.water()
+	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	water.position = Vector3(3, 0.55, -9)
 	add_child(water)
 	for i in 6:
 		var pew := _box(water, Vector3(-4.5 + (i % 2) * 7.5 - 3, 0.05, -4.0 - i * 2.2), Vector3(3.2, 0.25, 0.7),
 			Color(0.36, 0.28, 0.2), false)
 		pew.rotation_degrees.y = [8, -14, 21, -5, 12, -26][i]
+		var back := _box(pew, Vector3(0, 0.32, -0.31), Vector3(3.2, 0.5, 0.08), Color(0.36, 0.28, 0.2), false)
+		back.rotation_degrees.x = -8
+		for e in [-1.5, 1.5]:
+			_box(pew, Vector3(e, 0.2, 0), Vector3(0.1, 0.62, 0.72), Color(0.36, 0.28, 0.2), false)
 	# TOP camera over the nave and vestry.
 	var zone := CameraZone.new()
 	zone.mode = CameraZone.Mode.TOP
@@ -157,6 +168,7 @@ func _build_world() -> void:
 	_make_satchel()
 	_build_chamber()
 	_build_shaft()
+	BelfrySet.dress(self)
 
 func _make_brazier(order: int) -> void:
 	var root := Node3D.new()
@@ -169,7 +181,7 @@ func _make_brazier(order: int) -> void:
 	cm.bottom_radius = 0.3
 	cm.height = 0.3
 	bowl.mesh = cm
-	bowl.material_override = _mat(Color(0.2, 0.19, 0.18))
+	bowl.material_override = WorldKit.metal(Color(0.2, 0.19, 0.18))
 	bowl.position = Vector3(0, 1.15, 0)
 	root.add_child(bowl)
 	var mark := Label3D.new()
@@ -236,12 +248,8 @@ func _build_chamber() -> void:
 	_box(chamber, CHAMBER + Vector3(0, 8.8, 0), Vector3(12.5, 0.5, 0.5), Color(0.32, 0.26, 0.2), false)
 	for b in [[Vector3(0, 6.6, 0), 1.6], [Vector3(-3.6, 7.4, 0), 0.6], [Vector3(3.6, 7.4, 0), 0.6]]:
 		var bell := MeshInstance3D.new()
-		var cm := CylinderMesh.new()
-		cm.top_radius = b[1] * 0.55
-		cm.bottom_radius = b[1]
-		cm.height = b[1] * 1.4
-		bell.mesh = cm
-		bell.material_override = _mat(Color(0.45, 0.5, 0.36))
+		bell.mesh = BelfrySet.bell_mesh(b[1])
+		bell.material_override = BelfrySet.bronze()
 		bell.position = CHAMBER + b[0]
 		chamber.add_child(bell)
 
@@ -256,7 +264,7 @@ func _build_shaft() -> void:
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(60, 30)
 	deep.mesh = pm
-	deep.material_override = _mat(Color(0.25, 0.32, 0.35), 0.8)
+	deep.material_override = BelfrySet.water(true)
 	deep.position = LANE + Vector3(0, -1.6, 6)
 	add_child(deep)
 	var zone := CameraZone.new()

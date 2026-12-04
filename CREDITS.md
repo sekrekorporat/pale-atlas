@@ -67,3 +67,8 @@
   - Leaf card and grass card textures (`game/assets/world/tex/leaf_card.webp`, `grass_card.webp`): our own, drawn in
     code by `tools/assets/build_world.py`. Lantern posts, washing lines, shop sign, dry-stone walls, terrain, grass
     and wildflower fields: our own, built in code (`game/scripts/world/`).
+  - **World B sets** (parallel sprint, 4 Dec): Saltgrass Downs (`game/scripts/world/saltgrass_set.gd`) and the Drowned
+    Belfry (`game/scripts/world/belfry_set.gd`) use only the assets already listed above (Quaternius Ultimate Nature
+    Pack rocks, trees and bushes, CC0; the Poly Haven stone, cobble, dirt, grass, planks and beam sets and the
+    "Overcast Soil" sky, CC0). Terrain, dry-stone walls, the chapel ruin, the waystone, flood water
+    (`game/shaders/world_water.gdshader`), candles, bells, rubble and timbers: our own, built in code. No new download.

@@ -1,0 +1,57 @@
+// Standing flood water (parallel sprint, World B: the Drowned Belfry). No textures: two layers of slow value-noise
+// ripples laid by world position give the normal (so the overcast sky slides over it), the colour goes from a
+// murky shallow green-grey to a dark deep tone with the ripple height, pale scum drifts in patches, and the water
+// is clearer straight down than at a glancing angle. Readable from the top-down camera: the floor shows through.
+shader_type spatial;
+render_mode blend_mix, depth_draw_never, cull_back, shadows_disabled;
+
+uniform vec3 shallow : source_color = vec3(0.34, 0.42, 0.4);
+uniform vec3 deep : source_color = vec3(0.1, 0.15, 0.17);
+uniform float clarity = 0.62;   // alpha looking straight down
+uniform float ripple = 0.55;    // ripples per metre
+uniform float speed = 0.22;
+uniform float chop = 0.2;       // how hard the ripples bend the normal
+uniform float scum = 0.5;
+
+varying vec3 wpos;
+
+float hash(vec2 p) {
+	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+
+float vnoise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+
+float wave(vec2 p) {
+	float t = TIME * speed;
+	return vnoise(p * ripple * 2.1 + vec2(t, t * 0.6)) * 0.6 + vnoise(p * ripple * 5.3 - vec2(t * 0.8, -t * 0.5)) * 0.4;
+}
+
+void vertex() {
+	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+
+void fragment() {
+	vec2 p = wpos.xz;
+	float e = 0.15;
+	float h0 = wave(p);
+	float hx = wave(p + vec2(e, 0.0));
+	float hz = wave(p + vec2(0.0, e));
+	vec3 n = normalize(vec3((h0 - hx) / e * chop, 1.0, (h0 - hz) / e * chop));
+	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
+	float facing = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+	float fres = pow(1.0 - facing, 3.0);
+	float drift = vnoise(p * 0.55 + vec2(TIME * 0.03, 0.0)) * 0.65 + vnoise(p * 2.3 - vec2(0.0, TIME * 0.05)) * 0.35;
+	float film = smoothstep(0.62, 0.8, drift) * scum;
+	vec3 col = mix(deep, shallow, smoothstep(0.25, 0.8, h0));
+	col = mix(col, vec3(0.62, 0.66, 0.6), film * 0.45);
+	ALBEDO = col;
+	ROUGHNESS = mix(0.06, 0.5, film);
+	METALLIC = 0.0;
+	SPECULAR = 0.7;
+	ALPHA = clamp(clarity + fres * 0.3 + film * 0.2, 0.0, 0.96);
+}

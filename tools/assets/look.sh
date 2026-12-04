@@ -5,6 +5,7 @@
 #        tools/assets/look.sh <out_dir> people   -> pp_mirela_face.png, pp_children.png ... (the cast, dev/look_people.gd)
 #        tools/assets/look.sh <out_dir> clip     -> hub_fly.mp4 (6 s fly-through of the hub, dev/clip_world.gd)
 #        tools/assets/look.sh <out_dir> field    -> fd_*.png (Saltgrass Downs roads + finger posts, dev/look_field.gd)
+#        tools/assets/look.sh <out_dir> belfry   -> bf_*.png (the Drowned Belfry set, flooded and drained, dev/look_belfry.gd)
 #        tools/assets/look.sh <out_dir> world    -> wd_hub_*.png, wd_kit_*.png (the hub + every kit piece, dev/look_world.gd)
 cd "$(dirname "$0")/../.."
 out=$(realpath "${1:-/tmp/look}"); mkdir -p "$out"
@@ -13,6 +14,7 @@ scene=look; pre=ig
 [ "$2" = "enemies" ] && { scene=look_enemies; pre=en; }
 [ "$2" = "world" ] && { scene=look_world; pre=wd; }
 [ "$2" = "field" ] && { scene=look_field; pre=fd; }
+[ "$2" = "belfry" ] && { scene=look_belfry; pre=bf; }
 if [ "$2" = "clip" ]; then   # fly-through of the hub -> <out>/hub_fly.mp4 (dev/clip_world.gd, ~3 min)
   rm -f "$out"/f_*.png
   godot --headless --path game --import > /tmp/look_import.log 2>&1

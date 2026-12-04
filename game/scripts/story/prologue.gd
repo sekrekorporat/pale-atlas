@@ -38,6 +38,7 @@ func _ready() -> void:
 		player.died.connect(func(): beat("first_fall"))
 	if arena:
 		arena.wave_cleared.connect(func(w: int): beat("wave_%d" % w))
+	SaltgrassSet.build(get_parent() as Node3D) # World B set: terrain, walls, ruin, grass, sky (before the wash-out copies the sky)
 	_place_mirela()
 	_dim_waystone()
 	_wash_out()

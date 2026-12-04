@@ -1,0 +1,575 @@
+class_name SaltgrassSet
+extends RefCounted
+## Saltgrass Downs (parallel sprint, World B): the field around the first waystone, dressed with World A's kit.
+## An old walled pasture on the downs: uneven blended ground (grass / trodden dirt / old paving), dry-stone walls
+## with fallen stretches, the ruin of a chapel (the greybox pillars, ramp, ledge, lane and room keep their
+## colliders and get stone), rocks, wind-bent trees, hedges on the banks of the two sunken lanes, grass and pale
+## flowers as MultiMesh, a soft overcast sky with haze. `build(scene)` is called by prologue.gd on main.tscn.
+
+const TERRAIN := preload("res://shaders/world_terrain.gdshader")
+const FLOWER := preload("res://shaders/world_flower.gdshader")
+const FIELD := Rect2(-26, -40, 86, 62) # x -26..60, z -40..22: the walled pasture (flat, walkable)
+const LANE_HALF := 4.0                  # half width of the sunken lanes north and south of it
+const MASK_RECT := Rect2(-90, -90, 180, 180)
+const MASK_PX := Vector2i(288, 288)
+const ARENA := Vector2(0, -26)
+const STONE_POS := Vector2(0, -8)
+
+static var _noise: FastNoiseLite
+
+static func _n(x: float, z: float) -> float:
+	if _noise == null:
+		_noise = FastNoiseLite.new()
+		_noise.seed = 4107
+		_noise.frequency = 0.02
+		_noise.fractal_octaves = 3
+	return _noise.get_noise_2d(x, z)
+
+## How far outside the walkable ground a point is (0 inside the pasture and the two lanes).
+static func outside(x: float, z: float) -> float:
+	var dx := maxf(maxf(FIELD.position.x - x, x - FIELD.end.x), 0.0)
+	var dz := maxf(maxf(FIELD.position.y - z, z - FIELD.end.y), 0.0)
+	var d := Vector2(dx, dz).length()
+	d = minf(d, maxf(absf(x) - LANE_HALF, 0.0)) # the lanes run on between their banks, out of sight
+	return d
+
+## x = old paving, y = trodden dirt, z = shade (the mask of the terrain shader).
+static func ground_at(x: float, z: float) -> Vector3:
+	var p := Vector2(x, z)
+	var wob := _n(x * 3.0 + 40.0, z * 3.0) * 0.9
+	var dirt := 0.0
+	# The two lanes and the trodden line from the south gate past the stone to the fighting ground.
+	var lane := 1.0 - smoothstep(1.7, 3.1, absf(x + wob * 0.6))
+	if z > 6.0 or z < -30.0:
+		dirt = maxf(dirt, lane * (0.85 if absf(z) > 21.0 else 0.7))
+	else:
+		dirt = maxf(dirt, (1.0 - smoothstep(0.5, 1.6, absf(x + wob))) * 0.55)
+	# The fighting ground: scuffed bare earth, patchy.
+	var ar := p.distance_to(ARENA)
+	dirt = maxf(dirt, (1.0 - smoothstep(8.0, 12.5, ar + wob * 1.5)) * (0.45 + 0.3 * _n(x * 5.0, z * 5.0 + 9.0)))
+	# Bare ground at the foot of the walls and banks.
+	var out := outside(x, z)
+	if out > 0.0:
+		dirt = maxf(dirt, (1.0 - smoothstep(0.0, 2.2, out)) * 0.35)
+	var pave := 0.0
+	pave = maxf(pave, 1.0 - smoothstep(2.3, 3.4, p.distance_to(STONE_POS) + wob * 0.5))
+	# The chapel ruin: paved floors of the side aisle (the lane) and the round room.
+	if x > 19.0 and x < 41.5 and z > 5.6 and z < 10.4:
+		pave = maxf(pave, 0.9)
+	if x > 42.6 and x < 57.2 and z > 0.6 and z < 15.4:
+		pave = maxf(pave, 0.95)
+	if x > 8.5 and x < 15.5 and z > 3.0 and z < 18.5:
+		pave = maxf(pave, 0.55 + wob * 0.3)
+	return Vector3(clampf(pave, 0, 1), clampf(dirt, 0, 1), 0.0)
+
+static func height(x: float, z: float) -> float:
+	var out := outside(x, z)
+	if out <= 0.0:
+		# Inside: gentle swells only where nothing needs a level floor (the collider stays flat).
+		var g := ground_at(x, z)
+		var free := (1.0 - clampf(g.x * 2.0 + g.y * 1.6, 0.0, 1.0))
+		var edge := minf(minf(x - FIELD.position.x, FIELD.end.x - x), minf(z - FIELD.position.y, FIELD.end.y - z))
+		if absf(x) < LANE_HALF + 1.0:
+			edge = 0.0 if (z > FIELD.end.y - 1.0 or z < FIELD.position.y + 1.0) else edge
+		return (_n(x * 4.0, z * 4.0) - 0.25) * 0.09 * free * clampf(edge / 3.0, 0.0, 1.0)
+	# Outside: a bank straight away (the lanes are sunk between them), then the open downs rolling off.
+	var bank := smoothstep(0.0, 4.5, out) * (1.7 + _n(x * 2.0 + 300.0, z * 2.0) * 0.8)
+	var roll := smoothstep(3.0, 60.0, out)
+	var hills := (_n(x * 0.55, z * 0.55 + 77.0) * 0.5 + 0.5) * 15.0 + _n(x * 1.6 + 500.0, z * 1.6) * 3.0
+	return bank + roll * hills
+
+static func build(scene: Node3D) -> Node3D:
+	WorldKit.pale_x = -100000.0
+	var root := Node3D.new()
+	root.name = "SaltgrassSet"
+	scene.add_child(root)
+	_ground(scene, root)
+	_stonework(scene, root)
+	_waystone(scene, root)
+	_green(root)
+	_grass(root)
+	_light(scene)
+	return root
+
+# ---------------------------------------------------------------- ground
+static func _ground(scene: Node3D, root: Node3D) -> void:
+	var lines: Array[float] = []
+	var v := -72.0
+	while v <= 72.01:
+		lines.append(v)
+		v += 2.0
+	for far in [82.0, 95.0, 112.0, 135.0, 165.0, 205.0, 260.0]:
+		lines.push_front(-far)
+		lines.append(far)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n := lines.size()
+	var hs := PackedFloat32Array()
+	hs.resize(n * n)
+	for iz in n:
+		for ix in n:
+			hs[iz * n + ix] = height(lines[ix], lines[iz])
+	for iz in n - 1:
+		for ix in n - 1:
+			var c := [Vector3(lines[ix], hs[iz * n + ix], lines[iz]), Vector3(lines[ix + 1], hs[iz * n + ix + 1], lines[iz]),
+				Vector3(lines[ix + 1], hs[(iz + 1) * n + ix + 1], lines[iz + 1]), Vector3(lines[ix], hs[(iz + 1) * n + ix], lines[iz + 1])]
+			for k in [0, 1, 2, 0, 2, 3]:
+				st.add_vertex(c[k])
+	st.index()
+	st.generate_normals()
+	var mi := MeshInstance3D.new()
+	mi.name = "Terrain"
+	mi.mesh = st.commit()
+	var img := Image.create(MASK_PX.x, MASK_PX.y, false, Image.FORMAT_RGB8)
+	for py in MASK_PX.y:
+		for px in MASK_PX.x:
+			var g := ground_at(MASK_RECT.position.x + (px + 0.5) * MASK_RECT.size.x / MASK_PX.x, MASK_RECT.position.y + (py + 0.5) * MASK_RECT.size.y / MASK_PX.y)
+			img.set_pixel(px, py, Color(g.x, g.y, g.z))
+	var m := ShaderMaterial.new()
+	m.shader = TERRAIN
+	m.set_shader_parameter("mask_tex", ImageTexture.create_from_image(img))
+	m.set_shader_parameter("mask_rect", Vector4(MASK_RECT.position.x, MASK_RECT.position.y, MASK_RECT.size.x, MASK_RECT.size.y))
+	for s in ["grass", "dirt", "cobble"]:
+		m.set_shader_parameter(s + "_tex", WorldKit.tex(s + "_ar"))
+		m.set_shader_parameter(s + "_n", WorldKit.tex(s + "_n"))
+	# Salt-bleached: grey-green grass, pale chalky earth, old grey paving.
+	m.set_shader_parameter("grass_tint", Vector3(0.5, 0.58, 0.34))
+	m.set_shader_parameter("dirt_tint", Vector3(0.8, 0.76, 0.68))
+	m.set_shader_parameter("cobble_tint", Vector3(0.74, 0.75, 0.76))
+	m.set_shader_parameter("pale_x", -100000.0)
+	mi.material_override = m
+	root.add_child(mi)
+	# The greybox slab goes; a wide level floor carries everything (the ground above only swells by centimetres).
+	var old := scene.get_node_or_null("Level/Ground") as CSGBox3D
+	if old:
+		old.visible = false
+	_solid(root, Vector3(0, -0.5, 0), Vector3(400, 1, 400), 0.0, "GroundBody")
+	# Nobody climbs the banks: unseen walls along the pasture walls and the lane banks.
+	var f := FIELD
+	var t := 0.6
+	_solid(root, Vector3(f.position.x - t, 3, f.get_center().y), Vector3(1.2, 6, f.size.y + 2), 0.0, "EdgeW")
+	_solid(root, Vector3(f.end.x + t, 3, f.get_center().y), Vector3(1.2, 6, f.size.y + 2), 0.0, "EdgeE")
+	for zz in [f.position.y - t, f.end.y + t]:
+		_solid(root, Vector3((f.position.x - LANE_HALF) * 0.5, 3, zz), Vector3(-LANE_HALF - f.position.x, 6, 1.2), 0.0, "EdgeA")
+		_solid(root, Vector3((f.end.x + LANE_HALF) * 0.5, 3, zz), Vector3(f.end.x - LANE_HALF, 6, 1.2), 0.0, "EdgeB")
+	for sx in [-1.0, 1.0]:
+		_solid(root, Vector3(sx * (LANE_HALF + t), 3, 44), Vector3(1.2, 6, 44), 0.0, "LaneS")
+		_solid(root, Vector3(sx * (LANE_HALF + t), 3, -53), Vector3(1.2, 6, 26), 0.0, "LaneN")
+	_solid(root, Vector3(0, 3, 66.6), Vector3(10, 6, 1.2), 0.0, "LaneEndS")
+	_solid(root, Vector3(0, 3, -66.6), Vector3(10, 6, 1.2), 0.0, "LaneEndN")
+
+static func _solid(parent: Node3D, center: Vector3, size: Vector3, yaw_deg := 0.0, body_name := "Solid") -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.name = body_name
+	body.collision_layer = Layers.bit(Layers.WORLD)
+	var cs := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = size
+	cs.shape = shape
+	body.add_child(cs)
+	parent.add_child(body, true)
+	body.position = center
+	body.rotation.y = deg_to_rad(yaw_deg)
+	return body
+
+# ---------------------------------------------------------------- masonry (merged: one mesh per material)
+## Adds a box to a SurfaceTool (flat normals, no UVs: world_surface needs none).
+static func add_box(st: SurfaceTool, xf: Transform3D, size: Vector3) -> void:
+	var h := size * 0.5
+	for axis in 3:
+		for sgn in [-1.0, 1.0]:
+			var nn := Vector3.ZERO
+			nn[axis] = sgn
+			var u := Vector3.ZERO
+			u[(axis + 1) % 3] = h[(axis + 1) % 3]
+			var w := Vector3.ZERO
+			w[(axis + 2) % 3] = h[(axis + 2) % 3]
+			var c := nn * h[axis]
+			var q := [c - u - w, c + u - w, c + u + w, c - u + w]
+			var order := [0, 2, 1, 0, 3, 2] if sgn > 0.0 else [0, 1, 2, 0, 2, 3]
+			for i in order:
+				st.set_normal((xf.basis * nn).normalized())
+				st.add_vertex(xf * q[i])
+
+static func xf(pos: Vector3, yaw_deg := 0.0, tilt := Vector3.ZERO) -> Transform3D:
+	return Transform3D(Basis.from_euler(Vector3(deg_to_rad(tilt.x), deg_to_rad(yaw_deg), deg_to_rad(tilt.z))), pos)
+
+static func commit(parent: Node3D, st: SurfaceTool, mat: Material, mesh_name: String) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.name = mesh_name
+	mi.mesh = st.commit()
+	mi.material_override = mat
+	parent.add_child(mi)
+	return mi
+
+## A dry-stone wall from a to b in uneven stretches, some fallen (rubble only). Blocks go into `st`, cap stones into `cap`.
+static func _wall_run(st: SurfaceTool, cap: SurfaceTool, rng: RandomNumberGenerator, a: Vector3, b: Vector3, base_h := 1.1) -> void:
+	var d := b - a
+	var length := d.length()
+	var dir := d / length
+	var yaw := rad_to_deg(atan2(-dir.z, dir.x))
+	var at := 0.0
+	while at < length - 0.2:
+		var seg := minf(rng.randf_range(3.0, 7.0), length - at)
+		var mid := a + dir * (at + seg * 0.5)
+		if rng.randf() < 0.14 and seg > 2.0:
+			# A fallen stretch: a low stump and stones spilled either side.
+			add_box(st, xf(mid + Vector3(0, 0.2, 0), yaw), Vector3(seg, 0.4, 0.75))
+			for k in 6:
+				var o := Vector3(rng.randf_range(-seg * 0.45, seg * 0.45), 0, rng.randf_range(-1.3, 1.3))
+				var s := rng.randf_range(0.25, 0.5)
+				add_box(cap, Transform3D(Basis.from_euler(Vector3(rng.randf(), rng.randf() * 6.0, rng.randf())), mid + Basis(Vector3.UP, deg_to_rad(yaw)) * o + Vector3(0, s * 0.3, 0)), Vector3(s * 1.4, s, s))
+		else:
+			var hh := base_h + rng.randf_range(-0.18, 0.2)
+			add_box(st, xf(mid + Vector3(0, hh * 0.5 - 0.1, 0), yaw + rng.randf_range(-1.2, 1.2)), Vector3(seg + 0.05, hh + 0.2, 0.7 + rng.randf_range(-0.05, 0.08)))
+			# Cap stones on edge, in short runs so the top line is ragged.
+			var c := 0.0
+			while c < seg - 0.3:
+				var cl := minf(rng.randf_range(0.5, 1.4), seg - c)
+				if rng.randf() < 0.85:
+					add_box(cap, xf(a + dir * (at + c + cl * 0.5) + Vector3(0, hh + rng.randf_range(0.04, 0.1), 0), yaw, Vector3(0, 0, rng.randf_range(-6, 6))), Vector3(cl - 0.04, rng.randf_range(0.14, 0.26), 0.82))
+				c += cl
+		at += seg
+
+static func _stonework(scene: Node3D, root: Node3D) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 2204
+	var wall := WorldKit.surface("stone", 0.6, Color(0.8, 0.8, 0.78), {"grime": 0.5, "grime_height": 0.8, "moss": 0.5, "macro": 0.3})
+	var capm := WorldKit.surface("stone", 0.9, Color(0.68, 0.68, 0.68), {"grime": 0.0, "moss": 0.62})
+	var ruin := WorldKit.surface("stone", 0.42, Color(0.86, 0.85, 0.82), {"grime": 0.55, "grime_height": 1.6, "moss": 0.4, "macro": 0.32})
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var cap := SurfaceTool.new()
+	cap.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var ru := SurfaceTool.new()
+	ru.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# The pasture walls (gaps where the two lanes come in) and the lane mouths.
+	var f := FIELD
+	_wall_run(st, cap, rng, Vector3(f.position.x, 0, f.position.y), Vector3(f.position.x, 0, f.end.y))
+	_wall_run(st, cap, rng, Vector3(f.end.x, 0, f.position.y), Vector3(f.end.x, 0, f.end.y))
+	for zz in [f.position.y, f.end.y]:
+		_wall_run(st, cap, rng, Vector3(f.position.x, 0, zz), Vector3(-LANE_HALF - 0.4, 0, zz))
+		_wall_run(st, cap, rng, Vector3(LANE_HALF + 0.4, 0, zz), Vector3(f.end.x, 0, zz))
+		for sx in [-1.0, 1.0]: # gate piers
+			add_box(ru, xf(Vector3(sx * (LANE_HALF + 0.3), 0.85, zz), rng.randf_range(-4, 4)), Vector3(0.9, 1.9, 0.9))
+			add_box(cap, xf(Vector3(sx * (LANE_HALF + 0.3), 1.88, zz), rng.randf_range(-8, 8)), Vector3(1.1, 0.18, 1.1))
+	# The greybox blocks of the chapel ruin: same colliders, real stone, broken tops, fallen blocks around.
+	for path in ["Level/Pillar1", "Level/Pillar2", "Level/Pillar3", "Level/Ramp", "Level/Ledge", "CameraZones/LaneBackWall",
+			"CameraZones/LaneStep1", "CameraZones/LaneStep2", "CameraZones/RoomWallN", "CameraZones/RoomWallS",
+			"CameraZones/RoomWallE", "CameraZones/RoomPillar"]:
+		var b := scene.get_node_or_null(path) as CSGBox3D
+		if b == null:
+			continue
+		b.material = WorldKit.surface("cobble", 0.4, Color(0.7, 0.71, 0.72), {"grime": 0.2, "moss": 0.35}) if path.ends_with("Ramp") else ruin
+		var t := b.global_transform
+		var s := b.size
+		var top := t * Vector3(0, s.y * 0.5, 0)
+		var yaw := rad_to_deg(t.basis.get_euler().y)
+		if path.ends_with("Ramp"):
+			# The fallen stair: stepped footings under the slab so it does not hang in the air.
+			for dz in [-0.6, 0.6, 1.8, 3.0]:
+				var hh0: float = (t * Vector3(0, -s.y * 0.5, dz)).y
+				if hh0 > 0.2:
+					add_box(ru, xf(Vector3(t.origin.x + rng.randf_range(-0.1, 0.1), hh0 * 0.5 - 0.03, t.origin.z + dz * 0.94), rng.randf_range(-2, 2)), Vector3(s.x - 0.5 + rng.randf_range(-0.2, 0.2), hh0, 1.25))
+		elif path.contains("Pillar"):
+			# A pier: plinth, a string course, a broken crown, fallen blocks at its foot.
+			add_box(ru, xf(Vector3(top.x, 0.2, top.z), yaw), Vector3(s.x + 0.5, 0.4, s.z + 0.5))
+			add_box(cap, xf(Vector3(top.x, minf(2.2, top.y - 0.6), top.z), yaw), Vector3(s.x + 0.16, 0.16, s.z + 0.16))
+			for k in 3:
+				var w := rng.randf_range(0.5, 0.95)
+				add_box(ru, xf(top + Vector3(rng.randf_range(-0.35, 0.35), w * 0.4 - 0.05, rng.randf_range(-0.35, 0.35)), yaw + rng.randf_range(-12, 12), Vector3(rng.randf_range(-5, 5), 0, rng.randf_range(-5, 5))), Vector3(w, w * 0.8, w * rng.randf_range(0.7, 1.1)))
+			for k in 5:
+				var a := rng.randf() * TAU
+				var r := rng.randf_range(1.5, 2.6)
+				var w := rng.randf_range(0.35, 0.7)
+				add_box(ru if k % 2 == 0 else cap, Transform3D(Basis.from_euler(Vector3(rng.randf_range(-0.3, 0.3), rng.randf() * 6.0, rng.randf_range(-0.3, 0.3))), Vector3(top.x + cos(a) * r, w * 0.3, top.z + sin(a) * r)), Vector3(w * 1.5, w * 0.75, w))
+		elif s.x > 8.0 or s.z > 8.0:
+			# A wall: ragged courses along its top.
+			var along := Vector3(1, 0, 0) if s.x > s.z else Vector3(0, 0, 1)
+			var length := maxf(s.x, s.z)
+			var thick := minf(s.x, s.z)
+			var c := -length * 0.5
+			while c < length * 0.5 - 0.2:
+				var cl := minf(rng.randf_range(0.7, 1.9), length * 0.5 - c)
+				var hh := rng.randf_range(0.0, 0.55) if s.y < 1.5 else rng.randf_range(0.0, 1.2)
+				if hh > 0.12:
+					add_box(ru, t * xf(along * (c + cl * 0.5) + Vector3(0, s.y * 0.5 + hh * 0.5 - 0.02, 0), rng.randf_range(-2, 2)), Vector3(cl if s.x > s.z else thick * 0.96, hh, thick * 0.96 if s.x > s.z else cl))
+				c += cl
+		elif path.ends_with("Ledge"):
+			# The tower stump: a plinth course, broken parapet on three sides.
+			add_box(ru, xf(Vector3(top.x, 0.25, top.z)), Vector3(s.x + 0.5, 0.5, s.z + 0.5))
+			add_box(cap, xf(Vector3(top.x, top.y - 0.35, top.z)), Vector3(s.x + 0.14, 0.18, s.z + 0.14))
+			for side in [[Vector3(-1, 0, 0), s.z], [Vector3(1, 0, 0), s.z], [Vector3(0, 0, 1), s.x]]:
+				var nrm: Vector3 = side[0]
+				var run: float = side[1]
+				var c2 := -run * 0.5
+				while c2 < run * 0.5 - 0.2:
+					var cl2 := minf(rng.randf_range(0.6, 1.4), run * 0.5 - c2)
+					var hh2 := rng.randf_range(-0.3, 0.7)
+					if hh2 > 0.12:
+						var tang := Vector3(nrm.z, 0, nrm.x)
+						add_box(ru, xf(top + nrm * (s.x * 0.5 - 0.2) + tang * (c2 + cl2 * 0.5) + Vector3(0, hh2 * 0.5, 0)), Vector3(0.4 if nrm.x != 0.0 else cl2, hh2, cl2 if nrm.x != 0.0 else 0.4))
+					c2 += cl2
+	# Fallen stones and a broken arch foot between the piers; all low, none in the way of the paths.
+	for r in [[Vector3(6.5, 0, -1.5), 0.8], [Vector3(11.8, 0, -6.2), 0.6], [Vector3(-12.5, 0, -9.5), 0.7], [Vector3(-8.2, 0, 11.5), 0.9],
+			[Vector3(17.0, 0, 4.5), 0.7], [Vector3(41.5, 0, 12.0), 0.8], [Vector3(22.5, 0, 11.6), 0.6], [Vector3(36.0, 0, 4.2), 0.7]]:
+		for k in 3:
+			var w: float = r[1] * rng.randf_range(0.6, 1.1)
+			var p: Vector3 = r[0] + Vector3(rng.randf_range(-0.9, 0.9), w * 0.3, rng.randf_range(-0.9, 0.9))
+			add_box(ru if k != 1 else cap, Transform3D(Basis.from_euler(Vector3(rng.randf_range(-0.25, 0.25), rng.randf() * 6.0, rng.randf_range(-0.25, 0.25))), p), Vector3(w * 1.5, w * 0.7, w))
+	commit(root, st, wall, "Walls")
+	commit(root, cap, capm, "WallCaps")
+	commit(root, ru, ruin, "Ruin")
+	# Boulders and outcrops (kit rocks): big ones are solid, kept off the paths and the fighting ground.
+	for r in [[Vector3(-17.0, 0, 3.0), 2.6, true], [Vector3(-19.5, 0, -22.0), 3.2, true], [Vector3(18.5, 0, -17.0), 2.4, true],
+			[Vector3(30.0, 0, -30.0), 3.6, true], [Vector3(46.0, 0, -18.0), 2.8, true], [Vector3(-14.0, 0, 17.0), 2.0, true],
+			[Vector3(24.0, 0, 17.5), 1.8, true], [Vector3(6.0, 0, 16.5), 1.1, false], [Vector3(-4.5, 0, -15.5), 0.9, false],
+			[Vector3(15.5, 0, -30.5), 1.3, false], [Vector3(-15.5, 0, -33.0), 1.6, false], [Vector3(-34.0, 0, -8.0), 4.5, false],
+			[Vector3(70.0, 0, 6.0), 5.0, false], [Vector3(-9.5, 0, 46.0), 3.0, false], [Vector3(10.5, 0, -52.0), 3.4, false],
+			[Vector3(38.0, 0, 30.0), 4.0, false], [Vector3(-10.0, 0, -50.0), 2.6, false]]:
+		var p: Vector3 = r[0]
+		p.y = height(p.x, p.z) - 0.12 * float(r[1])
+		var kind: String = ["rock_moss_2", "rock_1", "rock_4"][int(absf(p.x) * 3.0 + absf(p.z)) % 3]
+		WorldKit.spawn(root, kind, p, p.x * 41.0 + p.z * 13.0, r[1], {"collide": r[2], "shrink": 0.7})
+
+# ---------------------------------------------------------------- the waystone
+static func _waystone(scene: Node3D, root: Node3D) -> void:
+	var w := scene.get_node_or_null("Level/Waystone") as CSGCylinder3D
+	if w == null:
+		return
+	w.material = WorldKit.surface("stone", 0.55, Color(0.74, 0.76, 0.8), {"grime": 0.5, "grime_height": 1.4, "moss": 0.45, "macro": 0.35})
+	var base := Vector3(w.global_position.x, 0, w.global_position.z)
+	var n := Node3D.new()
+	n.name = "WaystoneDressing"
+	root.add_child(n)
+	n.position = base
+	var step := WorldKit.surface("stone", 0.7, Color(0.7, 0.7, 0.7), {"grime": 0.2, "moss": 0.55})
+	for d in [[1.75, 0.1, 0.05], [1.15, 0.14, 0.17]]:
+		var cm := CylinderMesh.new()
+		cm.top_radius = d[0] - 0.06
+		cm.bottom_radius = d[0]
+		cm.height = d[1]
+		cm.radial_segments = 6
+		cm.rings = 1
+		var mi := WorldKit._mesh(n, cm, step, Vector3(0, d[2], 0), Vector3(0, deg_to_rad(30.0 if d[0] > 1.5 else 0.0), 0))
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Bands cut round the shaft and a cap stone; an iron cradle holds the lamp.
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for y in [0.62, 2.35]:
+		add_box(st, xf(Vector3(0, y, 0)), Vector3(1.3, 0.12, 1.12))
+		add_box(st, xf(Vector3(0, y, 0), 60.0), Vector3(1.3, 0.12, 1.12))
+		add_box(st, xf(Vector3(0, y, 0), 120.0), Vector3(1.3, 0.12, 1.12))
+	add_box(st, xf(Vector3(0, 3.02, 0)), Vector3(1.0, 0.1, 1.0))
+	add_box(st, xf(Vector3(0, 3.02, 0), 45.0), Vector3(1.0, 0.1, 1.0))
+	commit(n, st, step, "Bands")
+	var iron := WorldKit.metal(Color(0.16, 0.15, 0.15))
+	for k in 4:
+		var a := k * TAU / 4.0 + 0.4
+		var rod := CylinderMesh.new()
+		rod.top_radius = 0.02
+		rod.bottom_radius = 0.025
+		rod.height = 0.86
+		rod.radial_segments = 5
+		WorldKit._mesh(n, rod, iron, Vector3(cos(a) * 0.4, 3.45, sin(a) * 0.4), Vector3(sin(a) * 0.12, 0, -cos(a) * 0.12))
+	var ring := TorusMesh.new()
+	ring.inner_radius = 0.33
+	ring.outer_radius = 0.39
+	ring.rings = 14
+	ring.ring_segments = 6
+	WorldKit._mesh(n, ring, iron, Vector3(0, 3.86, 0))
+	var tip := CylinderMesh.new()
+	tip.top_radius = 0.0
+	tip.bottom_radius = 0.2
+	tip.height = 0.32
+	tip.radial_segments = 6
+	WorldKit._mesh(n, tip, iron, Vector3(0, 4.03, 0))
+	# Smaller marker stones leaning round it (visual only, well clear of where people stand and talk).
+	var lean := SurfaceTool.new()
+	lean.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for m in [[205.0, 4.4, 0.95], [250.0, 4.0, 0.6], [300.0, 4.6, 1.2], [345.0, 4.1, 0.5], [150.0, 4.7, 0.8], [100.0, 4.3, 0.45]]:
+		var a := deg_to_rad(m[0])
+		var hh: float = m[2]
+		add_box(lean, Transform3D(Basis.from_euler(Vector3(sin(a * 3.0) * 0.18, a, cos(a * 5.0) * 0.14)), Vector3(cos(a) * m[1], hh * 0.45, sin(a) * m[1])), Vector3(0.5, hh, 0.36))
+	commit(n, lean, w.material, "MarkerStones")
+
+# ---------------------------------------------------------------- trees, hedges
+static func _green(root: Node3D) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 918
+	var tints := [Color(0.66, 0.72, 0.52), Color(0.6, 0.68, 0.5), Color(0.74, 0.74, 0.5), Color(0.58, 0.66, 0.52)]
+	# A few old trees inside the walls, in the corners, off every path.
+	for t in [[Vector3(-21.0, 0, 16.5), 4.2], [Vector3(-22.0, 0, -35.0), 3.6], [Vector3(55.0, 0, -34.0), 4.4], [Vector3(40.5, 0, -8.0), 3.4],
+			[Vector3(21.0, 0, -36.0), 3.0], [Vector3(-20.0, 0, -6.0), 3.2]]:
+		WorldKit.tree(root, "commontree_3" if int(t[0].x) % 2 == 0 else "commontree_1", t[0], rng.randf() * 360.0, t[1], tints[rng.randi() % 4], false)
+	# The downs beyond: lone trees and small stands, fewer and cheaper with distance.
+	var placed: Array[Vector3] = []
+	var tries := 0
+	while placed.size() < 22 and tries < 600:
+		tries += 1
+		var p := Vector3(rng.randf_range(-70, 100), 0, rng.randf_range(-90, 75))
+		var out := outside(p.x, p.z)
+		if out < 5.0 or out > 55.0:
+			continue
+		var ok := true
+		for q in placed:
+			if q.distance_to(p) < 9.0:
+				ok = false
+				break
+		if not ok:
+			continue
+		p.y = height(p.x, p.z) - 0.15
+		placed.append(p)
+		WorldKit.tree(root, "commontree_1" if placed.size() % 3 == 0 else "commontree_3", p, rng.randf() * 360.0, rng.randf_range(3.0, 4.8), tints[rng.randi() % 4], true)
+	# Hedges on the lane banks (the lanes are hollow ways) and bushes along the foot of the walls.
+	var n := 0
+	for zz in [26.0, 31.5, 37.0, 43.0, 48.5, 54.0, 60.0, -44.0, -49.5, -55.0, -61.0]:
+		for sx in [-1.0, 1.0]:
+			n += 1
+			var p := Vector3(sx * (LANE_HALF + rng.randf_range(2.6, 3.8)), 0, zz + rng.randf_range(-1.2, 1.2))
+			p.y = height(p.x, p.z) - 0.1
+			WorldKit.bush(root, "bush_1" if n % 2 == 0 else "bush_2", p, rng.randf() * 360.0, rng.randf_range(1.5, 2.3), tints[n % 4])
+	for b in [Vector3(-24.6, 0, 8.0), Vector3(-24.4, 0, -14.0), Vector3(-24.5, 0, -28.5), Vector3(58.6, 0, -24.0), Vector3(58.5, 0, 19.0),
+			Vector3(14.0, 0, 20.6), Vector3(31.0, 0, 20.7), Vector3(-13.0, 0, 20.5), Vector3(-12.0, 0, -38.6), Vector3(27.0, 0, -38.5),
+			Vector3(44.0, 0, -38.7), Vector3(19.4, 0, 4.2), Vector3(42.0, 0, 16.6)]:
+		n += 1
+		WorldKit.bush(root, "bush_1" if n % 2 == 0 else "bush_2", b, rng.randf() * 360.0, rng.randf_range(1.2, 1.9), tints[n % 4])
+
+static func _tuft_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for k in 2:
+		var a := k * PI / 2.0 + 0.2
+		var ax := Vector3(cos(a), 0, sin(a)) * 0.5
+		var c := [-ax, ax, ax + Vector3(0, 0.55, 0), -ax + Vector3(0, 0.55, 0)]
+		var uv := [Vector2(0, 1), Vector2(1, 1), Vector2(1, 0), Vector2(0, 0)]
+		for i in [0, 1, 2, 0, 2, 3]:
+			st.set_normal(Vector3.UP)
+			st.set_uv(uv[i])
+			st.set_color(Color(1, 1, 1, 1.0 - uv[i].y))
+			st.add_vertex(c[i])
+	return st.commit()
+
+static func _grass(root: Node3D) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 311
+	var tf: Array[Transform3D] = []
+	var cols: Array[Color] = []
+	var fl: Array[Transform3D] = []
+	var fcols: Array[Color] = []
+	var heads := [Color(0.95, 0.94, 0.9), Color(0.9, 0.86, 0.6), Color(0.72, 0.68, 0.86), Color(0.95, 0.94, 0.9)]
+	var tries := 0
+	while tf.size() < 6400 and tries < 60000:
+		tries += 1
+		var p := Vector3(rng.randf_range(-34, 68), 0, rng.randf_range(-66, 66))
+		var out := outside(p.x, p.z)
+		if out > 7.0:
+			continue
+		var g := ground_at(p.x, p.z)
+		if g.x > 0.2 or g.y > 0.32:
+			continue
+		var patch := _n(p.x * 2.4 + 90.0, p.z * 2.4) * 0.5 + 0.5
+		if rng.randf() > 0.3 + patch * 0.7:
+			continue
+		p.y = height(p.x, p.z) - 0.02
+		# Saltgrass: long, pale, lying a little with the wind; shorter on the fighting ground's edge.
+		var s := rng.randf_range(0.6, 1.25) * (0.7 + patch * 0.6)
+		tf.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(0.9, 1.5), s)), p))
+		var v := rng.randf_range(0.82, 1.12)
+		cols.append(Color(v * (1.0 + patch * 0.22), v, v * (0.92 + patch * 0.1), 1.0))
+		if patch > 0.6 and rng.randf() < 0.1 and fl.size() < 420:
+			var fs := rng.randf_range(0.8, 1.3)
+			fl.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(fs, fs, fs)), p + Vector3(rng.randf_range(-0.4, 0.4), 0, rng.randf_range(-0.4, 0.4))))
+			fcols.append(heads[int(patch * 37.0 + rng.randf() * 1.3) % heads.size()])
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = _tuft_mesh()
+	mm.instance_count = tf.size()
+	for i in tf.size():
+		mm.set_instance_transform(i, tf[i])
+		mm.set_instance_color(i, cols[i])
+	var grass := MultiMeshInstance3D.new()
+	grass.name = "Grass"
+	grass.multimesh = mm
+	grass.material_override = WorldKit.foliage("grass_card", Color(0.74, 0.8, 0.5), 0.1, {"root_dark": 0.35, "cutoff": 0.35})
+	grass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	grass.custom_aabb = AABB(Vector3(-50, -2, -80), Vector3(130, 14, 160))
+	root.add_child(grass)
+	var quad := SurfaceTool.new()
+	quad.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var qc := [Vector3(-0.09, 0, 0), Vector3(0.09, 0, 0), Vector3(0.09, 0.52, 0), Vector3(-0.09, 0.52, 0)]
+	var quv := [Vector2(0, 1), Vector2(1, 1), Vector2(1, 0), Vector2(0, 0)]
+	for i in [0, 1, 2, 0, 2, 3]:
+		quad.set_normal(Vector3.UP)
+		quad.set_uv(quv[i])
+		quad.add_vertex(qc[i])
+	var fm := MultiMesh.new()
+	fm.transform_format = MultiMesh.TRANSFORM_3D
+	fm.use_colors = true
+	fm.mesh = quad.commit()
+	fm.instance_count = fl.size()
+	for i in fl.size():
+		fm.set_instance_transform(i, fl[i])
+		fm.set_instance_color(i, fcols[i])
+	var flowers := MultiMeshInstance3D.new()
+	flowers.name = "Flowers"
+	flowers.multimesh = fm
+	var fmat := ShaderMaterial.new()
+	fmat.shader = FLOWER
+	fmat.set_shader_parameter("pale_x", -100000.0)
+	flowers.material_override = fmat
+	flowers.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	flowers.custom_aabb = grass.custom_aabb
+	root.add_child(flowers)
+
+# ---------------------------------------------------------------- sky, haze, grade
+## A high thin overcast, the sun a pale disc behind it; long soft haze so the downs fade out in layers.
+## (prologue.gd copies this environment afterwards and drives its saturation: drained until the stone is lit.)
+static func _light(scene: Node3D) -> void:
+	var we := scene.get_node_or_null("WorldEnvironment") as WorldEnvironment
+	if we:
+		var env := Environment.new()
+		var sky_mat := PanoramaSkyMaterial.new()
+		sky_mat.panorama = WorldKit.tex("sky_overcast")
+		sky_mat.energy_multiplier = 1.3
+		var sky := Sky.new()
+		sky.sky_material = sky_mat
+		sky.radiance_size = Sky.RADIANCE_SIZE_64
+		env.background_mode = Environment.BG_SKY
+		env.sky = sky
+		env.sky_rotation = Vector3(0, deg_to_rad(200), 0)
+		env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+		env.ambient_light_energy = 0.85
+		env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+		env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+		env.tonemap_exposure = 0.95
+		env.tonemap_white = 6.0
+		env.glow_enabled = true
+		env.glow_intensity = 0.5
+		env.glow_strength = 0.9
+		env.glow_bloom = 0.03
+		env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
+		env.glow_hdr_threshold = 1.15
+		env.fog_enabled = true
+		env.fog_light_color = Color(0.69, 0.72, 0.74)
+		env.fog_density = 0.0085
+		env.fog_sky_affect = 0.45
+		env.fog_height = -2.0
+		env.fog_height_density = 0.03
+		env.adjustment_enabled = true
+		env.adjustment_contrast = 1.04
+		env.adjustment_saturation = 1.0
+		env.adjustment_brightness = 1.0
+		we.environment = env
+	var sun := scene.get_node_or_null("Sun") as DirectionalLight3D
+	if sun:
+		sun.rotation_degrees = Vector3(-34, 38, 0)
+		sun.light_color = Color(1.0, 0.95, 0.88)
+		sun.light_energy = 0.95
+		sun.shadow_enabled = true
+		sun.shadow_blur = 2.2
+		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+		sun.directional_shadow_max_distance = 44.0
+		sun.shadow_bias = 0.06
+		sun.shadow_normal_bias = 1.5

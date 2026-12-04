@@ -1,0 +1,390 @@
+class_name BelfrySet
+extends RefCounted
+## The Drowned Belfry's set (parallel sprint, World B), on World A's kit. belfry.gd still builds the play space
+## (CSG boxes = the colliders the puzzle, the gate and the collapse rely on); this class gives every box its
+## stone / flagstone / timber surface (`surface()`), the flood its water shader (`water()`), casts the bells
+## (`bell_mesh()`), and `dress()` adds what makes it a ruin: ragged wall tops, wall piers, rubble, the altar,
+## the vestry's table and shelves, candles, the tower's broken corners, the wet ground outside, sky and haze.
+
+const WATER := preload("res://shaders/world_water.gdshader")
+
+## kind: "wall", "floor" (flagstones), "deck" (the bell chamber's timber floor), "wood". `deep` = the shaft below.
+static func surface(kind: String, deep := false) -> Material:
+	WorldKit.pale_x = -100000.0
+	match kind:
+		"floor":
+			if deep:
+				return WorldKit.surface("cobble", 0.4, Color(0.42, 0.46, 0.5), {"grime": 0.0, "moss": 0.5, "macro": 0.35})
+			return WorldKit.surface("cobble", 0.4, Color(0.56, 0.59, 0.63), {"grime": 0.0, "moss": 0.3, "macro": 0.32})
+		"deck":
+			return WorldKit.surface("planks", 0.3, Color(0.62, 0.6, 0.58), {"grime": 0.0, "macro": 0.35, "moss": 0.12})
+		"wood":
+			return WorldKit.surface("beam", 0.6, Color(0.62, 0.55, 0.5), {"grime": 0.0, "macro": 0.3})
+	if deep:
+		return WorldKit.surface("stone", 0.45, Color(0.5, 0.54, 0.6), {"grime": 0.0, "moss": 0.55, "macro": 0.35})
+	# The tide mark: the walls are dark and green up to where the flood stood.
+	return WorldKit.surface("stone", 0.5, Color(0.7, 0.72, 0.76), {"grime": 0.62, "grime_height": 1.5, "moss": 0.5, "macro": 0.3})
+
+static func water(deep := false) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = WATER
+	if deep:
+		m.set_shader_parameter("shallow", Vector3(0.2, 0.28, 0.3))
+		m.set_shader_parameter("deep", Vector3(0.05, 0.08, 0.1))
+		m.set_shader_parameter("clarity", 0.88)
+		m.set_shader_parameter("ripple", 0.3)
+	return m
+
+static func bronze() -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.42, 0.4, 0.27)
+	m.metallic = 0.75
+	m.roughness = 0.5
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return m
+
+## A bell turned from a profile, mouth down, centred like the old placeholder (height 1.4 x radius).
+static func bell_mesh(radius: float) -> ArrayMesh:
+	var prof := [Vector2(1.0, -0.7), Vector2(0.98, -0.62), Vector2(0.84, -0.5), Vector2(0.7, -0.3), Vector2(0.61, -0.02),
+		Vector2(0.57, 0.3), Vector2(0.52, 0.5), Vector2(0.4, 0.62), Vector2(0.2, 0.68), Vector2(0.0, 0.7)]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var segs := 20
+	for i in prof.size() - 1:
+		for j in segs:
+			var a0 := j * TAU / segs
+			var a1 := (j + 1) * TAU / segs
+			var p00 := Vector3(cos(a0) * prof[i].x, prof[i].y, sin(a0) * prof[i].x) * radius
+			var p01 := Vector3(cos(a1) * prof[i].x, prof[i].y, sin(a1) * prof[i].x) * radius
+			var p10 := Vector3(cos(a0) * prof[i + 1].x, prof[i + 1].y, sin(a0) * prof[i + 1].x) * radius
+			var p11 := Vector3(cos(a1) * prof[i + 1].x, prof[i + 1].y, sin(a1) * prof[i + 1].x) * radius
+			for p in [p00, p10, p11, p00, p11, p01]:
+				st.add_vertex(p)
+	st.index()
+	st.generate_normals()
+	return st.commit()
+
+static func _solid(parent: Node3D, center: Vector3, size: Vector3) -> void:
+	var body := StaticBody3D.new()
+	body.collision_layer = Layers.bit(Layers.WORLD)
+	var cs := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = size
+	cs.shape = shape
+	body.add_child(cs)
+	parent.add_child(body)
+	body.position = center
+
+static func _drum(st: SurfaceTool, t: Transform3D, radius: float, h: float) -> void:
+	var cm := CylinderMesh.new()
+	cm.top_radius = radius * 0.94
+	cm.bottom_radius = radius
+	cm.height = h
+	cm.radial_segments = 10
+	cm.rings = 1
+	st.append_from(cm, 0, t)
+
+static func dress(belfry: Node3D) -> void:
+	WorldKit.pale_x = -100000.0
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 6061
+	var root := Node3D.new()
+	root.name = "BelfrySet"
+	belfry.add_child(root)
+	var wall := surface("wall")
+	var mossy := WorldKit.surface("stone", 0.8, Color(0.6, 0.62, 0.64), {"grime": 0.3, "grime_height": 1.5, "moss": 0.7})
+	var wood := surface("wood")
+	var st := SurfaceTool.new()   # masonry
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rb := SurfaceTool.new()   # rubble, mossy stones
+	rb.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var wd := SurfaceTool.new()   # timber
+	wd.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# --- ragged tops on every standing wall (the roof is long gone); the south wall stays low so the
+	#     top-down camera keeps its view of the door.
+	for c in belfry.get_children():
+		var b := c as CSGBox3D
+		if b == null or b.size.y < 2.9 or b.size.y > 4.1 or minf(b.size.x, b.size.z) > 0.7:
+			continue
+		var along_x := b.size.x > b.size.z
+		var length := maxf(b.size.x, b.size.z)
+		var top := b.position + Vector3(0, b.size.y * 0.5, 0)
+		var tall := 0.9 if b.position.z > 0.0 else (2.6 if b.position.z < -19.0 and b.size.y > 3.5 else 1.7)
+		var at := -length * 0.5
+		while at < length * 0.5 - 0.15:
+			var cl := minf(rng.randf_range(0.6, 1.7), length * 0.5 - at)
+			var hh := rng.randf_range(-0.5, tall)
+			if hh > 0.15:
+				var off := Vector3(at + cl * 0.5, hh * 0.5 - 0.02, 0) if along_x else Vector3(0, hh * 0.5 - 0.02, at + cl * 0.5)
+				SaltgrassSet.add_box(st, SaltgrassSet.xf(top + off, rng.randf_range(-1.5, 1.5)), Vector3(cl if along_x else 0.58, hh, 0.58 if along_x else cl))
+			at += cl
+	# --- wall piers down both sides of the nave, broken at different heights (solid), drums fallen from them.
+	for p in [[-7.55, -0.6, 4.6], [-7.55, -5.2, 2.2], [-7.55, -9.6, 5.2], [-7.55, -14.0, 1.3], [-7.55, -18.6, 3.9],
+			[7.55, -0.6, 3.2], [7.55, -4.6, 5.0], [7.55, -14.4, 2.6], [7.55, -18.6, 4.8]]:
+		var base := Vector3(p[0], 0, p[1])
+		SaltgrassSet.add_box(st, SaltgrassSet.xf(base + Vector3(0, 0.2, 0)), Vector3(1.15, 0.4, 1.15))
+		var y := 0.4
+		while y < p[2]:
+			var dh := minf(rng.randf_range(0.7, 1.1), p[2] - y)
+			_drum(st, Transform3D(Basis(Vector3.UP, rng.randf() * TAU), base + Vector3(rng.randf_range(-0.02, 0.02), y + dh * 0.5, rng.randf_range(-0.02, 0.02))), 0.44, dh)
+			y += dh
+		_solid(root, base + Vector3(0, 2.0, 0), Vector3(1.0, 4.0, 1.0))
+	for d in [[Vector3(-6.2, 0.4, -12.6), 0.3], [Vector3(6.3, 0.4, -12.4), 1.1], [Vector3(-6.4, 0.4, -7.0), 2.0], [Vector3(2.6, 0.4, -18.9), 0.7]]:
+		_drum(rb, Transform3D(Basis.from_euler(Vector3(PI / 2.0 + rng.randf_range(-0.1, 0.1), d[1], 0)), d[0]), 0.42, rng.randf_range(0.7, 1.0))
+	# --- rubble where the roof came down: corners and wall feet (low, under the flood until it drains).
+	for r in [[Vector3(-7.0, 0, 1.2), 1.0], [Vector3(7.0, 0, 1.3), 0.8], [Vector3(-7.1, 0, -19.4), 0.9], [Vector3(7.0, 0, -19.3), 1.0],
+			[Vector3(-7.2, 0, -11.6), 0.7], [Vector3(7.3, 0, -8.6), 0.5], [Vector3(13.4, 0, -11.4), 0.7], [Vector3(-3.4, 0, -19.3), 0.6],
+			[Vector3(4.2, 0, 1.4), 0.6], [Vector3(0.0, 0, 5.2), 0.7], [Vector3(-9.6, 0, -3.0), 0.9], [Vector3(-9.8, 0, -15.0), 1.0], [Vector3(9.4, 0, 3.6), 0.8]]:
+		for k in 5:
+			var w: float = r[1] * rng.randf_range(0.35, 0.9)
+			var q: Vector3 = r[0] + Vector3(rng.randf_range(-0.8, 0.8), w * 0.3, rng.randf_range(-0.8, 0.8))
+			SaltgrassSet.add_box(rb if k % 2 == 0 else st, Transform3D(Basis.from_euler(Vector3(rng.randf_range(-0.3, 0.3), rng.randf() * 6.0, rng.randf_range(-0.3, 0.3))), q), Vector3(w * 1.5, w * 0.7, w))
+	# --- fallen roof timbers lying across the east side, and one propped on the west wall.
+	for tb in [[Vector3(6.4, 0.22, -9.6), 62.0, 4.4, Vector3(0, 0, 3)], [Vector3(5.2, 0.2, -5.6), -24.0, 3.6, Vector3(0, 0, -2)], [Vector3(-6.9, 1.6, -16.8), 90.0, 4.6, Vector3(0, 0, 38)]]:
+		SaltgrassSet.add_box(wd, SaltgrassSet.xf(tb[0], tb[1], tb[3]), Vector3(tb[2], 0.3, 0.34))
+	# --- the altar in the north-west corner (solid), with its step.
+	var altar := Vector3(-4.6, 0, -18.7)
+	SaltgrassSet.add_box(st, SaltgrassSet.xf(altar + Vector3(0, 0.08, 0.2)), Vector3(3.2, 0.16, 1.9))
+	SaltgrassSet.add_box(st, SaltgrassSet.xf(altar + Vector3(0, 0.6, 0)), Vector3(2.0, 0.9, 0.85))
+	SaltgrassSet.add_box(rb, SaltgrassSet.xf(altar + Vector3(0, 1.1, 0)), Vector3(2.3, 0.12, 1.05))
+	_solid(root, altar + Vector3(0, 0.6, 0), Vector3(2.2, 1.2, 1.0))
+	# --- candle shelves let into the walls, the vestry's table and book press.
+	var candle_spots: Array[Vector3] = []
+	for sh in [[Vector3(-7.85, 1.3, -7.4), true], [Vector3(-7.85, 1.3, -11.8), true], [Vector3(7.85, 1.3, -2.6), true], [Vector3(7.85, 1.3, -16.6), true], [Vector3(11.0, 1.3, -11.85), false]]:
+		var along_z: bool = sh[1]
+		SaltgrassSet.add_box(rb, SaltgrassSet.xf(sh[0]), Vector3(0.34 if along_z else 1.3, 0.1, 1.3 if along_z else 0.34))
+		for k in 4:
+			var o := rng.randf_range(-0.55, 0.55)
+			candle_spots.append(sh[0] + Vector3(0.0 if along_z else o, 0.05, o if along_z else 0.0))
+	for k in 5:
+		candle_spots.append(altar + Vector3(rng.randf_range(-0.95, 0.95), 1.16, rng.randf_range(-0.35, 0.35)))
+	var table := Vector3(13.0, 0, -6.9)
+	SaltgrassSet.add_box(wd, SaltgrassSet.xf(table + Vector3(0, 0.84, 0), 4.0), Vector3(1.9, 0.08, 0.85))
+	for lx in [-0.8, 0.8]:
+		for lz in [-0.32, 0.32]:
+			SaltgrassSet.add_box(wd, SaltgrassSet.xf(table + Vector3(lx, 0.4, lz), 4.0), Vector3(0.1, 0.8, 0.1))
+	_solid(root, table + Vector3(0, 0.45, 0), Vector3(1.9, 0.9, 0.85))
+	for k in 3:
+		candle_spots.append(table + Vector3(rng.randf_range(-0.7, 0.7), 0.88, rng.randf_range(-0.25, 0.25)))
+	var press := Vector3(13.75, 0, -10.6)
+	SaltgrassSet.add_box(wd, SaltgrassSet.xf(press + Vector3(0, 1.0, 0)), Vector3(0.5, 2.0, 1.7))
+	for sy in [0.5, 1.0, 1.5]:
+		SaltgrassSet.add_box(wd, SaltgrassSet.xf(press + Vector3(-0.27, sy, 0)), Vector3(0.06, 0.05, 1.6))
+	_solid(root, press + Vector3(0, 1.0, 0), Vector3(0.5, 2.0, 1.7))
+	# --- outside: a paved threshold and two gate stumps on the way in, buttresses on the outer faces.
+	for bz in [-2.0, -9.0, -16.0]:
+		SaltgrassSet.add_box(st, SaltgrassSet.xf(Vector3(-9.1, 1.5, bz), 0.0, Vector3(0, 0, -8)), Vector3(1.2, 3.2, 1.1))
+	for bx in [-5.0, 5.0]:
+		SaltgrassSet.add_box(st, SaltgrassSet.xf(Vector3(bx, 1.4, -21.2), 0.0, Vector3(-8, 0, 0)), Vector3(1.1, 3.0, 1.2))
+	for sx in [-1.0, 1.0]:
+		SaltgrassSet.add_box(st, SaltgrassSet.xf(Vector3(sx * 2.7, 0.7, 6.4), rng.randf_range(-5, 5)), Vector3(0.9, 1.4 + sx * 0.3, 0.9))
+	var mesh_wall := SaltgrassSet.commit(root, st, wall, "Masonry")
+	var mesh_rb := SaltgrassSet.commit(root, rb, mossy, "Rubble")
+	SaltgrassSet.commit(root, wd, wood, "Timber")
+	mesh_wall.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	mesh_rb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var pave := WorldKit.box(root, Vector3(4.6, 0.1, 9.0), surface("floor"), Vector3(0, -0.04, 7.0))
+	pave.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Wet ground round the church (not under the tower: its top stands in the open sky).
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(150, 56)
+	var mud := WorldKit._mesh(root, pm, WorldKit.surface("dirt", 0.22, Color(0.42, 0.44, 0.4), {"grime": 0.0, "moss": 0.75, "macro": 0.45, "rough": 0.8}), Vector3(3, -0.08, 6.6))
+	mud.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for r in [[Vector3(-11.5, 0, 4.0), 1.6], [Vector3(11.0, 0, 5.5), 2.2], [Vector3(-12.0, 0, -12.0), 1.4], [Vector3(17.5, 0, -3.0), 2.0], [Vector3(-4.5, 0, 9.5), 1.0]]:
+		WorldKit.spawn(root, "rock_moss_2" if int(r[0].x) % 2 == 0 else "rock_4", r[0] - Vector3(0, 0.15 * float(r[1]), 0), r[0].x * 37.0, r[1], {"collide": false})
+	_reeds(root, rng)
+	_candles(root, candle_spots, rng)
+	_tower(belfry, rng)
+	_shaft(belfry, root, rng)
+	_light(belfry)
+
+## Reed and sedge tufts in the wet ground outside the walls (one MultiMesh).
+static func _reeds(root: Node3D, rng: RandomNumberGenerator) -> void:
+	var tf: Array[Transform3D] = []
+	var tries := 0
+	while tf.size() < 900 and tries < 9000:
+		tries += 1
+		var p := Vector3(rng.randf_range(-22, 28), -0.08, rng.randf_range(-21, 16))
+		if p.x > -9.2 and p.x < 15.2 and p.z < 3.0:
+			continue # inside the church
+		if absf(p.x) < 2.6 and p.z > 2.0:
+			continue # the way in
+		var s := rng.randf_range(0.8, 1.8)
+		tf.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(1.0, 1.8), s)), p))
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = SaltgrassSet._tuft_mesh()
+	mm.instance_count = tf.size()
+	for i in tf.size():
+		mm.set_instance_transform(i, tf[i])
+	var reeds := MultiMeshInstance3D.new()
+	reeds.name = "Reeds"
+	reeds.multimesh = mm
+	reeds.material_override = WorldKit.foliage("grass_card", Color(0.5, 0.56, 0.4), 0.08, {"root_dark": 0.6, "cutoff": 0.35})
+	reeds.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	reeds.custom_aabb = AABB(Vector3(-24, -1, -23), Vector3(54, 4, 41))
+	root.add_child(reeds)
+
+## Candles: wax stubs and their flames as two MultiMeshes, three small warm lights for all of them.
+static func _candles(root: Node3D, spots: Array[Vector3], rng: RandomNumberGenerator) -> void:
+	var wax := CylinderMesh.new()
+	wax.top_radius = 0.028
+	wax.bottom_radius = 0.034
+	wax.height = 1.0
+	wax.radial_segments = 6
+	wax.rings = 1
+	var flame := SphereMesh.new()
+	flame.radius = 0.03
+	flame.height = 0.11
+	flame.radial_segments = 6
+	flame.rings = 3
+	var wm := MultiMesh.new()
+	wm.transform_format = MultiMesh.TRANSFORM_3D
+	wm.mesh = wax
+	wm.instance_count = spots.size()
+	var fm := MultiMesh.new()
+	fm.transform_format = MultiMesh.TRANSFORM_3D
+	fm.mesh = flame
+	fm.instance_count = spots.size()
+	for i in spots.size():
+		var h := rng.randf_range(0.08, 0.3)
+		wm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(1, h, 1)), spots[i] + Vector3(0, h * 0.5, 0)))
+		fm.set_instance_transform(i, Transform3D(Basis.IDENTITY, spots[i] + Vector3(0, h + 0.07, 0)))
+	var wmat := StandardMaterial3D.new()
+	wmat.albedo_color = Color(0.86, 0.82, 0.7)
+	wmat.roughness = 0.6
+	wmat.emission_enabled = true
+	wmat.emission = Color(0.9, 0.6, 0.3)
+	wmat.emission_energy_multiplier = 0.25
+	var wi := MultiMeshInstance3D.new()
+	wi.name = "Candles"
+	wi.multimesh = wm
+	wi.material_override = wmat
+	wi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(wi)
+	var fmat := StandardMaterial3D.new()
+	fmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	fmat.albedo_color = Color(1.0, 0.86, 0.55)
+	fmat.emission_enabled = true
+	fmat.emission = Color(1.0, 0.7, 0.3)
+	fmat.emission_energy_multiplier = 3.5
+	fmat.disable_fog = true
+	var fi := MultiMeshInstance3D.new()
+	fi.name = "CandleFlames"
+	fi.multimesh = fm
+	fi.material_override = fmat
+	fi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(fi)
+	for lp in [Vector3(-4.6, 1.7, -18.3), Vector3(13.0, 1.5, -7.2), Vector3(-7.3, 1.8, -9.6), Vector3(7.3, 1.8, -2.6)]:
+		var l := OmniLight3D.new()
+		l.light_color = Color(1.0, 0.72, 0.42)
+		l.light_energy = 0.9
+		l.omni_range = 4.5
+		l.omni_attenuation = 1.4
+		l.shadow_enabled = false
+		root.add_child(l)
+		l.position = lp
+
+## The tower top round the bell chamber: broken corner piers and stretches of the belfry openings between them,
+## headstocks and iron on the bells. Children of the chamber, so they go when the floor does.
+static func _tower(belfry: Node3D, rng: RandomNumberGenerator) -> void:
+	var chamber := belfry.get("chamber") as Node3D
+	if chamber == null:
+		return
+	var c: Vector3 = belfry.get("CHAMBER")
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var wd := SurfaceTool.new()
+	wd.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for corner in [[-11.3, -10.3, 7.5], [11.3, -10.3, 5.2], [-11.3, 10.3, 3.4], [11.3, 10.3, 6.4]]:
+		var y := 0.0
+		while y < corner[2]:
+			var dh := minf(rng.randf_range(0.9, 1.6), corner[2] - y)
+			SaltgrassSet.add_box(st, SaltgrassSet.xf(c + Vector3(corner[0] + rng.randf_range(-0.05, 0.05), y + dh * 0.5, corner[1] + rng.randf_range(-0.05, 0.05)), rng.randf_range(-3, 3)), Vector3(1.5, dh, 1.5))
+			y += dh
+	# Mullions of the belfry openings standing on the parapets, some with a piece of their arch left.
+	for m in [[-11.2, -5.0, 3.6], [-11.2, 0.5, 5.0], [-11.2, 5.5, 2.2], [11.2, -4.5, 4.4], [11.2, 1.0, 2.6], [11.2, 6.0, 5.2],
+			[-6.0, -10.2, 5.6], [-0.5, -10.2, 3.0], [5.0, -10.2, 4.6]]:
+		SaltgrassSet.add_box(st, SaltgrassSet.xf(c + Vector3(m[0], 1.0 + m[2] * 0.5, m[1])), Vector3(0.7, m[2], 0.7))
+		if m[2] > 4.0:
+			var side := Vector3(0, 0, 1) if absf(m[0]) > 11.0 else Vector3(1, 0, 0)
+			SaltgrassSet.add_box(st, SaltgrassSet.xf(c + Vector3(m[0], 1.0 + m[2] + 0.1, m[1]) + side * 0.9, 0.0, Vector3(side.x * 0.0 + (14.0 if side.z > 0.0 else 0.0), 0, -14.0 if side.x > 0.0 else 0.0)), Vector3(0.7 + side.x * 1.9, 0.5, 0.7 + side.z * 1.9))
+	SaltgrassSet.commit(chamber, st, surface("wall"), "TowerStone")
+	# Headstocks over the three bells, braces on the frame.
+	for b in [[Vector3(0, 6.6, 0), 1.6], [Vector3(-3.6, 7.4, 0), 0.6], [Vector3(3.6, 7.4, 0), 0.6]]:
+		var r: float = b[1]
+		var topy: float = b[0].y + r * 0.7
+		SaltgrassSet.add_box(wd, SaltgrassSet.xf(c + Vector3(b[0].x, topy + r * 0.16, 0)), Vector3(r * 1.5, r * 0.3, r * 0.45))
+		SaltgrassSet.add_box(wd, SaltgrassSet.xf(c + Vector3(b[0].x, (topy + r * 0.3 + 8.55) * 0.5, 0)), Vector3(0.14, maxf(8.55 - topy - r * 0.3, 0.1), 0.14))
+	for sx in [-1.0, 1.0]:
+		SaltgrassSet.add_box(wd, SaltgrassSet.xf(c + Vector3(sx * 5.0, 7.6, 0), 0.0, Vector3(0, 0, sx * 45.0)), Vector3(3.0, 0.3, 0.3))
+		SaltgrassSet.add_box(wd, SaltgrassSet.xf(c + Vector3(sx * 6.0, 0.25, 0)), Vector3(1.3, 0.5, 1.3))
+	SaltgrassSet.commit(chamber, wd, surface("wood"), "BellFrame")
+
+## The shaft under the tower: pilasters and a string course on the back wall, hanging timbers, rubble.
+static func _shaft(belfry: Node3D, root: Node3D, rng: RandomNumberGenerator) -> void:
+	var lane: Vector3 = belfry.get("LANE")
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var wd := SurfaceTool.new()
+	wd.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for x in [-13.0, -9.0, -3.0, 3.0, 9.0, 13.0]:
+		SaltgrassSet.add_box(st, SaltgrassSet.xf(lane + Vector3(x, 3.0, -1.85)), Vector3(0.9, 8.0, 0.34))
+	SaltgrassSet.add_box(st, SaltgrassSet.xf(lane + Vector3(0, 3.4, -1.9)), Vector3(30.0, 0.3, 0.26))
+	SaltgrassSet.add_box(st, SaltgrassSet.xf(lane + Vector3(0, 0.25, -1.8)), Vector3(30.0, 0.5, 0.4))
+	for k in 16:
+		var w := rng.randf_range(0.25, 0.6)
+		SaltgrassSet.add_box(st, Transform3D(Basis.from_euler(Vector3(rng.randf_range(-0.3, 0.3), rng.randf() * 6.0, rng.randf_range(-0.3, 0.3))), lane + Vector3(rng.randf_range(-14.5, 14.5), w * 0.3, rng.randf_range(-1.7, -1.1))), Vector3(w * 1.5, w * 0.7, w))
+	for tb in [[-11.0, 22.0], [-5.5, -14.0], [0.5, 31.0], [7.0, -25.0], [12.0, 12.0]]:
+		SaltgrassSet.add_box(wd, SaltgrassSet.xf(lane + Vector3(tb[0], 4.6, -1.7), 0.0, Vector3(0, 0, tb[1])), Vector3(0.3, 5.5, 0.3))
+	SaltgrassSet.commit(root, st, surface("wall", true), "ShaftStone")
+	SaltgrassSet.commit(root, wd, surface("wood"), "ShaftTimber")
+
+## A low, cold overcast and thick wet haze; the candles and braziers are the only warm things in it.
+static func _light(belfry: Node3D) -> void:
+	var scene := belfry.get_parent()
+	if scene == null:
+		return
+	var we := scene.get_node_or_null("WorldEnvironment") as WorldEnvironment
+	if we:
+		var env := Environment.new()
+		var sky_mat := PanoramaSkyMaterial.new()
+		sky_mat.panorama = WorldKit.tex("sky_overcast")
+		sky_mat.energy_multiplier = 0.62
+		var sky := Sky.new()
+		sky.sky_material = sky_mat
+		sky.radiance_size = Sky.RADIANCE_SIZE_64
+		env.background_mode = Environment.BG_SKY
+		env.sky = sky
+		env.sky_rotation = Vector3(0, deg_to_rad(40), 0)
+		env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+		env.ambient_light_energy = 1.0
+		env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+		env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+		env.tonemap_exposure = 1.0
+		env.tonemap_white = 5.0
+		env.glow_enabled = true
+		env.glow_intensity = 0.6
+		env.glow_strength = 0.95
+		env.glow_bloom = 0.03
+		env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
+		env.glow_hdr_threshold = 1.05
+		env.fog_enabled = true
+		env.fog_light_color = Color(0.4, 0.45, 0.49)
+		env.fog_density = 0.012
+		env.fog_sky_affect = 0.5
+		env.adjustment_enabled = true
+		env.adjustment_contrast = 1.06
+		env.adjustment_saturation = 0.86
+		we.environment = env
+	var sun := scene.get_node_or_null("Sun") as DirectionalLight3D
+	if sun:
+		sun.rotation_degrees = Vector3(-52, -28, 0)
+		sun.light_color = Color(0.8, 0.87, 0.95)
+		sun.light_energy = 0.55
+		sun.shadow_enabled = true
+		sun.shadow_blur = 2.4
+		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+		sun.directional_shadow_max_distance = 40.0
+		sun.shadow_bias = 0.06
+		sun.shadow_normal_bias = 1.5

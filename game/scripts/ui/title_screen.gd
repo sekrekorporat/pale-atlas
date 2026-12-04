@@ -29,6 +29,8 @@ Weathered Brown Planks — Dimitrios Savva, Rico Cilliers
 Leafy Grass — Charlotte Baglioni · Stony Dirt Path — eye-candy.xyz
 Rough Linen — colormass, Rico Cilliers
 Sky "Overcast Soil (Pure Sky)" — Jarod Guest, Sergej Majboroda
+Saltgrass Downs and Drowned Belfry sets: the same packs and textures;
+terrain, ruins, flood water, candles and bells built in code for this game.
 
 MUSIC
 Composed in code for this game and played by our own sampler

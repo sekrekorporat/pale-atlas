@@ -5,6 +5,13 @@ var out_dir := "/tmp"
 var f := 0
 var cam: Camera3D
 var shots: Array = [
+	["waystone", Vector3(1.5, 2.6, -1.5), Vector3(0, 1.6, -8)],
+	["waystone_wide", Vector3(-7, 4.0, 2), Vector3(2, 1.2, -10)],
+	["ruin", Vector3(2, 3.0, 12), Vector3(12, 1.5, 6)],
+	["chapel", Vector3(24, 5.0, 16), Vector3(42, 0.5, 6)],
+	["downs_west", Vector3(0, 6.0, -10), Vector3(-40, 2.0, -14)],
+	["high", Vector3(-10, 30.0, 40), Vector3(10, 0, -12)],
+	["lane_south", Vector3(0.5, 2.0, 34), Vector3(0, 1.4, 60)],
 	["road_north", Vector3(0.5, 3.0, -18), Vector3(0, 1.0, -40)],
 	["sign_north", Vector3(-1.0, 1.8, -26), Vector3(2.8, 1.9, -32)],
 	["road_south", Vector3(0.5, 3.0, 26), Vector3(0, 1.0, 46)],
@@ -29,6 +36,10 @@ func _process(_d: float) -> void:
 	if i >= shots.size():
 		get_tree().quit()
 		return
+	if ph == 0 and i == 2:
+		var pro := get_child(0).get_node_or_null("Prologue")
+		if pro:
+			pro.call("_kindle_waystone", true) # the rest of the shots in colour (the stone lit)
 	if ph == 0:
 		cam.global_position = shots[i][1]
 		cam.look_at(shots[i][2])
