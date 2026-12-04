@@ -434,10 +434,12 @@ static func _chamber_deck(chamber: Node3D, c: Vector3, rng: RandomNumberGenerato
 				pud.set_normal(Vector3.UP)
 				pud.add_vertex(v)
 	var pm := StandardMaterial3D.new()
-	pm.albedo_color = Color8(0xc8, 0xd2, 0xd8, 230) # art10 (brief boss_notes 4): a mirror of the bright horizon, alpha 0.9
+	# art10 (brief boss_notes 4): the puddles must read as light patches (sky in the water). The spec's mirror
+	# (#c8d2d8, metallic 1.0, roughness 0.05) only reflects the dimmed panorama in the Compatibility renderer and
+	# came out as dark blotches (look.sh belfry, chamber_lit), so this is the spec's own fallback: unshaded #9aa5ad, alpha 0.6.
+	pm.albedo_color = Color8(0x9a, 0xa5, 0xad, 153)
 	pm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	pm.roughness = 0.05
-	pm.metallic = 1.0
+	pm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	pm.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var pmi := MeshInstance3D.new()
 	pmi.name = "Puddles"

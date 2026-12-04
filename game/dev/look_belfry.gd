@@ -15,9 +15,19 @@ var shots: Array = [
 	["drained_eye", Vector3(-5, 2.0, -3), Vector3(-2, 1.0, -17)],
 	["chamber", Vector3(0, 3.0, -21.5), Vector3(0, 5.0, -33)],
 	["chamber_wide", Vector3(-14, 9.0, -17), Vector3(0, 4.0, -33)],
+] + _lit() + [
 	["shaft", Vector3(0, -12.0, -22), Vector3(0, -12.5, -33)],
 	["end", Vector3(0, -12.0, -22), Vector3(0, -12.5, -33)],
 ]
+
+## art10: the bell chamber once the Cantor wakes (BelfrySet.boss_light: HorizonGlow, fog_sky_affect, puddles in the
+## low sun); the same view 12 times so the 1.5 s tween has finished by the last one, then a boss-cam-like view.
+static func _lit() -> Array:
+	var a := []
+	for k in 12:
+		a.append(["chamber_lit", Vector3(-2.0, 4.5, -21.0), Vector3(0.5, 3.0, -38.0)])
+	a.append(["chamber_lit_wide", Vector3(-14, 9.0, -17), Vector3(0, 4.0, -33)])
+	return a
 
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
@@ -42,6 +52,8 @@ func _process(_d: float) -> void:
 		return
 	if ph == 0 and i == 5:
 		bel.call("_drain", true)
+	if ph == 0 and shots[i][0] == "chamber_lit" and (i == 0 or shots[i - 1][0] != "chamber_lit"):
+		BelfrySet.boss_light(bel)
 	if ph == 0:
 		cam.global_position = shots[i][1]
 		cam.look_at(shots[i][2], Vector3.UP if absf(shots[i][1].x - shots[i][2].x) + absf(shots[i][1].z - shots[i][2].z) > 0.5 else Vector3(0, 0, -1))
