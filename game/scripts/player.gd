@@ -414,6 +414,7 @@ func _start_attack(kind: String) -> void:
 		attack = LIGHT[combo_step]
 		combo_step += 1
 	attack_kind = kind
+	_early_recover = false
 	phase = 0
 	phase_t = attack[1]
 	hit_ids.clear()
@@ -476,6 +477,12 @@ func _state_attack(delta: float) -> void:
 				_start_dodge()
 				return
 			var chain_open := phase_t < float(attack[3]) * 0.6
+			# A lone light cut: the chain window has opened and nothing is buffered, so bring the blade down now
+			# instead of holding the clip's follow-through (it read as a heavy wind-up, eval 02). A late press
+			# inside the window still chains: the next swing blends in from wherever the arm is.
+			if chain_open and buffered == "" and attack_kind == "light" and model and not _early_recover:
+				_early_recover = true
+				model.play("Sword_Idle", 0.14)
 			if chain_open and buffered == "light" and attack_kind == "light" and combo_step < LIGHT.size():
 				combo_timer = COMBO_RESET
 				_start_attack("light")
@@ -689,6 +696,9 @@ func _animate(delta: float) -> void:
 		_oneshot_t = maxf(_oneshot_t - delta, 0.0)
 		_animate_model(flat_speed)
 		_feed_trail(delta)
+		if scarf: # hold the tail along his back through the roll (and its get-up), let it go again after
+			var rolling := state == State.DODGE or (model.current == "Roll" and _oneshot_t > 0.0)
+			scarf.tuck = move_toward(scarf.tuck, 1.0 if rolling else 0.0, delta * (14.0 if rolling else 3.0))
 	var lean := 0.0
 	var bob := 0.0
 	match state:
@@ -741,6 +751,8 @@ func _animate_model(flat_speed: float) -> void:
 			model.play("Jump", 0.2)
 
 var _was_air := false
+## True once a light attack's recovery has started blending back to the guard (see _state_attack, phase 2).
+var _early_recover := false
 
 ## The blade ribbon: fed from the real sword while a swing is in its wind-up end, active frames and follow-through.
 func _feed_trail(delta: float) -> void:

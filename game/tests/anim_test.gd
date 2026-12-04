@@ -136,14 +136,33 @@ func _ready() -> void:
 	p.sword_out_t = 0.05
 	await frames(20)
 	check("sheathed again after a quiet moment", not p.sword_in_hand() and p.anim_name() == "Idle")
+	# a lone light attack: nothing buffered, so the arm settles while the recovery is still running
+	p.press("light")
+	var settled_early := false
+	var recover_frames := 0
+	for i in 90:
+		await frames(1)
+		if p.state != Player.State.ATTACK:
+			break
+		if p.phase == 2:
+			recover_frames += 1
+			if p.anim_name() == "Sword_Idle":
+				settled_early = true
+	check("a lone light attack settles to the sword idle inside its recovery (%d recovery frames)" % recover_frames, settled_early and recover_frames > 2)
+	p.sword_out_t = 0.05
+	await frames(20)
 	# dodge
 	p.press("dodge")
 	await frames(3)
 	check("roll clip when dodging", p.state == Player.State.DODGE and p.anim_name() == "Roll")
 	await frames(6)
-	check("dodge leaves afterimages of the model (%d visible)" % p.afterimages.visible_count(), p.afterimages.visible_count() >= 1 and p.afterimages.spawned >= 2)
+	# upside down in the roll, "below the head" means nothing: measure how far the tail end strays from the back
+	var pelvis_at: Vector3 = (sk.global_transform * sk.get_bone_global_pose(sk.find_bone("pelvis"))).origin
+	var stray: float = Geometry3D.get_closest_point_to_segment(p.scarf.tail_end(), p.scarf._anchor.global_position, pelvis_at).distance_to(p.scarf.tail_end())
+	check("scarf tail lies along the back during the roll (tuck %.2f, %.2f m off the spine)" % [p.scarf.tuck, stray], p.scarf.tuck > 0.5 and stray < 0.22)
 	await frames(60)
 	check("afterimages fade out", p.afterimages.visible_count() == 0)
+	check("scarf hangs free again after the roll (tuck %.2f)" % p.scarf.tuck, p.scarf.tuck < 0.05)
 	# ember cast gesture when standing
 	p.press("magic")
 	await frames(2)

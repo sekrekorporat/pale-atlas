@@ -20,10 +20,10 @@
       0.085
      ],
      "ref": [
-      0.185,
-      0.115
+      0.085,
+      0.215
      ],
-     "strength": 0.9,
+     "strength": 0.85,
      "keep": [
       [
        0.185,
@@ -48,8 +48,26 @@
       1.07,
       1.06
      ]
+    },
+    {
+     "op": "tone",
+     "center": [
+      0.185,
+      0.17
+     ],
+     "radius": [
+      0.17,
+      0.17
+     ],
+     "mul": [
+      0.97,
+      0.93,
+      0.9
+     ],
+     "strength": 0.8
     }
-   ]
+   ],
+   "normal_scale": 0.55
   },
   "eyes": {
    "name": "teo_eyes",
@@ -60,9 +78,9 @@
   "brows": {
    "name": "teo_brows",
    "color": [
-    0.16,
-    0.1,
-    0.07
+    0.2,
+    0.13,
+    0.09
    ],
    "roughness": 0.85,
    "double": true
@@ -249,8 +267,13 @@
  },
  "_note": "The scarf is not a generated shell any more: game/scripts/actors/scarf.gd builds the wraps and a tail with simple physics.",
  "face": {
-  "jaw": 0.08,
-  "chin": 0.09,
-  "cheek": 0.003
+  "jaw": 0.04,
+  "chin": 0.07,
+  "cheek": 0.006
+ },
+ "brows": {
+  "thin": 0.62,
+  "level": 0.55,
+  "lift": 0.002
  }
 }

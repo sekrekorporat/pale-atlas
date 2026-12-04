@@ -258,6 +258,7 @@ func talk(npc_name: String) -> void:
 	if Save.flag(seen) and TALK.has(npc_name + "_again"):
 		key = npc_name + "_again"
 	DialogueBox.say(get_tree(), TALK[key])
+	_turn_teo_to(npc_name)
 	Save.set_flag(seen)
 	match npc_name:
 		"Mirela":
@@ -266,6 +267,20 @@ func talk(npc_name: String) -> void:
 			Save.set_flag("bell_quest")
 	_refresh_log()
 	talked.emit(npc_name)
+
+## Teo turns to whoever he is talking to (they turn to him on their own, see Npc).
+func _turn_teo_to(npc_name: String) -> void:
+	if player == null or player.state != Player.State.MOVE:
+		return
+	var at: Vector3 = (npcs[npc_name] as Node3D).global_position
+	var folk: Array = people.get(npc_name, [])
+	if folk.size() > 1:
+		at = ((folk[0] as Node3D).global_position + (folk[1] as Node3D).global_position) * 0.5
+	var d := at - player.global_position
+	if Vector2(d.x, d.z).length() < 0.2:
+		return
+	var cur: float = player.body.rotation.y
+	create_tween().tween_property(player.body, "rotation:y", cur + angle_difference(cur, atan2(d.x, d.z)), 0.25)
 
 func _dialogue_busy() -> bool:
 	var box := get_tree().get_first_node_in_group("dialogue_box") as DialogueBox

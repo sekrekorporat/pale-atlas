@@ -1,4 +1,4 @@
-# Asset pipeline (art loop, iteration 1)
+# Asset pipeline (art loop, iterations 1–3)
 
 No Blender on the build box, so characters are built by small numpy tools straight from glTF.
 
@@ -12,7 +12,7 @@ No Blender on the build box, so characters are built by small numpy tools straig
 | `fix_imports.py` | Sets VRAM compression + mipmaps on the texture `.import` files (the headless glTF import leaves them lossless). |
 | `build_all.sh` | Rebuilds everything under `game/assets/characters/`. |
 | `preview.gd` | Turnaround render of a character file (front, 3/4, side, back). |
-| `look.sh <out_dir>` | In-game look check in ~1 min: native Godot + llvmpipe under Xvfb runs `game/dev/look.tscn` and saves PNGs. |
+| `look.sh <out_dir> [people]` | In-game look check in ~1 min: native Godot + llvmpipe under Xvfb runs `game/dev/look.tscn` (Teo in the field) or, with `people`, `game/dev/look_people.tscn` (cast close-ups in the hub and at the waystone, files `pp_*.png`). |
 | `recipes/*.json` | One recipe per character (garment selections by bone weights + height, colours in sRGB). |
 
 ## Raw sources (not in git): `/work/pale-atlas-assets-src`
@@ -34,7 +34,17 @@ The free tier only has the two "Superhero" bodies (in underwear) and the hairsty
 - Recipe expressions see bone-weight regions (`torso`, `neck`, `head`, `uarm`, `larm`, `hand`, `thigh`, `calf`,
   `foot`), coordinates (`x`, `y`, `z`, `ax` = |x|) and landmarks (`y_pelvis`, `y_waist`, `y_chest`, `y_neck`,
   `y_head`, `y_knee`, `y_ankle`, `x_wrist`, `x_elbow`, `x_shoulder`) of the T-pose body, in metres.
-- A new human = a new recipe + one line in `build_all.sh`; it reuses `game/assets/characters/anims/` as is.
+- A new human = a new recipe + its name in the loop in `build_all.sh` + an entry in `Npc.CAST`
+  (`game/scripts/actors/npc.gd`); it reuses `game/assets/characters/anims/` as is. The female base body has the same
+  65 bones and rest rotations (checked: < 0.01 apart), so no second clip library.
+- Recipe keys added in iteration 3: `"body"` (male/female base file), `"face": {"jaw","chin","cheek"}`,
+  `"brows": {"thin","level","lift"}`, `slim.chest` (0..1, how much of the chest depth is kept), garments with
+  `"kind": "tube"` (`top`, `bottom`, `rings`, `segs`, `margin`, `top_margin`, `flare`, `follow`, `open`, `gap_at`,
+  `hide`), materials with `"shared": true, "tex": "<name>"` (textures written once into `characters/shared/`),
+  `"normal_scale"`, and `"fx"` lists for the skin albedo (`heal`, `tone`, `line`; UV coordinates 0..1). Hair files
+  are authored on one of the two heads; `"fit"` moves them by the difference between the Head joints.
+- After a build that adds texture files: `godot --headless --path game --import`, then
+  `python3 tools/assets/fix_imports.py game/assets/characters`, then import again.
 - Clip specs in `build_all.sh`: `Clip` (as is), `Clip=NewName`, `Clip^Other@time@weight` (arm chains blended towards
   Other's pose at that time; the jump loop uses running arms because the library pose reads as a T-pose).
 - `stride_speed.py <anims.gltf> Walk_Loop ...` prints the ground speed at which a locomotion clip's planted foot

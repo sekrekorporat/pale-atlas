@@ -22,17 +22,42 @@ quiet; where a waystone burns, colour comes back warm. Two lights only matter: *
 - Realistic proportions (7.5 heads), not chibi, not superhero. One shared **65-bone rig** (Quaternius Universal Base
   Characters, CC0) so every human uses the same clip library (Universal Animation Library 1 + 2, CC0).
 - Height: model metres × `MODEL_SCALE`. Teo 1.81 × 0.93 ≈ 1.68 m (17 years old, lean: the base body is slimmed in
-  `tools/assets/recipes/teo.json`). Mirela (54) and the Thistlecombe folk get their own recipes in iteration 3.
+  `tools/assets/recipes/teo.json`). The cast (iteration 3) are recipes too, see the table below.
 - Clothes are generated shells over the body (`tools/assets/build_character.py`): layered, practical travelling
   clothes, late-pre-industrial countryside. Cloth is matte (roughness ≥ 0.85), leather semi-gloss (≈ 0.5), metal
   only on tools. No armour plates, no capes yet (no cloth sim on web).
-- Budget: ≤ 15k triangles per character, textures ≤ 1K (skin albedo/normal/roughness), garments = one PBR
+- Budget: target ≤ 15k triangles per character, textures ≤ 1K (skin albedo/normal/roughness), garments = one PBR
   colour × an own tiling detail map (twill weave for cloth, grain for leather: `tools/assets/make_details.py`).
 - Props follow bones through `Humanoid.attach(bone)`: wickblade in `hand_r`, courier lantern on `pelvis`.
   The wickblade is 0.96 m long and lives in a leather scabbard slung steeply across the back (grip over the right
   shoulder, tip above the knees and behind the body plane); the scabbard stays on the back when the blade is drawn.
 - Age and build are bone scales on the shared rig (`Humanoid.set_proportions`): Teo = head 1.07, clavicles 0.88
   (arms counter-scaled so they keep their length). A recipe's `slim` handles girth; proportions handle age.
+
+### The cast (iteration 3)
+| Who | Body | Height | Look | Triangles (all meshes) |
+|---|---|---|---|---|
+| Teo, 17, courier | male, slim | 1.68 m | slate jacket, madder scarf, wickblade on the back; no stubble, narrower jaw | 17.2k |
+| Mirela, 54, mapmaker | female | 1.65 m | cropped grey hair, eye patch (left), oak-brown long coat open at the front, ink-dark shawl, satchel with map rolls; folds her arms | 18.9k |
+| Oona, baker | female | 1.62 m | long hair, slate-blue ankle-length dress, undyed apron, sash | 18.1k |
+| Pip, child | male, slim | 1.24 m | ochre tunic, knee breeches; talks with his hands | 16.8k |
+| Wren, child | female, slim | 1.16 m | hair in buns, madder knee-length dress; shakes her head | 18.6k |
+
+- **Measured triangle counts are above the 15k target** (the base body's hands, head, brows and the hairstyles are
+  dense, and each shell garment repeats the body triangles under it). Fine for five humans on screen; decimation is
+  a job for the character-polish iteration (candidate: `gltfpack -si`, keeps skinning). `npc_test` caps at 20k.
+- Palette for people: undyed linen, oak brown, slate blue, ochre, madder red, ink. One accent per person, no pure
+  hues; the Pale drains them like everything else.
+- **Skirts and coat skirts** are lofted tubes (`"kind": "tube"` in a recipe) skinned to pelvis + both thighs, with
+  an optional slit (`open`, `gap_at`) and `hide` to drop the leg skin underneath. No cloth simulation.
+- **Faces**: a recipe's `face` (`jaw`, `chin`, `cheek`) narrows the lower face for a younger read; `brows` thins
+  and levels the eyebrow mesh; skin `fx` retouches the albedo (`heal` paints stubble out, `line` paints age lines,
+  `tone` warms or cools a patch). Children = the adult body at 0.63–0.66 scale with head ×1.4 and smaller hands
+  (`Npc.CAST[...].proportions`) and a flattened chest (`slim.chest`). They still read as small adults up close:
+  the next step is shorter limbs and a rounder face.
+- **People in the world** are `Npc` nodes (`game/scripts/actors/npc.gd`): idle clip per person, the body turns to
+  Teo while they talk, the head follows him inside 7 m (`HeadLook`, a SkeletonModifier3D on neck + head, ±62° yaw),
+  the talk clip plays only while their own line is on screen. Props are attached to bones in code.
 
 ## Animation
 - State drives animation (`Player._animate_model`, one-shots started where the state starts). Blend 0.15–0.2 s for

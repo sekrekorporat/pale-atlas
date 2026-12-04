@@ -414,7 +414,8 @@
   "arm": 0.92,
   "torso": 0.98,
   "torso_depth": 0.95,
-  "leg": 0.95
+  "leg": 0.95,
+  "chest": 0.7
  },
  "_note": "Eye patch and paper satchel are bone props (game/scripts/actors/npc.gd)."
 }

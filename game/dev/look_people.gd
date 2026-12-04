@@ -61,9 +61,9 @@ func _physics_process(_d: float) -> void:
 				cam.global_position = (pip.global_position + wren.global_position) * 0.5 + Vector3(0.3, 0.9, 2.6)
 				cam.look_at((pip.global_position + wren.global_position) * 0.5 + Vector3(0, 0.62, 0))
 			62: _shot("children")
-			63: _front(wren, 1.1, 1.02)
+			63: _front(wren, 0.85, 1.0, 1.0)
 			70: _shot("wren_face")
-			71: _front(pip, 1.1, 1.08)
+			71: _front(pip, 0.85, 1.07, -1.0)
 			78: _shot("pip_face")
 			79: # Teo walks up on Mirela's left: head look only
 				var yaw := mirela.global_rotation.y
@@ -88,6 +88,10 @@ func _physics_process(_d: float) -> void:
 				cam.look_at(Vector3(1, 0.8, -1))
 			210: _shot("square")
 			212:
+				var box := get_tree().get_first_node_in_group("dialogue_box") as DialogueBox
+				if box:
+					box.queue.clear()
+					box._next()
 				hub_scene.queue_free()
 				hub = null
 	if f == 216:

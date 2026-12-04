@@ -70,7 +70,7 @@ func _ready() -> void:
 		check("%s: stands on the ground" % h.who, absf(h.global_position.y) < 0.05)
 	check("adults are adult height", mirela.height() > 1.55 and mirela.height() < 1.8 and oona.height() > 1.5)
 	check("children are clearly shorter", pip.height() < mirela.height() * 0.82 and wren.height() < oona.height() * 0.82)
-	check("children have bigger heads for their size", is_equal_approx(pip.human.skeleton.get_bone_pose_scale(pip.human.skeleton.find_bone("Head")).x, 1.34))
+	check("children have bigger heads for their size", pip.human.skeleton.get_bone_pose_scale(pip.human.skeleton.find_bone("Head")).x > 1.25)
 	check("Mirela wears her eye patch", mirela.human.skeleton.find_child("EyePatch", true, false) != null)
 	check("Mirela carries her satchel", mirela.human.skeleton.find_child("Satchel", true, false) != null)
 	check("Pip and Wren face each other", _yaw_error(pip, wren.global_position) < 25.0 and _yaw_error(wren, pip.global_position) < 25.0)
@@ -100,6 +100,8 @@ func _ready() -> void:
 	check("Oona keeps her idle meanwhile", not oona.talking and oona.human.current == "Idle")
 	await _wait(70)
 	check("she has turned to face Teo", _yaw_error(mirela, player.global_position) < 15.0)
+	var to_her := mirela.global_position - player.global_position
+	check("Teo has turned to her", absf(rad_to_deg(angle_difference(player.body.global_rotation.y, atan2(to_her.x, to_her.z)))) < 15.0)
 	var guard := 0
 	while box.panel.visible and box.current_speaker != "Teo" and guard < 40:
 		box._next()

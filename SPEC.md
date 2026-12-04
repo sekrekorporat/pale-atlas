@@ -95,7 +95,12 @@ Still open: by-eye tuning on a real GPU (SwiftShader runs ~2 fps). Skeletal anim
         back (tip above the knees), shorter blade; arms pulled in (`ADDUCT` in `build_anims.py`); Teo's younger
         proportions (bone scales) and a real scarf with a verlet tail. Open: turn-in-place, directional hit
         reactions, cast while running (needs layered animation), younger face texture (A3).
-  - [ ] A3 Mirela + Thistlecombe folk as Humanoids (own recipes), talk/sit/idle clips.
+  - [x] A3 People (iteration 3, run art03): Mirela, Oona, Pip and Wren are rigged, dressed humans on the shared
+        rig (female base body, tube skirts, own recipes); `Npc` actor (idle clip, body turns to Teo in dialogue,
+        head look inside 7 m, talk clip on their own lines, props on bones); no capsule left in the hub or at the
+        waystone (`tests/npc_test.tscn`); Teo's face younger (stubble painted out, narrower jaw, lighter brows);
+        a lone light attack hands control back sooner; scarf tucks in during the roll. Open: sitting villagers,
+        blink, children's limb proportions, triangle counts above the 15k target (16.8k–18.9k).
   - [ ] A4–A6 Scenery: field, hub, Belfry with PBR materials and set dressing. [ ] A7 lighting/atmosphere/post.
   - [ ] A8 Enemies as models. [ ] A9 VFX + UI. [ ] A10 perf + polish + proof.
 - Music track (see docs/MUSIC.md): original, composed in code (MIDI via `mido`) and rendered with FluidSynth + a free

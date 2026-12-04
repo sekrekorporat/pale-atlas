@@ -16,6 +16,10 @@ const BODY_RADIUS := 0.17
 ## Pull towards hanging straight down, per step: stands in for the cloth's own stiffness, so it never stays flipped up.
 const SETTLE := 0.006
 
+## 0..1: how strongly the tail is held along the back (the line neck -> pelvis) instead of hanging by gravity.
+## The player raises it during the dodge roll, where "down" turns over and a free tail would flip across his head.
+var tuck := 0.0
+
 var _owner_body: Node3D
 var _h: Humanoid
 var _pelvis := -1
@@ -123,6 +127,12 @@ func _physics_process(delta: float) -> void:
 	var s0: Vector3 = sk.global_transform * sk.get_bone_global_pose(_pelvis).origin
 	var s1: Vector3 = sk.global_transform * sk.get_bone_global_pose(_neck).origin
 	var spine := s1 - s0
+	if tuck > 0.01 and spine.length() > 0.01:
+		var along := -spine.normalized()
+		for i in range(1, SEGMENTS + 1):
+			var held := a + along * seg * i
+			_pts[i] = _pts[i].lerp(held, tuck * 0.55)
+			_prev[i] = _prev[i].lerp(_pts[i], tuck * 0.5) # bleed off the swing it had, so it doesn't whip out after
 	var knot_r := (a - s1).length()
 	for it in 3:
 		for i in range(1, SEGMENTS + 1):

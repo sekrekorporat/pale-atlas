@@ -1,5 +1,40 @@
 # PALE ATLAS — handoff (newest session on top)
 
+## Session art03 — ART loop iteration 3, "People" (4 Dec 09:21–, developer run)
+Loop files: `/work/pale-atlas-ops/loop/iter_03/{plan,dev}.md`, web shots in `iter_03/shots/`, native look shots in
+`iter_03/native/pp_*.png`. Order of work follows Parvez (msg 36502: characters first, then music): PLAN.md re-priority.
+Answers eval 02 (31/50): SHOULD 1 (people), 2 (Teo's face), 3 (light attack recovery), 4 (scarf in the roll).
+- **The cast are humans.** `game/assets/characters/{mirela,oona,pip,wren}/` built from
+  `tools/assets/recipes/*.json` on the same 65-bone rig (female base body for Mirela, Oona, Wren; the clip library
+  plays on it unchanged). Shared folk textures in `characters/shared/folk_*`. Table with heights, looks and
+  triangle counts: `docs/ART.md` → "The cast".
+- **`Npc`** (`scripts/actors/npc.gd`, class Npc): `Npc.create("Mirela")`, `place(pos, yaw)`, `face(point)`,
+  `set_talking(on)`. `Npc.CAST` holds scale, idle/talk clips, bone proportions and props per person. It watches the
+  DialogueBox itself: talk clip while `current_speaker` is this person, body turns to Teo for the length of the
+  conversation, back to `home_yaw` when he walks off. Capsule StaticBody3D on Layers.WORLD. Props in code:
+  Mirela's eye patch + strap (Head) and satchel with map rolls (pelvis, strap on spine_02).
+- **`HeadLook`** (`scripts/actors/head_look.gd`, SkeletonModifier3D): neck 35 % + head 65 % toward a target, ±62°
+  yaw / ±24° pitch, eased; gives up when the target is behind. The modified pose is reverted after skinning, so
+  tests read `applied_frames` and `yaw`, not the bone pose.
+- **Hub** (`thistlecombe.gd`): `PEOPLE` table (talk spot → [name, offset, home yaw]); `_make_npc` puts Npc humans
+  under the three talk spots (greybox only as fallback when a character file is missing); `_turn_teo_to()` turns
+  Teo to the person he talks to. **Field** (`prologue.gd`): Mirela at the waystone is the same Npc.
+- **Builder** (`tools/assets/build_character.py`): `body`, `face` morph, `brows` thin/level, `slim.chest`,
+  `"kind": "tube"` garments (skirts, coat skirts, apron), skin albedo `fx` (heal/tone/line), shared textures, hair
+  fitted by Head joint. Keys documented in `tools/assets/README.md`.
+- **Teo's face**: stubble painted out of the albedo, narrower jaw and chin, thinner/leveller/lighter brows, softer
+  skin normal. Same file layout as before (`teo/teo.gltf`).
+- **Feel** (`player.gd`): a lone light attack blends to `Sword_Idle` as soon as the chain window opens with nothing
+  buffered (`_early_recover`), instead of holding the end pose; LIGHT/HEAVY tables untouched. Scarf: `Scarf.tuck`
+  (0..1) pulls the tail toward the spine while rolling so it no longer whips over the head.
+- Tests: new `tests/npc_test.tscn` (cast files, four humans in the hub, no greybox, rig, heights, props, head look,
+  talk clip only on own lines, body turn + return, Teo turns, field Mirela). `tools/assets/look.sh <out> people`
+  renders the cast close-ups (`game/dev/look_people.gd`).
+- **Known gaps**: triangle counts 16.8k–18.9k per human (target 15k); children are scaled adults (head ×1.4) and
+  still read as small adults up close; nobody blinks or sits; boots are shells, so toes show through the leather;
+  faces differ by hair, skin retouch and jaw only; name tags are the old Label3D; scabbard is not a scarf collider.
+- Next (PLAN.md): iteration 4 = enemies as models, 5 = character polish (decimate, faces, blink), 6–7 = music.
+
 ## Session art02 — ART loop iteration 2, "Combat animation pass" (4 Dec 08:14–08:50, developer run)
 Loop files: `/work/pale-atlas-ops/loop/iter_02/{plan,dev}.md`, web shots in `iter_02/shots/`, native look shots in
 `iter_02/native/`. Answers eval 01 (28/50): MUST 1 + SHOULD 1–4, small part of SHOULD 5.

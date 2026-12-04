@@ -11,9 +11,9 @@ const CAST := {
 		"props": ["patch", "satchel"], "radius": 0.3},
 	"Oona": {"model": "res://assets/characters/oona/oona.gltf", "scale": 0.92, "idle": "Idle", "talk": "Idle_Talking", "radius": 0.34},
 	"Pip": {"model": "res://assets/characters/pip/pip.gltf", "scale": 0.66, "idle": "Idle_Talking", "talk": "Idle_Talking",
-		"proportions": {"Head": 1.34, "neck_01": 0.92, "clavicle_l": 0.9, "clavicle_r": 0.9}, "radius": 0.2, "idle_speed": 1.25},
+		"proportions": {"Head": 1.4, "neck_01": 0.92, "clavicle_l": 0.9, "clavicle_r": 0.9, "hand_l": 0.86, "hand_r": 0.86}, "radius": 0.2, "idle_speed": 1.25},
 	"Wren": {"model": "res://assets/characters/wren/wren.gltf", "scale": 0.63, "idle": "Idle", "talk": "Idle_No",
-		"proportions": {"Head": 1.36, "neck_01": 0.92, "clavicle_l": 0.9, "clavicle_r": 0.9}, "radius": 0.2},
+		"proportions": {"Head": 1.4, "neck_01": 0.92, "clavicle_l": 0.9, "clavicle_r": 0.9, "hand_l": 0.88, "hand_r": 0.88}, "radius": 0.2},
 }
 const TURN_SPEED := 5.0
 ## Teo closer than this gets a look; closer than FACE_RANGE while this NPC's conversation runs gets the whole body.
@@ -158,13 +158,13 @@ func _prop_patch() -> void:
 	var eye := head + Vector3(0.034, 0.105, 0.087)
 	_mesh_on("Head", pad, Transform3D(Basis.from_euler(Vector3(-0.12, 0.3, 0.0)).scaled(Vector3(0.05, 0.04, 0.018)), eye)).name = "EyePatch"
 	var strap := TorusMesh.new()
-	strap.inner_radius = 0.0985
-	strap.outer_radius = 0.1035
+	strap.inner_radius = 0.097
+	strap.outer_radius = 0.101
 	strap.rings = 28
 	strap.ring_segments = 6
 	strap.material = leather
 	# Tilted so it crosses the brow over the patch and sits low at the back of the skull.
-	_mesh_on("Head", strap, Transform3D(Basis.from_euler(Vector3(0.0, 0.0, -0.36)).scaled(Vector3(0.92, 1.0, 1.06)), head + Vector3(0.0, 0.125, -0.012))).name = "PatchStrap"
+	_mesh_on("Head", strap, Transform3D(Basis.from_euler(Vector3(0.0, 0.0, -0.36)) * Basis.from_scale(Vector3(0.79, 1.0, 1.02)), head + Vector3(0.0, 0.125, -0.008))).name = "PatchStrap"
 
 ## Her paper satchel: canvas bag on the right hip with a flap, map rolls sticking out, a strap across the chest.
 func _prop_satchel() -> void:

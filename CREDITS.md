@@ -8,9 +8,12 @@
     (https://packages.debian.org/stable/fluid-soundfont-gm). Rendered audio made with it is ours to ship.
 - External assets (add each one here: what, author, URL, licence; CC0 or our own only):
   - **Universal Base Characters [Standard]** by Quaternius, https://quaternius.com/packs/universalbasecharacters.html
-    (download: https://quaternius.itch.io/universal-base-characters), licence **CC0 1.0**. Used: male base body, eyes,
-    eyebrows, skin/eye/hair textures (resized), hairstyle "SimpleParted", the 65-bone rig. Modified by
-    `tools/assets/build_character.py` (slimmed, skin under clothes removed) into `game/assets/characters/teo/`.
+    (download: https://quaternius.itch.io/universal-base-characters), licence **CC0 1.0**. Used: male and female base bodies
+    ("Superhero_Male_FullBody", "Superhero_Female_FullBody"), eyes, eyebrows, skin/eye/hair textures (resized,
+    retouched: stubble painted out, age lines painted in), hairstyles "SimpleParted", "BuzzedFemale", "Long" and
+    "Buns", the 65-bone rig. Modified by `tools/assets/build_character.py` (slimmed, face reshaped, skin under
+    clothes removed, own generated clothes) into `game/assets/characters/{teo,mirela,oona,pip,wren}/` and
+    `game/assets/characters/shared/folk_*`.
   - **Universal Animation Library [Standard]** by Quaternius, https://quaternius.com/packs/universalanimationlibrary.html
     (download: https://quaternius.itch.io/universal-animation-library), licence **CC0 1.0**. Used: 20 clips (idle, walk,
     jog, sprint, jump, roll, hits, death, sword attack, sitting/talking), retargeted by `tools/assets/build_anims.py`

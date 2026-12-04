@@ -436,7 +436,17 @@ def main():
     for mname, key2 in (("MI_Eyes", "eyes"), ("MI_Hair_1", "brows"), ("MI_Hair_2", "brows")):
         if mname in prims and key2 in M:
             p = prims[mname]; a = p["attributes"]
-            prim(g.acc(a["POSITION"]).astype(np.float32), g.acc(a["NORMAL"]).astype(np.float32), g.acc(a["TEXCOORD_0"]).astype(np.float32),
+            bpz = g.acc(a["POSITION"]).astype(np.float32).copy()
+            bw = recipe.get("brows") if key2 == "brows" else None
+            if bw:   # {"thin": 0.7, "level": 0.5}: thinner brows, and less of the inward-down slope that reads as a frown
+                for sgn in (1, -1):
+                    mm = bpz[:, 0] * sgn > 0
+                    if mm.sum() > 3:
+                        ax_, yy = np.abs(bpz[mm, 0]), bpz[mm, 1]
+                        b_, a_ = np.polyfit(ax_, yy, 1)
+                        line = a_ + b_ * ax_
+                        bpz[mm, 1] = line + (yy - line) * bw.get("thin", 1.0) - bw.get("level", 0.0) * b_ * (ax_ - ax_.mean()) + bw.get("lift", 0.0)
+            prim(bpz, g.acc(a["NORMAL"]).astype(np.float32), g.acc(a["TEXCOORD_0"]).astype(np.float32),
                  g.acc(a["JOINTS_0"]).astype(np.uint16), g.acc(a["WEIGHTS_0"]).astype(np.float32),
                  g.acc(p["indices"]).astype(np.uint32), material(dict(M[key2], name=M[key2]["name"])))
     for hd in recipe.get("hair", []):
