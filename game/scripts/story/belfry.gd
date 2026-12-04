@@ -39,6 +39,7 @@ const LINES := {
 		["Teo", "Then what?"],
 	],
 	"boss": [["Teo", "...It's drawing itself. Every eye on that stole is looking at the lantern."]],
+	"phase2": [["The Cantor", "Again. From the top. The water keeps time."]],
 	"down": [
 		["Teo", "Its lines aren't fading. They're drifting. Out through the roof. Toward the white."],
 		["Mirela", "...Write that down."],
@@ -680,8 +681,32 @@ func _release_intro() -> void:
 		moth.hold = false
 
 func _on_moth_phase(p: int) -> void:
+	if p == 2:
+		_phase_beat()
 	if p == 3:
 		collapse()
+
+## art14 P3b: phase 2 opens with a beat, like the real games mark every phase break: the Cantor holds still for
+## PHASE_BEAT s (no damage either way: phase 2 starts guarded and no window opens while he holds), a soft white flash,
+## his one line in the box; the bell rings by itself (Ambience hooks phase_changed). Then he goes on.
+const PHASE_BEAT := 1.2
+const PHASE_FLASH := 0.18
+var phase_beats := 0
+
+func _phase_beat() -> void:
+	if not is_instance_valid(moth) or collapsed:
+		return
+	phase_beats += 1
+	moth.hold = true
+	if is_instance_valid(_flash):
+		_flash.color.a = PHASE_FLASH
+		create_tween().tween_property(_flash, "color:a", 0.0, 0.4)
+	say("phase2")
+	get_tree().create_timer(PHASE_BEAT, false, true).timeout.connect(_end_phase_beat)
+
+func _end_phase_beat() -> void:
+	if is_instance_valid(moth) and not collapsed and moth.phase == 2:
+		moth.hold = false
 
 ## Phase 3: the chamber floor gives way; Teo and the moth drop into the side-view shaft.
 func collapse() -> void:

@@ -4,7 +4,7 @@
 ## no cheats, no extra damage, no keep-alive:
 ## - HONEST: ember to stun, then light, light, heavy; jumps the bell rings; rolls out of telegraphed dives.
 ## - LIGHT-ONLY: the same but only the light attack.
-## Each fight is timed from start_boss() to his death. Checks: honest 60–120 s with >= 3 stuns, >= 4 rings,
+## Each fight is timed from start_boss() to his death. Checks: honest 60–130 s (spec 14 P3b: was 120) with >= 3 stuns, >= 4 rings,
 ## >= 3 phase-3 dive landings, each phase >= 15 s, Teo alive with >= 20 hp and never died; light-only 60–150 s;
 ## no damage to Teo while the intro line is open.
 ## (check.sh reads the "check-frames" line above: this test runs longer than the default 4000 frames.)
@@ -29,10 +29,11 @@ func _ready() -> void:
 	_report("honest", honest)
 	_report("light-only", light)
 	check("honest: boss dead", honest["dead"])
-	check("honest: fight lasts 60–120 s (%.1f s)" % honest["secs"], honest["secs"] >= 60.0 and honest["secs"] <= 120.0)
+	check("honest: fight lasts 60–130 s (%.1f s)" % honest["secs"], honest["secs"] >= 60.0 and honest["secs"] <= 130.0)
 	check("honest: >= 3 stuns (%d), >= 4 rings (%d), >= 3 dive landings (%d)" % [honest["stuns"], honest["rings"], honest["dives"]], honest["stuns"] >= 3 and honest["rings"] >= 4 and honest["dives"] >= 3)
 	check("honest: each phase >= 15 s (%.1f / %.1f / %.1f)" % [honest["p1"], honest["p2"], honest["p3"]], honest["p1"] >= 15.0 and honest["p2"] >= 15.0 and honest["p3"] >= 15.0)
 	check("honest: Teo survives with >= 20 hp (%.0f hp, %d deaths)" % [honest["teo_hp"], honest["deaths"]], honest["deaths"] == 0 and honest["teo_hp"] >= 20.0)
+	check("honest: the phase-2 beat played once (%d)" % honest["beats"], honest["beats"] == 1)
 	check("honest: no damage to Teo while the intro line is open (%.0f)" % honest["intro_dmg"], honest["intro_dmg"] == 0.0)
 	check("honest: refused hits seen ('guarded')", honest["guarded"] > 0)
 	check("light-only: boss dead", light["dead"])
@@ -112,8 +113,10 @@ func fight(mode: String) -> Dictionary:
 		if moth.health.is_dead():
 			dead_t = t
 			break
-		# the intro line reads itself out (a player reading it); Teo stands still
-		if dlg:
+		# the intro line reads itself out (a player reading it); Teo stands still while the Cantor holds too.
+		# art14 P3b: his phase-2 line is spoken DURING the fight (real games: lines over the fight, not a pause), so
+		# once he moves again Teo fights on with the box still open.
+		if dlg and moth.hold:
 			Demo.stop()
 			await get_tree().physics_frame
 			t += DT
@@ -226,6 +229,7 @@ func fight(mode: String) -> Dictionary:
 	r["guarded"] = moth.guarded
 	r["teo_hp"] = player.health.hp
 	r["deaths"] = deaths[0]
+	r["beats"] = bel.phase_beats
 	scene.queue_free()
 	await frames(3)
 	return r
