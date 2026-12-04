@@ -9,6 +9,11 @@ in `iter_08/clips/`. Live: build 67a23bb = gh-pages 4bdb60d7 (`last_good_pages`;
   one-cue plan: `iter_08/music_research.md` section 7 and docs/MUSIC.md (top of "art loop 8"). First step done: the
   Salamander grand (CC-BY 3.0, 16 velocity layers) is in `$PALE_SAMPLES/salamander/` as `sfz:salamander`
   (`PALE_AB=d` in `ab_title.py`); credit it in CREDITS.md + in-game the moment shipped audio uses it.
+- **Open after the web shots of the live build (20:08–20:36)**: the middle of the Pale arena is still mostly bare earth
+  with dark blotches (turf is kept off trodden ground; the `mottle` patches show under the grey), so eval 07 SHOULD 2
+  is only partly met there; the Belfry's outside clumps are one shape and one green; a few long tufts in the
+  waystone's shadow render near black; SHOULD 5b (camera in Teo's hair after a dodge by the deck wall,
+  `shots/moth/dodge.png`) is untouched.
 - **Two changes of direction arrived mid-run (Parvez, 19:25–19:26).** (1) Loop routing v2 (msg 36953): a fable LEAD
   run judges each round and writes the next round's spec, Opus builders implement it (LOOP.md "ROUTING v2"); this run
   handed over to LEAD 08, not to the Opus evaluator. (2) msg 36954: cap 20 iterations, **Act 1 first, graphics and
