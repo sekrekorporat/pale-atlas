@@ -77,6 +77,23 @@ func _ready() -> void:
 	check("camera back to orbit", player.camera_mode_name() == "orbit")
 	await frames(3)
 	check("the boss intro locks the camera on the moth by itself", player.lock_target == moth)
+	# art10 (spec P4/P6): the openings' posts are 9 piers of their own under chamber/Piers; the lit horizon band exists
+	# once the Cantor wakes; a pier between the camera and the boss fades, and comes back when the camera moves aside.
+	var piers: Node = bel.chamber.get_node_or_null("Piers")
+	check("9 bell-chamber piers under chamber/Piers", piers != null and piers.get_child_count() == 9)
+	check("HorizonGlow round the chamber once the Cantor wakes", bel.get_node_or_null("HorizonGlow") != null)
+	if piers != null and piers.get_child_count() > 3:
+		var p3 := piers.get_node("Pier3") as GeometryInstance3D
+		var ax: Vector3 = p3.get_meta("axis")
+		var mp := moth.global_position
+		var cam_in_line := Vector3(mp.x, 0, mp.z) + (Vector3(ax.x, 0, ax.z) - Vector3(mp.x, 0, mp.z)) * 1.5 + Vector3(0, 6, 0)
+		for i in 3:
+			bel.update_pier_fade(0.1, cam_in_line)
+		check("pier between camera and boss fades (%.2f)" % p3.transparency, p3.transparency >= 0.7)
+		var side := Vector3(ax.x - mp.x, 0, ax.z - mp.z).normalized().cross(Vector3.UP) * 3.0
+		for i in 6:
+			bel.update_pier_fade(0.1, cam_in_line + side)
+		check("pier back to solid once the camera moves 3 m aside (%.2f)" % p3.transparency, p3.transparency == 0.0)
 	# art05 (eval 04 MUST 2): locked on from the stairwell mouth and from inside the stairwell, the Choir Moth
 	# (3.2 m up) stays inside the view instead of leaving the top of the frame behind Teo's back.
 	for spot: Vector3 in [Vector3(0, 1, -26), Vector3(0, 1, -24.2)]:
@@ -138,6 +155,7 @@ func _ready() -> void:
 	await frames(80)
 	check("Teo dropped into the shaft", bel.collapsed and player.global_position.y < bel.LANE.y + 3.0)
 	check("side-view camera in the shaft", player.camera_mode_name() == "side")
+	check("HorizonGlow freed with the floor", bel.get_node_or_null("HorizonGlow") == null)
 	check("moth follows onto the lane", absf(moth.global_position.z - bel.LANE.z) < 0.1 and moth.global_position.y < bel.LANE.y + 5.0)
 	# kill it
 	var ended := []

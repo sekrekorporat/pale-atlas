@@ -198,6 +198,7 @@ static func foliage(card: String, tint: Color, sway: float, opts := {}) -> Shade
 	m.set_shader_parameter("root_dark", opts.get("root_dark", 0.0))
 	m.set_shader_parameter("cutoff", opts.get("cutoff", 0.42))
 	m.set_shader_parameter("far_solid", opts.get("far_solid", 0.0))
+	m.set_shader_parameter("solid", opts.get("solid", 0.0))
 	m.set_shader_parameter("pale_x", pale_x)
 	m.set_shader_parameter("pale_w", pale_w)
 	_mats[key] = m

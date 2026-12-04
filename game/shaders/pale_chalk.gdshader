@@ -17,6 +17,9 @@ uniform float rim = 1.0;
 uniform float wobble = 0.0;
 uniform float dry = 0.0;
 uniform float bands = 0.0;
+uniform float hem_shade = 0.0; // art10: the Cantor's robe darkens toward the hem (model-space y from hem_top down to hem_bottom)
+uniform float hem_top = -0.4;
+uniform float hem_bottom = -1.6;
 uniform vec2 band_range = vec2(0.0, 1.0);
 uniform float seed = 0.0;
 uniform vec3 light_dir = vec3(-0.45, 0.8, 0.35);
@@ -82,6 +85,9 @@ void fragment() {
 	vec3 col = mix(paper, ink, inkv);
 	// soft drawn shade so the form still reads between the lines
 	col *= mix(0.86, 1.0, smoothstep(-0.6, 0.5, s));
+	if (hem_shade > 0.0) {
+		col *= 1.0 - hem_shade * (1.0 - smoothstep(hem_bottom, hem_top, opos.y));
+	}
 	float pulse = 0.6 + 0.4 * sin(TIME * 24.0);
 	col = mix(col, tell_color * mix(1.1 + pulse, 0.75 + 0.4 * pulse, inkv), clamp(tell, 0.0, 1.0) * (0.34 + 0.66 * inkv));
 	col = mix(col, vec3(1.9, 1.85, 1.7), clamp(flash, 0.0, 1.0));

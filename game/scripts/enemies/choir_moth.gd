@@ -75,6 +75,7 @@ var head: Node3D
 var stoles: Array[Node3D] = []
 var pages: Array[Node3D] = []
 var hem: Node3D
+var hem_disc: MeshInstance3D # art10: closes the robe from below; hidden once the body starts to burn away
 var rope_root: Node3D
 var ropes: Array[Node3D] = []
 var _frays: Array[Node3D] = []
@@ -108,7 +109,7 @@ static func _front_z(x: float, y: float) -> float:
 	return h.y * sqrt(maxf(0.0, 1.0 - (x / h.x) * (x / h.x)))
 
 func _build_body() -> Shape3D:
-	var robe := chalk({"hatch": 1.0, "hatch_scale": 70.0, "bands": 0.0}, 0.02)
+	var robe := chalk({"hatch": 1.0, "hatch_scale": 70.0, "bands": 0.0, "hem_shade": 0.18, "hem_top": -0.4, "hem_bottom": -1.6}, 0.02) # art10: hem 18 % darker
 	pose_root = Node3D.new()
 	pose_root.position = Vector3(0, 1.2, 0)
 	body_root.add_child(pose_root)
@@ -151,7 +152,7 @@ func _build_body() -> Shape3D:
 	arm.loft([[hand, 0.018, 0.018, 1.0], [hand + bdir * 0.3, 0.012, 0.012, 1.0], [hand + bdir * 0.55, 0.003, 0.003, 1.0]], 6, 3) # baton
 	part(wings[1], arm.commit(), Vector3.ZERO, robe)
 	_sleeve(wings[1], el, el.lerp(hand, 0.55))
-	# stole: two bands 0.15 m wide, 2.3 m long, down the front from the shoulders; three upright eyes each
+	# stole: two bands 0.26 m wide (art10, was 0.15), 2.3 m long, down the front from the shoulders; three upright eyes each
 	for i in 2:
 		var sx := -1.0 if i == 0 else 1.0
 		var top := Vector3(0.135 * sx, 1.02, _front_z(0.135, 1.02) + 0.025)
@@ -163,9 +164,9 @@ func _build_body() -> Shape3D:
 		var trail := []
 		for k in 7:
 			var y := 1.02 - 2.3 * k / 6.0
-			lead.append(Vector3(0.06 - 0.135, y - top.y, _front_z(0.06, y) + 0.025 - top.z))
-			trail.append(Vector3(0.21 - 0.135, y - top.y, _front_z(0.21, y) + 0.025 - top.z))
-		var m := track(_wing_material(Vector2(2.3, 0.15), 3.0, [Vector3(0.45, 0.5, 0.068), Vector3(0.63, 0.5, 0.068), Vector3(0.81, 0.5, 0.068)]))
+			lead.append(Vector3(0.005 - 0.135, y - top.y, _front_z(0.005, y) + 0.025 - top.z))
+			trail.append(Vector3(0.265 - 0.135, y - top.y, _front_z(0.265, y) + 0.025 - top.z))
+		var m := track(_wing_material(Vector2(2.3, 0.26), 3.0, [Vector3(0.45, 0.5, 0.109), Vector3(0.63, 0.5, 0.109), Vector3(0.81, 0.5, 0.109)])) # art10: eyes x1.6 (0.22 m tall)
 		m.set_shader_parameter("eye_aspect", 1.7)
 		wing_mats.append(m)
 		part(pv, PaleMesh.new().membrane(lead, trail, 24, 4, sx).commit(), Vector3.ZERO, m)
@@ -178,7 +179,7 @@ func _build_body() -> Shape3D:
 		var hinge := Node3D.new()
 		book.add_child(hinge)
 		pages.append(hinge)
-		var m := track(_wing_material(Vector2(0.38, 0.38), 2.0, [Vector3(0.5, 0.5, 0.1)]))
+		var m := track(_wing_material(Vector2(0.38, 0.38), 2.0, [Vector3(0.5, 0.5, 0.15)])) # art10: x1.5
 		wing_mats.append(m)
 		var lead := [Vector3(0.0, 0.19, 0), Vector3(0.19, 0.19, 0), Vector3(0.38, 0.19, 0)]
 		var trail := [Vector3(0.0, -0.19, 0), Vector3(0.19, -0.19, 0), Vector3(0.38, -0.19, 0)]
@@ -219,6 +220,35 @@ func _build_body() -> Shape3D:
 		fray.loft([[Vector3.ZERO, 0.012, 0.012, 1.0], [Vector3(cos(a) * 0.06, 0.12, sin(a) * 0.06), 0.008, 0.008, 1.0], [Vector3(cos(a) * 0.1, 0.2, sin(a) * 0.1), 0.002, 0.002, 1.0]], 5, 2)
 	var fray_mesh := fray.commit()
 	part(hem, hem_mesh, Vector3.ZERO, rmat)
+	# art10 (brief boss_notes 5): 9 ink fold lines down the robe, waist to hem, one every 40 deg +- 6, on the loft
+	var folds := PaleMesh.new()
+	var frng := RandomNumberGenerator.new()
+	frng.seed = 1010
+	for k in 9:
+		var a := deg_to_rad(k * 40.0 + frng.randf_range(-6.0, 6.0))
+		var pts := []
+		for j in 6:
+			var y := lerpf(-0.2, -1.5, j / 5.0)
+			var hw := _hz(y) * 1.012
+			pts.append([Vector3(cos(a) * hw.x, y, sin(a) * hw.y), 0.004, 0.004, 1.0])
+		folds.loft(pts, 4, 2)
+	part(pose_root, folds.commit(), Vector3.ZERO, rmat)
+	# art10 (brief boss_notes 6): close the robe from below (no hollow lampshade): a dark disc 0.05 m above the hem
+	var hz := _hz(-1.53) * 0.98
+	var dst := SurfaceTool.new()
+	dst.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for k in 24:
+		var a0 := TAU * k / 24.0
+		var a1 := TAU * (k + 1) / 24.0
+		for v in [Vector3.ZERO, Vector3(cos(a0) * hz.x, 0, sin(a0) * hz.y), Vector3(cos(a1) * hz.x, 0, sin(a1) * hz.y)]:
+			dst.set_normal(Vector3.DOWN)
+			dst.add_vertex(v)
+	var dmat := StandardMaterial3D.new()
+	dmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	dmat.albedo_color = Color("#15181b")
+	dmat.disable_fog = true
+	dmat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	hem_disc = part(pose_root, dst.commit(), Vector3(0, -1.53, 0), dmat)
 	for i in ROPE_AT.size():
 		var rp := Node3D.new()
 		rope_root.add_child(rp)
@@ -554,3 +584,9 @@ func _exit_tree() -> void:
 		if is_instance_valid(w["mesh"]):
 			(w["mesh"] as Node).queue_free()
 	waves.clear()
+
+## art10: the hem disc is a plain material (no dissolve uniform), so it goes as soon as the body starts to burn away.
+func set_dissolve(v: float) -> void:
+	super(v)
+	if is_instance_valid(hem_disc):
+		hem_disc.visible = v < 0.05

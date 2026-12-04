@@ -466,6 +466,9 @@ func collapse() -> void:
 
 func _drop_into_shaft() -> void:
 	chamber.visible = false
+	var glow := get_node_or_null("HorizonGlow")
+	if glow:
+		glow.queue_free()
 	for c in chamber.get_children():
 		if c is CSGBox3D:
 			(c as CSGBox3D).use_collision = false
@@ -551,6 +554,7 @@ func chapter_end() -> void:
 func _process(_delta: float) -> void:
 	if player == null:
 		return
+	update_pier_fade(_delta)
 	var u := nearest_use() if end_card == null else ""
 	prompt.visible = u != "" and not _dialogue_busy()
 	prompt.text = "[F]  pick up the satchel" if u == "satchel" else "[F]  light the brazier (%s)" % (MARKS[int(u.substr(7))] if u.begins_with("brazier") else "")
@@ -565,3 +569,36 @@ func _process(_delta: float) -> void:
 	if player.global_position.z > EXIT_Z and travel_enabled:
 		travel_enabled = false
 		Save.travel(Save.FIELD)
+
+## art10 (spec P6): a bell-chamber pier standing between the camera and the Cantor fades to transparency 0.8 (xz
+## distance from its axis to the camera -> boss segment < 0.7 m, and nearer the camera than the boss), else back to 0;
+## blended over ~0.15 s (as Teo's near fade). Camera and lock-on maths untouched. `cam_pos` lets tests drive it.
+func update_pier_fade(delta: float, cam_pos = null) -> void:
+	if chamber == null or not is_instance_valid(moth):
+		return
+	var piers := chamber.get_node_or_null("Piers")
+	if piers == null:
+		return
+	var cp: Vector3
+	if cam_pos is Vector3:
+		cp = cam_pos
+	else:
+		var cam := get_viewport().get_camera_3d()
+		if cam == null:
+			return
+		cp = cam.global_position
+	var a := Vector2(cp.x, cp.z)
+	var b := Vector2(moth.global_position.x, moth.global_position.z)
+	var ab := b - a
+	var len2 := maxf(ab.length_squared(), 0.0001)
+	var step := delta * 0.8 / 0.15
+	for p in piers.get_children():
+		var gi := p as GeometryInstance3D
+		if gi == null:
+			continue
+		var ax: Vector3 = gi.get_meta("axis", gi.global_position)
+		var q := Vector2(ax.x, ax.z)
+		var u := clampf((q - a).dot(ab) / len2, 0.0, 1.0)
+		var d := q.distance_to(a + ab * u)
+		var between := d < 0.7 and u < 1.0 and q.distance_to(a) < b.distance_to(a)
+		gi.transparency = move_toward(gi.transparency, 0.8 if between else 0.0, step)

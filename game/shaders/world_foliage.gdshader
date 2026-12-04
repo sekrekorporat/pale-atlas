@@ -13,6 +13,7 @@ uniform float far_solid = 0.0; // 1 = crowns: the cut-off drops with distance, s
 uniform float pale_x = -100000.0;
 uniform float pale_w = 14.0;
 uniform float root_dark = 0.0; // grass: darker at the root (uv.y = 1)
+uniform float solid = 0.0; // art10: 1 = real blade geometry, no card texture and no alpha test
 
 varying vec3 vn;
 varying float px;
@@ -29,8 +30,11 @@ void vertex() {
 
 void fragment() {
 	vec4 c = texture(card, UV);
+	if (solid > 0.5) {
+		c = vec4(vec3(0.86, 0.88, 0.80) * (0.80 + 0.20 * (1.0 - UV.y)), 1.0);
+	}
 	float far = clamp((length(VERTEX) - 14.0) / 30.0, 0.0, 1.0) * far_solid;
-	if (c.a < cutoff * (1.0 - 0.72 * far)) {
+	if (solid < 0.5 && c.a < cutoff * (1.0 - 0.72 * far)) {
 		discard;
 	}
 	vec3 col = c.rgb * tint * COLOR.rgb * (1.0 - root_dark * UV.y * UV.y);

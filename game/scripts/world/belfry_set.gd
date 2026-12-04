@@ -299,13 +299,11 @@ static func _tower(belfry: Node3D, rng: RandomNumberGenerator) -> void:
 			var dh := minf(rng.randf_range(0.9, 1.6), corner[2] - y)
 			SaltgrassSet.add_box(st, SaltgrassSet.xf(c + Vector3(corner[0] + rng.randf_range(-0.05, 0.05), y + dh * 0.5, corner[1] + rng.randf_range(-0.05, 0.05)), rng.randf_range(-3, 3)), Vector3(1.5, dh, 1.5))
 			y += dh
-	# Mullions of the belfry openings standing on the parapets, some with a piece of their arch left.
-	for m in [[-11.2, -5.0, 3.6], [-11.2, 0.5, 5.0], [-11.2, 5.5, 2.2], [11.2, -4.5, 4.4], [11.2, 1.0, 2.6], [11.2, 6.0, 5.2],
-			[-6.0, -10.2, 5.6], [-0.5, -10.2, 3.0], [5.0, -10.2, 4.6]]:
-		SaltgrassSet.add_box(st, SaltgrassSet.xf(c + Vector3(m[0], 1.0 + m[2] * 0.5, m[1])), Vector3(0.7, m[2], 0.7))
-		if m[2] > 4.0:
-			var side := Vector3(0, 0, 1) if absf(m[0]) > 11.0 else Vector3(1, 0, 0)
-			SaltgrassSet.add_box(st, SaltgrassSet.xf(c + Vector3(m[0], 1.0 + m[2] + 0.1, m[1]) + side * 0.9, 0.0, Vector3(side.x * 0.0 + (14.0 if side.z > 0.0 else 0.0), 0, -14.0 if side.x > 0.0 else 0.0)), Vector3(0.7 + side.x * 1.9, 0.5, 0.7 + side.z * 1.9))
+	# art10 (LEAD 09 brief boss_notes 1-2): the belfry openings' posts are stone piers, each its own mesh under
+	# chamber/Piers (one level down, like Deck, so worldb_test's bell count holds): a base block, an octagonal shaft of
+	# drums turned a little so the joints show; the tall ones (h > 4) carry a capital, an abacus and a broken arch
+	# springer, the short ones end in a tilted drum (broken off) with the fallen drum on the deck beside them.
+	_piers(chamber, c, rng)
 	SaltgrassSet.commit(chamber, st, surface("wall"), "TowerStone")
 	# Headstocks over the three bells, braces on the frame.
 	for b in [[Vector3(0, 6.6, 0), 1.6], [Vector3(-3.6, 7.4, 0), 0.6], [Vector3(3.6, 7.4, 0), 0.6]]:
@@ -318,6 +316,99 @@ static func _tower(belfry: Node3D, rng: RandomNumberGenerator) -> void:
 		SaltgrassSet.add_box(wd, SaltgrassSet.xf(c + Vector3(sx * 6.0, 0.25, 0)), Vector3(1.3, 0.5, 1.3))
 	SaltgrassSet.commit(chamber, wd, surface("wood"), "BellFrame")
 	_chamber_deck(chamber, c, rng)
+
+const PIERS := [[-11.2, -5.0, 3.6], [-11.2, 0.5, 5.0], [-11.2, 5.5, 2.2], [11.2, -4.5, 4.4], [11.2, 1.0, 2.6], [11.2, 6.0, 5.2],
+		[-6.0, -10.2, 5.6], [-0.5, -10.2, 3.0], [5.0, -10.2, 4.6]] # [x, z, h] relative to CHAMBER, standing on the 1.0 m parapet
+
+static func _piers(chamber: Node3D, c: Vector3, rng: RandomNumberGenerator) -> void:
+	var holder := Node3D.new()
+	holder.name = "Piers"
+	chamber.add_child(holder)
+	var mat := surface("wall")
+	for i in PIERS.size():
+		var m: Array = PIERS[i]
+		var h: float = m[2]
+		var base := c + Vector3(m[0], 1.0, m[1])
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		SaltgrassSet.add_box(st, SaltgrassSet.xf(base + Vector3(0, 0.15, 0), rng.randf_range(-3, 3)), Vector3(0.95, 0.30, 0.95))
+		var tall := h > 4.0
+		var top := 1.0 + h - (0.40 if tall else 0.0)
+		var y := 1.3
+		while y < top - 0.05:
+			var dh := minf(rng.randf_range(0.9, 1.4), top - y)
+			if top - (y + dh) < 0.35: # no sliver of a drum at the top
+				dh = top - y
+			var r := 0.36 + rng.randf_range(-0.015, 0.015)
+			var last := y + dh >= top - 0.001
+			var tilt := Transform3D.IDENTITY
+			if last and not tall: # broken off: the top drum sits askew
+				var ax := Vector3(rng.randf_range(-1, 1), 0, rng.randf_range(-1, 1)).normalized()
+				var pivot := Vector3(base.x, c.y + y, base.z)
+				tilt = Transform3D(Basis(ax, deg_to_rad(rng.randf_range(6.0, 10.0))), Vector3.ZERO)
+				tilt = Transform3D.IDENTITY.translated(pivot) * tilt * Transform3D.IDENTITY.translated(-pivot)
+			_add_prism(st, Vector3(base.x, c.y, base.z), r, y, y + dh, 8, rng.randf_range(-6.0, 6.0), tilt)
+			y += dh
+		if tall:
+			SaltgrassSet.add_box(st, SaltgrassSet.xf(Vector3(base.x, c.y + top + 0.14, base.z), rng.randf_range(-2, 2)), Vector3(0.90, 0.28, 0.90))
+			SaltgrassSet.add_box(st, SaltgrassSet.xf(Vector3(base.x, c.y + top + 0.34, base.z)), Vector3(1.05, 0.12, 1.05))
+			_springer(st, Vector3(base.x, c.y + 1.0 + h, base.z), Vector3(0, 0, 1) if absf(m[0]) > 11.0 else Vector3(1, 0, 0))
+		else:
+			# the fallen drum: on its side on the deck, 1.2 m inside the pier (toward the centre), random yaw
+			var inward := -Vector3(m[0], 0, m[1]).normalized()
+			var at := c + Vector3(m[0], 0, m[1]) + inward * 1.2
+			var lie := Basis(Vector3.UP, rng.randf() * TAU) * Basis(Vector3.RIGHT, PI * 0.5)
+			var t := Transform3D(lie, at + Vector3(0, 0.33, 0)) * Transform3D.IDENTITY.translated(Vector3(0, -0.3, 0))
+			_add_prism(st, Vector3.ZERO, 0.36, 0.0, 0.6, 8, rng.randf() * 45.0, t)
+		var mi := SaltgrassSet.commit(holder, st, mat, "Pier%d" % i)
+		mi.set_meta("axis", Vector3(base.x, c.y, base.z))
+		mi.set_meta("top", c.y + 1.0 + h)
+
+## An upright prism (octagon by default) round `centre` (x, z; its y is the zero for y0/y1): side quads + top cap,
+## flat normals. `xform` is applied to every vertex afterwards (tilts, lying drums).
+static func _add_prism(st: SurfaceTool, centre: Vector3, r: float, y0: float, y1: float, sides := 8, yaw_deg := 0.0, xform := Transform3D.IDENTITY) -> void:
+	var ring0: Array[Vector3] = []
+	var ring1: Array[Vector3] = []
+	for k in sides:
+		var a := deg_to_rad(yaw_deg) + TAU * k / sides
+		var o := Vector3(cos(a) * r, 0, sin(a) * r)
+		ring0.append(xform * (centre + o + Vector3(0, y0, 0)))
+		ring1.append(xform * (centre + o + Vector3(0, y1, 0)))
+	for k in sides:
+		var k2 := (k + 1) % sides
+		var n := (ring1[k] - ring0[k]).cross(ring0[k2] - ring0[k]).normalized()
+		for v in [ring0[k], ring1[k], ring1[k2], ring0[k], ring1[k2], ring0[k2]]:
+			st.set_normal(n)
+			st.add_vertex(v)
+	var top := Vector3.ZERO
+	for v in ring1:
+		top += v
+	top /= float(sides)
+	var bot := Vector3.ZERO
+	for v in ring0:
+		bot += v
+	bot /= float(sides)
+	var up := (top - bot).normalized()
+	for k in sides:
+		var k2 := (k + 1) % sides
+		for v in [top, ring1[k2], ring1[k]]:
+			st.set_normal(up)
+			st.add_vertex(v)
+
+## art10 (brief boss_notes 2): the broken start of an arch on a tall pier: 4 voussoirs on a circle of r 2.4 m whose
+## centre is `side` x 2.4 from the pier at the abacus top, at 10/28/46/62 deg from the pier going up and over; the last
+## one turned a further 8 deg and dropped 0.05 m (broken end).
+static func _springer(st: SurfaceTool, abacus_top: Vector3, side: Vector3) -> void:
+	var ctr := abacus_top + side * 2.4
+	var k := 0
+	for deg in [10.0, 28.0, 46.0, 62.0]:
+		var th := deg_to_rad(deg + (8.0 if k == 3 else 0.0))
+		var radial := (-side * cos(th) + Vector3.UP * sin(th)).normalized()
+		var tangent := (side * sin(th) + Vector3.UP * cos(th)).normalized()
+		var thick := tangent.cross(radial).normalized()
+		var p := ctr + radial * 2.4 + Vector3(0, -0.05 if k == 3 else 0.0, 0)
+		SaltgrassSet.add_box(st, Transform3D(Basis(tangent, radial, thick), p), Vector3(0.62, 0.50, 0.60))
+		k += 1
 
 ## art09 (LEAD 08 brief moth_notes 4-5): a stage for the Cantor. Rain puddles, roof slates and two fallen rafters on
 ## the deck (no colliders; nothing taller than 0.3 m inside r < 8 m, so the fight floor stays clear), and a rope
@@ -343,10 +434,10 @@ static func _chamber_deck(chamber: Node3D, c: Vector3, rng: RandomNumberGenerato
 				pud.set_normal(Vector3.UP)
 				pud.add_vertex(v)
 	var pm := StandardMaterial3D.new()
-	pm.albedo_color = Color8(0x1e, 0x24, 0x28, 191)
+	pm.albedo_color = Color8(0xc8, 0xd2, 0xd8, 230) # art10 (brief boss_notes 4): a mirror of the bright horizon, alpha 0.9
 	pm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	pm.roughness = 0.08
-	pm.metallic = 0.0
+	pm.roughness = 0.05
+	pm.metallic = 1.0
 	pm.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var pmi := MeshInstance3D.new()
 	pmi.name = "Puddles"
@@ -429,12 +520,58 @@ static func boss_light(belfry: Node3D) -> void:
 			tw.tween_property(env.sky.sky_material, "energy_multiplier", 0.55, 1.5)
 		tw.tween_property(env, "sky_rotation", Vector3(0, deg_to_rad(BOSS_SKY_YAW), 0), 1.5)
 		tw.tween_property(env, "fog_light_color", Color(0.46, 0.5, 0.54), 1.5)
+		tw.tween_property(env, "fog_sky_affect", 0.15, 1.5) # art10 (brief boss_notes 3): the sky's horizon shows through
+	var glow := _horizon_glow(belfry)
+	tw.tween_property(glow.material_override, "albedo_color:a", 1.0, 1.5)
 	var sun := scene.get_node_or_null("Sun") as DirectionalLight3D
 	if sun:
 		var dir := Vector3(-0.55, -0.53, 0.65).normalized()
 		var q := Basis.looking_at(dir, Vector3.UP).get_rotation_quaternion()
 		tw.tween_property(sun, "quaternion", q, 1.5)
 		tw.tween_property(sun, "light_energy", 0.75, 1.5)
+
+## art10 (brief boss_notes 3): a lit horizon band round the bell chamber: an open cylinder (r 180 m, or 0.8 x the camera's
+## far plane if that is smaller), rings at y -10 / +8 / +45 with alpha 0.55 / 0.50 / 0, colour #c4ccd2, unshaded, no fog,
+## no depth write, drawn first. Child of the belfry root; created transparent when the Cantor wakes, freed on the collapse.
+static func _horizon_glow(belfry: Node3D) -> MeshInstance3D:
+	var old := belfry.get_node_or_null("HorizonGlow") as MeshInstance3D
+	if old:
+		return old
+	var c: Vector3 = belfry.get("CHAMBER")
+	var rad := 180.0
+	var cam := belfry.get_viewport().get_camera_3d() if belfry.is_inside_tree() else null
+	if cam:
+		rad = minf(rad, cam.far * 0.8)
+	var rings := [[-10.0, 0.55], [8.0, 0.50], [45.0, 0.0]]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n := 48
+	for ri in 2:
+		for k in n:
+			var a0 := TAU * k / n
+			var a1 := TAU * (k + 1) / n
+			var q := [[a0, ri], [a1, ri], [a1, ri + 1], [a0, ri], [a1, ri + 1], [a0, ri + 1]]
+			for e in q:
+				var r: Array = rings[e[1]]
+				st.set_color(Color(1, 1, 1, r[1]))
+				st.add_vertex(c + Vector3(cos(e[0]) * rad, r[0], sin(e[0]) * rad))
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.vertex_color_use_as_albedo = true
+	m.albedo_color = Color(Color("#c4ccd2"), 0.0)
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.disable_fog = true
+	m.render_priority = -10
+	var mi := MeshInstance3D.new()
+	mi.name = "HorizonGlow"
+	mi.mesh = st.commit()
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.extra_cull_margin = 16384.0
+	belfry.add_child(mi)
+	return mi
 
 const BOSS_SKY_YAW := 130.0
 

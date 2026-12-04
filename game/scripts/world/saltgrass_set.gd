@@ -54,7 +54,7 @@ static func ground_at(x: float, z: float) -> Vector3:
 	dirt = maxf(dirt, (1.0 - smoothstep(8.0, 12.5, ar + wob * 1.5)) * (0.12 + 0.2 * _n(x * 5.0, z * 5.0 + 9.0)))
 	for sc in SCUFFS:
 		var d := p.distance_to(ARENA + Vector2(sc.x, sc.y)) + wob * 0.35
-		dirt = maxf(dirt, 0.6 * (1.0 - smoothstep(sc.z - 0.8, sc.z, d)))
+		dirt = maxf(dirt, 0.35 * (1.0 - smoothstep(sc.z - 1.2, sc.z, d))) # art10: trodden turf, not scorch marks
 	# Bare ground at the foot of the walls and banks.
 	var out := outside(x, z)
 	if out > 0.0:
@@ -468,6 +468,42 @@ static func _tuft_mesh(planes := 2, width := 1.0, tall := 0.55) -> ArrayMesh:
 			st.add_vertex(c[i])
 	return st.commit()
 
+## art10: long saltgrass as real geometry, not alpha cards: `blades` thin pointed blades rooted on a small disc, each
+## leaning outward 8-28 deg and curving (the middle row is pushed out by 35 % of the tip's offset). Same footprint as
+## `_tuft_mesh()` at scale 1 (<= 1.0 m wide, 0.55 m tall), so the instance transforms stay as they are. 3 tris a blade.
+## COLOR.a = height fraction (0 root, 1 tip) for the sway; UV.y 1 at the root -> 0 at the tip (root_dark uses it).
+static func _blade_tuft_mesh(blades := 12, width := 1.0, tall := 0.55) -> ArrayMesh:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4242
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var reach := width * 0.5
+	for k in blades:
+		var a := deg_to_rad(k * 360.0 / blades + rng.randf_range(-12.0, 12.0))
+		var dir := Vector3(cos(a), 0, sin(a))
+		var r0 := rng.randf_range(0.06, 0.40) * width
+		var root := dir * r0
+		var h := tall * rng.randf_range(0.55, 1.0)
+		var lean := deg_to_rad(rng.randf_range(8.0, 28.0))
+		var out := minf(h * tan(lean), maxf(0.02, reach - r0))
+		var tip := root + dir * out + Vector3(0, h, 0)
+		var mid := root + dir * (out * (0.55 + 0.35)) + Vector3(0, h * 0.55, 0) # bowed: pushed out by 35 % of the tip's offset
+		var tw := deg_to_rad(rng.randf_range(-30.0, 30.0))
+		var tan_ := Vector3(-dir.z, 0, dir.x).rotated(Vector3.UP, tw)
+		var r_l := root - tan_ * 0.030
+		var r_r := root + tan_ * 0.030
+		var m_l := mid - tan_ * 0.021
+		var m_r := mid + tan_ * 0.021
+		var vs := [r_l, r_r, m_r, r_l, m_r, m_l, m_l, m_r, tip]
+		var fy := [0.0, 0.0, 0.55, 0.0, 0.55, 0.55, 0.55, 0.55, 1.0]
+		var fx := [0.0, 1.0, 1.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.5]
+		for i in vs.size():
+			st.set_normal(Vector3.UP)
+			st.set_uv(Vector2(fx[i], 1.0 - fy[i]))
+			st.set_color(Color(1, 1, 1, fy[i] * h / tall))
+			st.add_vertex(vs[i])
+	return st.commit()
+
 ## A low clump that lies outward from its middle (sedge, plantain, trodden turf): blades fan out a hand above the
 ## ground, so it reads as a plant from above as well (upright crossed cards turn into thin "X" marks from a high camera).
 static func _rosette_mesh(blades := 7, reach := 0.46, lift := 0.15, width := 0.36) -> ArrayMesh:
@@ -590,9 +626,9 @@ static func _grass(root: Node3D) -> void:
 		tcols.append(cover_tint(p.x, p.z, rng))
 		ring += 1
 	var box := AABB(Vector3(-50, -2, -80), Vector3(130, 14, 160))
-	var blade := WorldKit.foliage("grass_card", Color(0.7, 0.72, 0.52), 0.1, {"root_dark": 0.35, "cutoff": 0.35})
+	var blade := WorldKit.foliage("grass_card", Color(0.7, 0.72, 0.52), 0.1, {"root_dark": 0.35, "solid": 1.0})
 	var low := WorldKit.foliage("grass_card", Color(0.68, 0.72, 0.53), 0.05, {"root_dark": 0.3, "cutoff": 0.32}) # close to the ground's own green: one cover, not lime dots
-	var grass := _cover(root, "Grass", _tuft_mesh(), tf, cols, blade, box)
+	var grass := _cover(root, "Grass", _blade_tuft_mesh(), tf, cols, blade, box)
 	_cover(root, "Turf", _tuft_mesh(3, 0.62, 0.5), turf, tcols, low, box)
 	_cover(root, "Rosettes", _rosette_mesh(), ros, rcols, low, box)
 	var quad := SurfaceTool.new()
