@@ -58,7 +58,10 @@ func _find_subjects() -> void:
 	if np5:
 		var pc: Vector3 = (np5.global_transform * np5.get_aabb()).get_center()
 		var chest := Vector3(7.6, 2.1, -1.5)
-		subjects.append(["navepier", np5, pc + (pc - chest).normalized() * 6.0, chest])
+		# the REAL nave TOP camera (belfry.gd zone: top_height 15, top_back 6 → Teo + (0, 15, 6)); its line to Teo's
+		# chest crosses NavePier5 (checked headless 03:23). The first version (6 m behind the pier on the chest line) sat
+		# under the floor looking up at the wall and could not show the fade.
+		subjects.append(["navepier", np5, chest + Vector3(0, 13.8, 6.0), chest])
 	# QA11-10: the camera 0.25 m behind Teo's head (spring arm squeezed against a wall); "fade" = Player's own near hide.
 	var pl := bel.get("player") as Player
 	if pl:
