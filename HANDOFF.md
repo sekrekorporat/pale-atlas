@@ -25,6 +25,8 @@ world") + eval 04 (32/50) MUST 1 and 2.
   back to the normal arm, tips down and swings behind Teo facing the speaker whenever the speaker is off-axis or
   hidden. npc_test: on each of Mirela's waystone lines Teo is moved and swings, then her head must be on screen,
   in line of sight, and the camera >= 1 m from the stone.
+  Known rest: the fallback swing can still pass THROUGH the speaker; people hide while the lens is inside them
+  (`Npc.LENS_R`, npc_test), so it shows as a blink, not a screen full of coat. Proper fix = swing round the speaker.
 - **Lock-on camera (eval 04 MUST 2)**: `Player.lock_pitch()` tips the camera up to the target's height (never below
   `LOCK_PITCH`), and when the arm is squeezed below 60 % the view shifts over Teo's shoulder (`LOCK_SHOULDER`).
   belfry_test locks the Moth from the stairwell mouth and inside the stairwell: on screen 100/100 frames.
