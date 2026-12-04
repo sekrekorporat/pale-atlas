@@ -7,7 +7,49 @@
    "albedo": "ubc/Universal Base Characters[Standard]/Base Characters/Textures/T_Superhero_Male_Ligh.png",
    "normal": "ubc/Universal Base Characters[Standard]/Base Characters/Godot - UE/T_Superhero_Male_Normal.png",
    "orm": "ubc/Universal Base Characters[Standard]/Base Characters/Godot - UE/T_Superhero_Male_Roughness.png",
-   "size": 1024
+   "size": 1024,
+   "fx": [
+    {
+     "op": "heal",
+     "center": [
+      0.185,
+      0.295
+     ],
+     "radius": [
+      0.15,
+      0.085
+     ],
+     "ref": [
+      0.185,
+      0.115
+     ],
+     "strength": 0.9,
+     "keep": [
+      [
+       0.185,
+       0.268,
+       0.045,
+       0.02
+      ]
+     ]
+    },
+    {
+     "op": "tone",
+     "center": [
+      0.185,
+      0.165
+     ],
+     "radius": [
+      0.05,
+      0.03
+     ],
+     "mul": [
+      1.08,
+      1.07,
+      1.06
+     ]
+    }
+   ]
   },
   "eyes": {
    "name": "teo_eyes",
@@ -205,5 +247,10 @@
   "torso_depth": 0.86,
   "leg": 0.9
  },
- "_note": "The scarf is not a generated shell any more: game/scripts/actors/scarf.gd builds the wraps and a tail with simple physics."
+ "_note": "The scarf is not a generated shell any more: game/scripts/actors/scarf.gd builds the wraps and a tail with simple physics.",
+ "face": {
+  "jaw": 0.08,
+  "chin": 0.09,
+  "cheek": 0.003
+ }
 }

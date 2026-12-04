@@ -1,0 +1,154 @@
+## Art pass iteration 3 ("People"): everyone Teo can talk to is a rigged human, not a capsule. Checks the cast in
+## the hub and at the waystone: model + clip, size, triangle budget, body turn + head look toward Teo, talk clip
+## while their own line is on screen, props, and that no greybox body is left under a talk spot.
+extends Node
+
+var fails: Array[String] = []
+
+func check(name: String, ok: bool) -> void:
+	print(("ok   " if ok else "FAIL ") + name)
+	if not ok:
+		fails.append(name)
+
+func _tris(n: Node) -> int:
+	var t := 0
+	if n is MeshInstance3D and (n as MeshInstance3D).mesh is ArrayMesh:
+		var m: ArrayMesh = n.mesh
+		for s in m.get_surface_count():
+			t += m.surface_get_array_index_len(s) / 3
+	for c in n.get_children():
+		t += _tris(c)
+	return t
+
+func _has_greybox(n: Node) -> bool:
+	if n is CSGShape3D:
+		return true
+	if n is MeshInstance3D and (n as MeshInstance3D).mesh is CapsuleMesh:
+		return true
+	for c in n.get_children():
+		if _has_greybox(c):
+			return true
+	return false
+
+func _yaw_error(h: Npc, to: Vector3) -> float:
+	var d := to - h.global_position
+	return absf(rad_to_deg(angle_difference(h.global_rotation.y, atan2(d.x, d.z))))
+
+func _wait(frames: int) -> void:
+	for i in frames:
+		await get_tree().physics_frame
+
+func _ready() -> void:
+	Save.path = "user://npc_test_save.json"
+	Save.delete()
+	Save.data = Save._fresh()
+	for who in ["Mirela", "Oona", "Pip", "Wren"]:
+		check("%s has a character file" % who, Npc.has(who))
+
+	# --- hub ---
+	var hub_scene: Node = load("res://scenes/thistlecombe.tscn").instantiate()
+	add_child(hub_scene)
+	var hub := hub_scene.get_node("Hub")
+	hub.travel_enabled = false
+	var player := hub_scene.get_node("Player") as Player
+	await _wait(3)
+	var humans := get_tree().get_nodes_in_group("humans")
+	check("4 humans in the hub (Mirela, Oona, Pip, Wren)", humans.size() == 4)
+	for spot in hub.npcs:
+		check("no greybox body under %s" % spot, not _has_greybox(hub.npcs[spot]))
+		check("%s spot has people" % spot, (hub.people[spot] as Array).size() >= 1)
+	var mirela: Npc = hub.people["Mirela"][0]
+	var oona: Npc = hub.people["Oona"][0]
+	var pip: Npc = hub.people["Children"][0]
+	var wren: Npc = hub.people["Children"][1]
+	for h: Npc in [mirela, oona, pip, wren]:
+		check("%s: skeleton with 65 bones" % h.who, h.human.skeleton != null and h.human.skeleton.get_bone_count() == 65)
+		check("%s: idle clip playing" % h.who, h.human.anim.is_playing() and h.human.current == Npc.CAST[h.who]["idle"])
+		var t := _tris(h.human)
+		print("     %s: %d triangles, %.2f m tall" % [h.who, t, h.height()])
+		check("%s: at most 20k triangles (hair, brows and eyes included)" % h.who, t > 5000 and t <= 20000)
+		check("%s: stands on the ground" % h.who, absf(h.global_position.y) < 0.05)
+	check("adults are adult height", mirela.height() > 1.55 and mirela.height() < 1.8 and oona.height() > 1.5)
+	check("children are clearly shorter", pip.height() < mirela.height() * 0.82 and wren.height() < oona.height() * 0.82)
+	check("children have bigger heads for their size", is_equal_approx(pip.human.skeleton.get_bone_pose_scale(pip.human.skeleton.find_bone("Head")).x, 1.34))
+	check("Mirela wears her eye patch", mirela.human.skeleton.find_child("EyePatch", true, false) != null)
+	check("Mirela carries her satchel", mirela.human.skeleton.find_child("Satchel", true, false) != null)
+	check("Pip and Wren face each other", _yaw_error(pip, wren.global_position) < 25.0 and _yaw_error(wren, pip.global_position) < 25.0)
+
+	# --- head look: Teo walks up beside Mirela, she follows him with her head, not her feet ---
+	var home := mirela.global_rotation.y
+	var fwd := Vector3(sin(home), 0, cos(home))
+	var side := Vector3(cos(home), 0, -sin(home))
+	player.global_position = mirela.global_position + fwd * 2.0 + side * 1.6 + Vector3(0, 1, 0)
+	await _wait(50)
+	check("head turns toward Teo when he is near", absf(mirela.look.yaw) > deg_to_rad(15))
+	check("the head turn is limited", absf(mirela.look.yaw) <= HeadLook.MAX_YAW + 0.01)
+	check("body stays put until spoken to", absf(angle_difference(mirela.global_rotation.y, home)) < deg_to_rad(3))
+	check("the turn is applied to the skeleton every frame", mirela.look.applied_frames > 20)
+	var want := atan2((mirela.human.skeleton.global_transform.affine_inverse() * player.global_position).x, (mirela.human.skeleton.global_transform.affine_inverse() * player.global_position).z)
+	check("and it turns the right way (toward Teo's side)", signf(mirela.look.yaw) == signf(want))
+
+	# --- talk: she turns to him, talk clip on her lines, idle on Teo's line ---
+	player.global_position = mirela.global_position - fwd * 1.2 + side * 1.4 + Vector3(0, 1, 0) # behind her shoulder
+	await _wait(5)
+	check("Teo starts behind her", _yaw_error(mirela, player.global_position) > 90.0)
+	hub.talk("Mirela")
+	await _wait(8)
+	var box := get_tree().get_first_node_in_group("dialogue_box") as DialogueBox
+	check("Mirela's line is on screen", box != null and box.panel.visible and box.current_speaker == "Mirela")
+	check("talk clip while she speaks", mirela.talking and mirela.human.current == "Idle_Talking")
+	check("Oona keeps her idle meanwhile", not oona.talking and oona.human.current == "Idle")
+	await _wait(70)
+	check("she has turned to face Teo", _yaw_error(mirela, player.global_position) < 15.0)
+	var guard := 0
+	while box.panel.visible and box.current_speaker != "Teo" and guard < 40:
+		box._next()
+		guard += 1
+		await _wait(2)
+	if box.panel.visible and box.current_speaker == "Teo":
+		await _wait(4)
+		check("back to her idle while Teo speaks", not mirela.talking and mirela.human.current == "Idle_FoldArms")
+		check("still facing him during his line", _yaw_error(mirela, player.global_position) < 15.0)
+	guard = 0
+	while box.panel.visible and guard < 40:
+		box._next()
+		guard += 1
+		await _wait(1)
+	player.global_position = mirela.global_position + Vector3(30, 1, 30)
+	await _wait(90)
+	check("after he leaves she turns back to her spot", absf(angle_difference(mirela.global_rotation.y, home)) < deg_to_rad(12))
+	check("and stops looking", absf(mirela.look.yaw) < deg_to_rad(6))
+
+	# --- children: each one talks on their own line ---
+	player.global_position = pip.global_position + Vector3(0.5, 1, 1.6)
+	hub.talk("Children")
+	await _wait(6)
+	check("Pip talks on his line", box.current_speaker == "Pip" and pip.talking and not wren.talking)
+	box._next()
+	await _wait(6)
+	check("Wren answers on hers", box.current_speaker == "Wren" and wren.talking and not pip.talking)
+	guard = 0
+	while box.panel.visible and guard < 40:
+		box._next()
+		guard += 1
+		await _wait(1)
+	hub_scene.queue_free()
+	await _wait(3)
+
+	# --- field: Mirela at the waystone is the same human ---
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	main.get_node("Arena").process_mode = Node.PROCESS_MODE_DISABLED
+	add_child(main)
+	await _wait(6)
+	var m := main.get_node_or_null("Mirela")
+	check("Mirela placed at the waystone", m != null)
+	if m:
+		check("field Mirela is a human", m.get_node_or_null("Mirela") is Npc and not _has_greybox(m))
+	main.queue_free()
+	Save.delete()
+	await _wait(2)
+	if fails.is_empty():
+		print("PASS npc_test")
+	else:
+		print("FAILED npc_test: ", fails)
+	get_tree().quit(0 if fails.is_empty() else 1)

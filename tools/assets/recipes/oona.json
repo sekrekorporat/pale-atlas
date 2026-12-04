@@ -1,0 +1,254 @@
+{
+ "name": "oona",
+ "body": "ubc/Universal Base Characters[Standard]/Base Characters/Godot - UE/Superhero_Female_FullBody.gltf",
+ "materials": {
+  "skin": {
+   "name": "oona_skin",
+   "tex": "folk_f_skin",
+   "shared": true,
+   "size": 1024,
+   "albedo": "ubc/Universal Base Characters[Standard]/Base Characters/Textures/T_Superhero_Female_Light_BaseColor.png",
+   "normal": "ubc/Universal Base Characters[Standard]/Base Characters/Godot - UE/T_Superhero_Female_Normal.png",
+   "orm": "ubc/Universal Base Characters[Standard]/Base Characters/Godot - UE/T_Superhero_Female_Roughness.png",
+   "normal_scale": 1.0,
+   "color": [
+    0.96,
+    0.93,
+    0.9
+   ],
+   "fx": [
+    {
+     "op": "line",
+     "a": [
+      0.168,
+      0.238
+     ],
+     "b": [
+      0.152,
+      0.283
+     ],
+     "width": 0.005,
+     "mul": [
+      0.82,
+      0.76,
+      0.74
+     ],
+     "strength": 0.7,
+     "mirror": 0.188
+    },
+    {
+     "op": "line",
+     "a": [
+      0.118,
+      0.2
+     ],
+     "b": [
+      0.16,
+      0.204
+     ],
+     "width": 0.007,
+     "mul": [
+      0.8,
+      0.75,
+      0.77
+     ],
+     "strength": 0.9,
+     "mirror": 0.188
+    }
+   ]
+  },
+  "eyes": {
+   "name": "oona_eyes",
+   "tex": "folk_eyes",
+   "shared": true,
+   "albedo": "ubc/Universal Base Characters[Standard]/Base Characters/Godot - UE/T_Eye_Brown.png",
+   "size": 256,
+   "roughness": 0.3
+  },
+  "brows": {
+   "name": "oona_brows",
+   "color": [
+    0.3,
+    0.25,
+    0.2
+   ],
+   "roughness": 0.85,
+   "double": true
+  },
+  "hair": {
+   "name": "oona_hair",
+   "tex": "folk_hair2",
+   "shared": true,
+   "albedo": "ubc/Universal Base Characters[Standard]/Base Characters/Godot - UE/T_Hair_2_BaseColor.png",
+   "normal": "ubc/Universal Base Characters[Standard]/Base Characters/Godot - UE/T_Hair_2_Normal.png",
+   "size": 512,
+   "roughness": 0.6,
+   "double": true,
+   "color": [
+    0.42,
+    0.36,
+    0.31
+   ]
+  }
+ },
+ "hair": [
+  {
+   "file": "ubc/Universal Base Characters[Standard]/Hairstyles/Rigged to Head Bone/glTF (Godot -Unreal)/Hair_Long.gltf",
+   "material": "hair"
+  }
+ ],
+ "garments": [
+  {
+   "name": "boots",
+   "select": "(foot + calf > 0.5) & (y < 0.2)",
+   "offset": 0.018,
+   "smooth": 12,
+   "slim": 0.02,
+   "clear": 0.016,
+   "material": {
+    "color": [
+     0.2,
+     0.14,
+     0.1
+    ],
+    "roughness": 0.5,
+    "detail": {
+     "name": "leather",
+     "scale": 6,
+     "strength": 0.8
+    }
+   },
+   "snap": [
+    [
+     "y",
+     "0.2"
+    ]
+   ]
+  },
+  {
+   "name": "dress",
+   "select": "(torso + uarm + larm + 0.6 * neck > 0.5) & (y > y_pelvis + 0.06) & (ax < x_elbow + 0.10) & (y < y_neck + 0.02)",
+   "offset": 0.024,
+   "smooth": 20,
+   "slim": 0.02,
+   "clear": 0.018,
+   "material": {
+    "color": [
+     0.29,
+     0.34,
+     0.41
+    ],
+    "roughness": 0.9,
+    "detail": {
+     "name": "weave",
+     "scale": 10,
+     "strength": 1.0
+    }
+   },
+   "snap": [
+    [
+     "y",
+     "y_pelvis + 0.06"
+    ],
+    [
+     "ax",
+     "x_elbow + 0.10"
+    ],
+    [
+     "y",
+     "y_neck + 0.02"
+    ]
+   ]
+  },
+  {
+   "kind": "tube",
+   "name": "skirt",
+   "top": "y_pelvis + 0.13",
+   "bottom": "0.16",
+   "rings": 12,
+   "segs": 28,
+   "margin": 0.028,
+   "top_margin": 0.03,
+   "flare": 0.17,
+   "follow": 0.6,
+   "material": {
+    "color": [
+     0.29,
+     0.34,
+     0.41
+    ],
+    "roughness": 0.9,
+    "detail": {
+     "name": "weave",
+     "scale": 10,
+     "strength": 1.0
+    }
+   },
+   "hide": "(thigh + calf > 0.5) & (y > 0.21) & (y < y_pelvis + 0.02)"
+  },
+  {
+   "kind": "tube",
+   "name": "apron",
+   "top": "y_pelvis + 0.14",
+   "bottom": "0.34",
+   "rings": 9,
+   "segs": 14,
+   "margin": 0.04,
+   "top_margin": 0.038,
+   "flare": 0.17,
+   "open": 3.9,
+   "gap_at": "back",
+   "follow": 0.6,
+   "material": {
+    "color": [
+     0.74,
+     0.7,
+     0.6
+    ],
+    "roughness": 0.95,
+    "detail": {
+     "name": "weave",
+     "scale": 13,
+     "strength": 1.0
+    }
+   }
+  },
+  {
+   "name": "sash",
+   "select": "(torso > 0.5) & (y > y_pelvis + 0.12) & (y < y_pelvis + 0.17)",
+   "hide_skin": false,
+   "offset": 0.034,
+   "smooth": 6,
+   "slim": -0.03,
+   "clear": 0.032,
+   "material": {
+    "color": [
+     0.74,
+     0.7,
+     0.6
+    ],
+    "roughness": 0.5,
+    "detail": {
+     "name": "leather",
+     "scale": 8,
+     "strength": 0.8
+    }
+   },
+   "snap": [
+    [
+     "y",
+     "y_pelvis + 0.12"
+    ],
+    [
+     "y",
+     "y_pelvis + 0.17"
+    ]
+   ]
+  }
+ ],
+ "slim": {
+  "arm": 0.95,
+  "torso": 1.0,
+  "leg": 0.97
+ }
+}

@@ -1,0 +1,157 @@
+{
+ "name": "wren",
+ "body": "ubc/Universal Base Characters[Standard]/Base Characters/Godot - UE/Superhero_Female_FullBody.gltf",
+ "materials": {
+  "skin": {
+   "name": "wren_skin",
+   "tex": "folk_f_skin",
+   "shared": true,
+   "size": 1024,
+   "albedo": "ubc/Universal Base Characters[Standard]/Base Characters/Textures/T_Superhero_Female_Light_BaseColor.png",
+   "normal": "ubc/Universal Base Characters[Standard]/Base Characters/Godot - UE/T_Superhero_Female_Normal.png",
+   "orm": "ubc/Universal Base Characters[Standard]/Base Characters/Godot - UE/T_Superhero_Female_Roughness.png",
+   "normal_scale": 0.4
+  },
+  "eyes": {
+   "name": "wren_eyes",
+   "tex": "folk_eyes",
+   "shared": true,
+   "albedo": "ubc/Universal Base Characters[Standard]/Base Characters/Godot - UE/T_Eye_Brown.png",
+   "size": 256,
+   "roughness": 0.3
+  },
+  "brows": {
+   "name": "wren_brows",
+   "color": [
+    0.25,
+    0.16,
+    0.1
+   ],
+   "roughness": 0.85,
+   "double": true
+  },
+  "hair": {
+   "name": "wren_hair",
+   "tex": "folk_hair2",
+   "shared": true,
+   "albedo": "ubc/Universal Base Characters[Standard]/Base Characters/Godot - UE/T_Hair_2_BaseColor.png",
+   "normal": "ubc/Universal Base Characters[Standard]/Base Characters/Godot - UE/T_Hair_2_Normal.png",
+   "size": 512,
+   "roughness": 0.6,
+   "double": true,
+   "color": [
+    0.32,
+    0.2,
+    0.13
+   ]
+  }
+ },
+ "hair": [
+  {
+   "file": "ubc/Universal Base Characters[Standard]/Hairstyles/Rigged to Head Bone/glTF (Godot -Unreal)/Hair_Buns.gltf",
+   "material": "hair"
+  }
+ ],
+ "face": {
+  "jaw": 0.06,
+  "chin": 0.1,
+  "cheek": 0.004
+ },
+ "garments": [
+  {
+   "name": "boots",
+   "select": "(foot + calf > 0.5) & (y < 0.14)",
+   "offset": 0.018,
+   "smooth": 12,
+   "slim": 0.02,
+   "clear": 0.016,
+   "material": {
+    "color": [
+     0.24,
+     0.16,
+     0.1
+    ],
+    "roughness": 0.5,
+    "detail": {
+     "name": "leather",
+     "scale": 6,
+     "strength": 0.8
+    }
+   },
+   "snap": [
+    [
+     "y",
+     "0.14"
+    ]
+   ]
+  },
+  {
+   "name": "dress",
+   "select": "(torso + uarm + larm + 0.6 * neck > 0.5) & (y > y_pelvis + 0.06) & (ax < x_elbow + 0.02) & (y < y_neck + 0.02)",
+   "offset": 0.022,
+   "smooth": 30,
+   "slim": 0.02,
+   "clear": 0.018,
+   "material": {
+    "color": [
+     0.47,
+     0.27,
+     0.22
+    ],
+    "roughness": 0.9,
+    "detail": {
+     "name": "weave",
+     "scale": 10,
+     "strength": 1.0
+    }
+   },
+   "snap": [
+    [
+     "y",
+     "y_pelvis + 0.06"
+    ],
+    [
+     "ax",
+     "x_elbow + 0.02"
+    ],
+    [
+     "y",
+     "y_neck + 0.02"
+    ]
+   ]
+  },
+  {
+   "kind": "tube",
+   "name": "skirt",
+   "top": "y_pelvis + 0.13",
+   "bottom": "y_knee - 0.02",
+   "rings": 8,
+   "segs": 24,
+   "margin": 0.03,
+   "top_margin": 0.028,
+   "flare": 0.3,
+   "follow": 0.6,
+   "material": {
+    "color": [
+     0.47,
+     0.27,
+     0.22
+    ],
+    "roughness": 0.9,
+    "detail": {
+     "name": "weave",
+     "scale": 10,
+     "strength": 1.0
+    }
+   },
+   "hide": "(thigh > 0.5) & (y > y_knee + 0.06) & (y < y_pelvis + 0.02)"
+  }
+ ],
+ "slim": {
+  "arm": 0.86,
+  "torso": 0.86,
+  "torso_depth": 0.88,
+  "leg": 0.9,
+  "chest": 0.25
+ }
+}

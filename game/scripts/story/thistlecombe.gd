@@ -20,6 +20,14 @@ const NPCS := {
 	"Children": {"pos": Vector3(-6, 0, 5), "color": Color(0.6, 0.5, 0.35)},
 }
 
+## Who stands at each talk spot: [cast name (Npc.CAST), offset from the spot, facing in degrees (0 = +Z, south)].
+## Mirela waits in front of her shop looking down the square; Oona by the well; the children face each other.
+const PEOPLE := {
+	"Mirela": [["Mirela", Vector3.ZERO, -40.0]],
+	"Oona": [["Oona", Vector3.ZERO, 45.0]],
+	"Children": [["Pip", Vector3(0, 0, 0), 80.0], ["Wren", Vector3(1.0, 0, 0.15), -95.0]],
+}
+
 ## Lines are ours (STORY.md voice): Mirela dry and rude, gentle only with paper; Oona tired and kind; kids playful.
 const TALK := {
 	"Mirela": [
@@ -53,6 +61,8 @@ const TALK := {
 
 var player: Player
 var npcs := {}
+## npc spot name -> Array[Npc] (empty when the greybox fallback is used)
+var people := {}
 var prompt: Label
 var quest_log: Label
 var _box_ref: DialogueBox
@@ -141,27 +151,33 @@ func _make_npc(npc_name: String, pos: Vector3, c: Color) -> void:
 	n.add_to_group("npcs")
 	n.set_meta("npc", npc_name)
 	add_child(n)
-	var count := 2 if npc_name == "Children" else 1
-	for k in count:
-		var body := CSGCylinder3D.new()
-		body.radius = 0.32 if count == 1 else 0.24
-		body.height = 1.7 if count == 1 else 1.1
-		body.position = Vector3(k * 0.9, body.height / 2.0, 0)
-		body.use_collision = true
-		body.material = _mat(c.lightened(k * 0.15))
-		n.add_child(body)
-	if npc_name == "Mirela":
-		var patch := CSGBox3D.new()
-		patch.size = Vector3(0.12, 0.1, 0.05)
-		patch.position = Vector3(0.12, 1.5, 0.31)
-		patch.material = _mat(Color(0.05, 0.05, 0.05))
-		n.add_child(patch)
+	# People (art pass, iteration 3): rigged humans from scripts/actors/npc.gd. `people[name]` = the Npc nodes.
+	var cast: Array = PEOPLE.get(npc_name, [])
+	var built: Array[Npc] = []
+	for entry in cast:
+		if Npc.has(entry[0]):
+			var h := Npc.create(entry[0])
+			n.add_child(h)
+			h.place(entry[1], deg_to_rad(entry[2]))
+			built.append(h)
+	people[npc_name] = built
+	if built.is_empty(): # greybox fallback when the character files are missing
+		var count := 2 if npc_name == "Children" else 1
+		for k in count:
+			var body := CSGCylinder3D.new()
+			body.radius = 0.32 if count == 1 else 0.24
+			body.height = 1.7 if count == 1 else 1.1
+			body.position = Vector3(k * 0.9, body.height / 2.0, 0)
+			body.use_collision = true
+			body.material = _mat(c.lightened(k * 0.15))
+			n.add_child(body)
 	var tag := Label3D.new()
 	tag.text = npc_name
 	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	tag.position = Vector3(0, 2.2, 0)
-	tag.font_size = 40
-	tag.modulate = Color(0.15, 0.15, 0.17, 0.8)
+	tag.position = Vector3(0.45 if npc_name == "Children" else 0.0, 2.05 if npc_name != "Children" else 1.6, 0)
+	tag.font_size = 30
+	tag.outline_size = 6
+	tag.modulate = Color(0.15, 0.15, 0.17, 0.7)
 	n.add_child(tag)
 	npcs[npc_name] = n
 

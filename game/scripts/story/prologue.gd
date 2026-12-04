@@ -27,6 +27,8 @@ const LINES := {
 var done := {}
 var player: Player
 var arena: Arena
+## The human Mirela at the waystone (null with the greybox fallback).
+var mirela: Npc
 
 func _ready() -> void:
 	await get_tree().process_frame
@@ -93,7 +95,8 @@ func _kindle_waystone(instant := false) -> void:
 	if _lamp_light:
 		t.tween_property(_lamp_light, "light_energy", 1.5, 1.5)
 
-## Greybox Mirela beside the first waystone: a warm-brown capsule with a satchel and an eye patch.
+## Mirela beside the first waystone, facing the road Teo comes up. A rigged human (scripts/actors/npc.gd) with her
+## eye patch and paper satchel; she turns to Teo and talks on her own while her lines are on screen.
 func _place_mirela() -> void:
 	var w := get_tree().get_first_node_in_group("waystones") as Node3D
 	if w == null:
@@ -104,28 +107,18 @@ func _place_mirela() -> void:
 	await get_tree().process_frame
 	m.global_position = Vector3(w.global_position.x + 2.0, 0.0, w.global_position.z + 1.2)
 	m.rotation.y = deg_to_rad(20)
-	var coat := MeshInstance3D.new()
-	var cm := CapsuleMesh.new()
-	cm.radius = 0.38
-	cm.height = 1.7
-	cm.material = Fx.unshaded(Color(0.24, 0.16, 0.11))
-	coat.mesh = cm
-	coat.position.y = 0.85
-	m.add_child(coat)
-	var patch := MeshInstance3D.new()
-	var pm := BoxMesh.new()
-	pm.size = Vector3(0.14, 0.1, 0.06)
-	pm.material = Fx.unshaded(Color(0.08, 0.08, 0.09))
-	patch.mesh = pm
-	patch.position = Vector3(0.12, 1.4, 0.35)
-	m.add_child(patch)
-	var satchel := MeshInstance3D.new()
-	var sm := BoxMesh.new()
-	sm.size = Vector3(0.3, 0.35, 0.14)
-	sm.material = Fx.unshaded(Color(0.62, 0.55, 0.4))
-	satchel.mesh = sm
-	satchel.position = Vector3(-0.42, 0.75, 0.05)
-	m.add_child(satchel)
+	if Npc.has("Mirela"):
+		mirela = Npc.create("Mirela")
+		m.add_child(mirela)
+	else: # greybox fallback when the character files are missing
+		var coat := MeshInstance3D.new()
+		var cm := CapsuleMesh.new()
+		cm.radius = 0.38
+		cm.height = 1.7
+		cm.material = Fx.unshaded(Color(0.24, 0.16, 0.11))
+		coat.mesh = cm
+		coat.position.y = 0.85
+		m.add_child(coat)
 	var tag := Label3D.new()
 	tag.text = "Mirela"
 	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED

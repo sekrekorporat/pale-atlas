@@ -62,6 +62,111 @@ def vertex_normals(P, tris):
     return n / np.maximum(l, 1e-12)
 
 
+def skin_fx(path, ops):
+    """Albedo touch-ups in UV space (0..1, origin top-left). {"op": "heal", "center": [u, v], "radius": [ru, rv],
+    "ref": [u, v], "strength": 0.85, "keep": [[u, v, ru, rv], ...]} repaints a soft ellipse with the skin colour
+    sampled at `ref` while keeping a little of the local shading (removes stubble / heavy shadows); `keep` ellipses
+    (lips) are left alone. {"op": "tone", "center", "radius", "mul": [r, g, b]} multiplies a soft ellipse."""
+    from PIL import Image, ImageFilter
+    im = Image.open(path).convert("RGB")
+    a = np.asarray(im).astype(np.float32) / 255.0
+    h, w = a.shape[:2]
+    vv, uu = np.mgrid[0:h, 0:w]
+    uu = (uu + 0.5) / w; vv = (vv + 0.5) / h
+
+    def ell(c, r, soft=1.0):
+        d = ((uu - c[0]) / r[0]) ** 2 + ((vv - c[1]) / r[1]) ** 2
+        return np.clip((1.0 - d) * 2.2 * soft, 0, 1)
+    blur = np.asarray(im.filter(ImageFilter.GaussianBlur(w / 40))).astype(np.float32) / 255.0
+    for op in ops:
+        if op["op"] == "line":
+            m = None
+        else:
+            m = ell(op["center"], op["radius"]) * op.get("strength", 0.85)
+        for k in op.get("keep", []):
+            m *= 1 - ell(k[:2], k[2:], 1.6)
+        if op["op"] == "line":   # a soft darker crease from a to b (age lines); "mirror": u mirrors it across the face
+            for mir in ([None, op["mirror"]] if "mirror" in op else [None]):
+                (au, av), (bu, bv) = op["a"], op["b"]
+                if mir is not None:
+                    au, bu = 2 * mir - au, 2 * mir - bu
+                du, dv = bu - au, bv - av
+                tt = np.clip(((uu - au) * du + (vv - av) * dv) / max(du * du + dv * dv, 1e-9), 0, 1)
+                dist = np.hypot(uu - (au + tt * du), vv - (av + tt * dv))
+                lm = np.clip(1 - dist / op.get("width", 0.004), 0, 1) ** 1.5 * op.get("strength", 1.0)
+                a = a * (1 - lm[..., None]) + a * np.array(op.get("mul", [0.8, 0.72, 0.7]), np.float32)[None, None, :] * lm[..., None]
+        elif op["op"] == "heal":
+            ru, rv = op["ref"]
+            ref = blur[int(rv * h), int(ru * w)]
+            lum = a.mean(axis=2, keepdims=True) / np.maximum(blur.mean(axis=2, keepdims=True), 1e-3)   # fine detail only
+            tgt = ref[None, None, :] * (0.85 + 0.15 * np.clip(lum, 0.7, 1.3))
+            a = a * (1 - m[..., None]) + tgt * m[..., None]
+        elif op["op"] == "tone":
+            a = a * (1 - m[..., None]) + a * np.array(op["mul"], np.float32)[None, None, :] * m[..., None]
+    Image.fromarray((np.clip(a, 0, 1) * 255).astype(np.uint8)).save(path, quality=92)
+
+
+def tube(gd, env, wP, reg, gp, jn):
+    """A skirt / long coat skirt: rings lofted from `top` down to `bottom` (expressions, metres), each an ellipse
+    fitted round the body's cross-section there (+ `margin`), never narrower than the ring above + `flare` per metre
+    of drop. Skinned to the pelvis, sharing weight with the thighs lower down (`follow`), so it moves with a step
+    without a cloth solver. `open` (radians) leaves a front slit of that angle (a coat)."""
+    ev = lambda e: float(eval(str(e), {"__builtins__": {}}, env))
+    top, bottom = ev(gd["top"]), ev(gd["bottom"])
+    rings, segs = gd.get("rings", 10), gd.get("segs", 28)
+    margin, flare, follow = gd.get("margin", 0.02), gd.get("flare", 0.2), gd.get("follow", 0.7)
+    gap = gd.get("open", 0.0)
+    legs = (reg["torso"] + reg["thigh"] + reg["calf"] + reg["foot"]) > 0.5
+    y_hip, y_knee = gp["thigh_l"][1], gp["calf_l"][1]
+    ids = [jn.index("pelvis"), jn.index("thigh_l"), jn.index("thigh_r")]
+    left_sign = 1.0 if gp["thigh_l"][0] > 0 else -1.0
+    GP, GUV, GJ, GW = [], [], [], []
+    prx = prz = 0.0
+    arc = 0.0
+    for k in range(rings):
+        yk = top + (bottom - top) * k / (rings - 1)
+        m = legs & (np.abs(wP[:, 1] - yk) < 0.035)
+        if m.sum() < 6:
+            m = legs & (np.abs(wP[:, 1] - yk) < 0.08)
+        zc = (wP[m, 2].max() + wP[m, 2].min()) / 2 if m.any() else 0.0
+        rx = (np.abs(wP[m, 0]).max() if m.any() else prx) + margin
+        rz = ((wP[m, 2].max() - wP[m, 2].min()) / 2 if m.any() else prz) + margin
+        dy = abs(bottom - top) / (rings - 1)
+        if k == 0:
+            rx, rz = rx - margin + gd.get("top_margin", margin), rz - margin + gd.get("top_margin", margin)
+        else:
+            rx, rz = max(rx, prx + flare * dy), max(rz, prz + flare * dy)
+        prx, prz = rx, rz
+        a = np.clip((y_hip - yk) / (y_hip - y_knee), 0, 1)
+        wl = follow * a * a * (3 - 2 * a)
+        for s_ in range(segs + 1):
+            th = gap / 2 + (2 * np.pi - gap) * s_ / segs + (np.pi / 2 if gd.get("gap_at", "front") == "front" else -np.pi / 2)   # the seam / slit sits in front (+z), or at the back for an apron
+            px, pz = rx * np.cos(th), zc + rz * np.sin(th)
+            GP.append((px, yk, pz))
+            GUV.append((0.5 * (2 * np.pi - gap) * (rx + rz) / 2 * s_ / segs, 0.5 * (top - yk)))
+            sl = 0.5 + 0.5 * np.clip(left_sign * px / (0.5 * rx), -1, 1)
+            GJ.append(ids + [0]); GW.append((1 - wl, wl * sl, wl * (1 - sl), 0.0))
+    GP = np.array(GP, np.float32)
+    tris = []
+    for k in range(rings - 1):
+        for s_ in range(segs):
+            a0, a1 = k * (segs + 1) + s_, k * (segs + 1) + s_ + 1
+            b0, b1 = a0 + segs + 1, a1 + segs + 1
+            tris += [(a0, b0, a1), (a1, b0, b1)]
+    tris = np.array(tris, np.uint32)
+    GN = vertex_normals(GP, tris)
+    out = GP - np.array([0, 0, 0], np.float32); out[:, 1] = 0
+    if (GN * out).sum() < 0:
+        GN = -GN; tris = tris[:, ::-1].copy()
+    if not gap:   # closed tube: average the normals across the front seam
+        for k in range(rings):
+            i0, i1 = k * (segs + 1), k * (segs + 1) + segs
+            n = GN[i0] + GN[i1]; n /= max(np.linalg.norm(n), 1e-9); GN[i0] = GN[i1] = n
+    print("garment", gd["name"], "tube tris", len(tris), "top r", round(float(np.abs(GP[:segs + 1, 0]).max()), 3),
+          "hem r", round(float(np.abs(GP[-segs - 1:, 0]).max()), 3))
+    return GP, GN.astype(np.float32), np.array(GUV, np.float32), np.array(GJ, np.uint16), np.array(GW, np.float32), tris
+
+
 def main():
     recipe = json.load(open(sys.argv[1]))
     out_dir = sys.argv[2]
@@ -98,9 +203,30 @@ def main():
         P[:, 0] = P[:, 0] * (1 - (1 - sl.get("torso", 1)) * wt)
         tz = gp["spine_02"][2]
         P[:, 2] = tz + (P[:, 2] - tz) * (1 - (1 - sl.get("torso_depth", sl.get("torso", 1))) * wt)
+        if "chest" in sl:   # flatten the chest (children): front of the upper torso pulled back toward the ribcage
+            fr = np.clip((P[:, 2] - (tz + 0.045)) / 0.05, 0, 1) * np.clip((P[:, 1] - gp["spine_02"][1]) / 0.06, 0, 1) * np.clip((gp["neck_01"][1] - 0.05 - P[:, 1]) / 0.06, 0, 1) * wt
+            P[:, 2] -= fr * (P[:, 2] - (tz + 0.045)) * (1 - sl["chest"])
         lx = np.sign(P[:, 0]) * abs(gp["thigh_l"][0]); lz = gp["thigh_l"][2]
         P[:, 0] = lx + (P[:, 0] - lx) * (1 - (1 - sl.get("leg", 1)) * wl)
         P[:, 2] = lz + (P[:, 2] - lz) * (1 - (1 - sl.get("leg", 1)) * wl)
+
+    # --- optional face shape (age reads in the mesh): only the lower face of head-weighted vertices moves, so eyes,
+    # brows and hair (separate meshes above it) still fit. jaw = narrower lower face, chin = shorter chin (fraction of
+    # the eye-to-chin height), cheek = fuller cheeks (m).
+    fc = recipe.get("face")
+    if fc:
+        hid = jn.index("Head")
+        wh = sum(np.where(J[:, k] == hid, W[:, k], 0) for k in range(4))
+        ep = prims["MI_Eyes"]["attributes"]["POSITION"]
+        y_eye = float(g.acc(ep)[:, 1].mean()) - 0.012
+        front = (wh > 0.6) & (P[:, 2] > float(g.acc(ep)[:, 2].min()) - 0.02)   # the chin: lowest head vertex about as far forward as the eyes
+        y_chin = float(P[front, 1].min())
+        t = np.clip((y_eye - P[:, 1]) / (y_eye - y_chin), 0, 1.3)
+        P[:, 0] *= 1 - fc.get("jaw", 0) * np.clip(t, 0, 1) ** 1.3 * wh
+        P[:, 1] += fc.get("chin", 0) * (y_eye - y_chin) * np.clip(t, 0, 1.3) ** 2 * wh
+        bump = np.exp(-((t - 0.38) / 0.22) ** 2) * np.clip(np.abs(P[:, 0]) / 0.045, 0, 1) * wh
+        P += N * (fc.get("cheek", 0) * bump)[:, None]
+        print("face", fc, "y_eye", round(y_eye, 3), "y_chin", round(y_chin, 3))
 
     # --- weld coincident vertices (UV seams) so shells don't crack
     key = np.round(P * 20000).astype(np.int64)
@@ -139,6 +265,11 @@ def main():
     covered = np.zeros(nv, bool)
     garments = []
     for gd in recipe["garments"]:
+        if gd.get("kind") == "tube":
+            garments.append((gd,) + tube(gd, env, wP, reg, gp, jn))
+            if "hide" in gd:   # skin that can never be seen under a long skirt
+                covered |= eval(gd["hide"], {"__builtins__": {}}, env)
+            continue
         sel = eval(gd["select"], {"__builtins__": {}}, env)
         tri_in = sel[wT].all(axis=1)
         gt = wT[tri_in]
@@ -251,11 +382,16 @@ def main():
     j["skins"] = [{"joints": skin["joints"], "inverseBindMatrices": w.add(ibm, "MAT4"), "name": "Armature"}]
     j["materials"], j["textures"], j["images"], j["samplers"] = [], [], [], [{"magFilter": 9729, "minFilter": 9987}]
 
-    def tex(src, out, size):
-        dst = os.path.join(out_dir, out)
-        os.makedirs(out_dir, exist_ok=True)
+    def tex(src, out, size, fx=None, share=False):
+        """Resize a source texture into the character folder, or once into ../shared/ (`"shared": true`: several
+        characters use the same file, tinted per character with the material colour). `fx` = albedo touch-ups."""
+        uri = "../shared/" + out if share else out
+        dst = os.path.normpath(os.path.join(out_dir, uri))
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
         subprocess.run(["convert", os.path.join(src_root, src), "-resize", f"{size}x{size}", "-quality", "90", dst], check=True)
-        j["images"].append({"uri": out}); j["textures"].append({"sampler": 0, "source": len(j["images"]) - 1})
+        if fx:
+            skin_fx(dst, fx)
+        j["images"].append({"uri": uri}); j["textures"].append({"sampler": 0, "source": len(j["images"]) - 1})
         return {"index": len(j["textures"]) - 1}
 
     shared_tex = {}
@@ -271,17 +407,18 @@ def main():
              "pbrMetallicRoughness": {"metallicFactor": md.get("metallic", 0.0), "roughnessFactor": md.get("roughness", 0.8)}}
         if "color" in md:
             m["pbrMetallicRoughness"]["baseColorFactor"] = [round(((c + 0.055) / 1.055) ** 2.4 if c > 0.04045 else c / 12.92, 5) for c in md["color"]] + [1.0]  # recipe colours are sRGB
+        tn, sh = md.get("tex", md["name"]), md.get("shared", False)
         if "albedo" in md:
-            m["pbrMetallicRoughness"]["baseColorTexture"] = tex(md["albedo"], md["name"] + "_albedo.jpg", md.get("size", 1024))
+            m["pbrMetallicRoughness"]["baseColorTexture"] = tex(md["albedo"], (md["name"] if md.get("fx") else tn) + "_albedo.jpg", md.get("size", 1024), md.get("fx"), sh and not md.get("fx"))
         if "normal" in md:
-            m["normalTexture"] = tex(md["normal"], md["name"] + "_normal.jpg", md.get("size", 1024))
+            m["normalTexture"] = dict(tex(md["normal"], tn + "_normal.jpg", md.get("size", 1024), None, sh), scale=md.get("normal_scale", 1.0))
         if "detail" in md:   # own tileable detail (tools/assets/make_details.py), tiled over the body UVs
             d = md["detail"]; ext = {"KHR_texture_transform": {"scale": [d.get("scale", 10), d.get("scale", 10)]}}
             m["pbrMetallicRoughness"]["baseColorTexture"] = dict(shared(f"../shared/detail_{d['name']}_albedo.png"), extensions=ext)
             m["normalTexture"] = dict(shared(f"../shared/detail_{d['name']}_normal.png"), scale=d.get("strength", 1.0), extensions=ext)
             j["extensionsUsed"] = ["KHR_texture_transform"]
         if "orm" in md:
-            m["pbrMetallicRoughness"]["metallicRoughnessTexture"] = tex(md["orm"], md["name"] + "_rough.jpg", md.get("size", 1024))
+            m["pbrMetallicRoughness"]["metallicRoughnessTexture"] = tex(md["orm"], tn + "_rough.jpg", md.get("size", 1024), None, sh)
             m["pbrMetallicRoughness"]["roughnessFactor"] = 1.0
         j["materials"].append(m)
         return len(j["materials"]) - 1
@@ -307,7 +444,11 @@ def main():
         hjn = [h.j["nodes"][i]["name"] for i in h.j["skins"][0]["joints"]]
         mp = np.array([jn.index(n) for n in hjn], np.uint16)
         p = h.j["meshes"][0]["primitives"][0]; a = p["attributes"]
-        prim(h.acc(a["POSITION"]).astype(np.float32), h.acc(a["NORMAL"]).astype(np.float32), h.acc(a["TEXCOORD_0"]).astype(np.float32),
+        hp = h.acc(a["POSITION"]).astype(np.float32)
+        hgp = global_positions(h)   # hair files are modelled on the male head; move/scale them onto this body's head
+        if "Head" in hgp and hd.get("fit", True):
+            hp = gp["Head"] + (hp - hgp["Head"]) * np.array(hd.get("scale", [1, 1, 1]), np.float32) + np.array(hd.get("offset", [0, 0, 0]), np.float32)
+        prim(hp.astype(np.float32), h.acc(a["NORMAL"]).astype(np.float32), h.acc(a["TEXCOORD_0"]).astype(np.float32),
              mp[h.acc(a["JOINTS_0"]).astype(np.int64)], h.acc(a["WEIGHTS_0"]).astype(np.float32),
              h.acc(p["indices"]).astype(np.uint32), material(M[hd["material"]]))
     for gd, GP, GN, GUV, GJ, GW, tris in garments:

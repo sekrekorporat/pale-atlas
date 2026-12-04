@@ -1,0 +1,204 @@
+## A talking human of the cast (docs/ART.md "Characters"): a Humanoid built by tools/assets/build_character.py plus
+## what makes a person feel present: they stand in their own idle, turn to face Teo when he talks to them, follow him
+## with their head when he walks by, and play a talk clip while their own line is on screen (they watch the
+## DialogueBox themselves, so story scripts only place them). `Npc.create("Mirela")`.
+class_name Npc
+extends Node3D
+
+## model, height scale (model metres × scale), idle + talk clips, bone scales (age), props, body radius.
+const CAST := {
+	"Mirela": {"model": "res://assets/characters/mirela/mirela.gltf", "scale": 0.94, "idle": "Idle_FoldArms", "talk": "Idle_Talking",
+		"props": ["patch", "satchel"], "radius": 0.3},
+	"Oona": {"model": "res://assets/characters/oona/oona.gltf", "scale": 0.92, "idle": "Idle", "talk": "Idle_Talking", "radius": 0.34},
+	"Pip": {"model": "res://assets/characters/pip/pip.gltf", "scale": 0.66, "idle": "Idle_Talking", "talk": "Idle_Talking",
+		"proportions": {"Head": 1.34, "neck_01": 0.92, "clavicle_l": 0.9, "clavicle_r": 0.9}, "radius": 0.2, "idle_speed": 1.25},
+	"Wren": {"model": "res://assets/characters/wren/wren.gltf", "scale": 0.63, "idle": "Idle", "talk": "Idle_No",
+		"proportions": {"Head": 1.36, "neck_01": 0.92, "clavicle_l": 0.9, "clavicle_r": 0.9}, "radius": 0.2},
+}
+const TURN_SPEED := 5.0
+## Teo closer than this gets a look; closer than FACE_RANGE while this NPC's conversation runs gets the whole body.
+const LOOK_RANGE := 7.0
+const FACE_RANGE := 4.5
+
+var who := ""
+var human: Humanoid
+var look: HeadLook
+var talking := false
+## Yaw the body eases toward (model forward = +Z); `home_yaw` is where they return when Teo leaves.
+var want_yaw := 0.0
+var home_yaw := 0.0
+var _player: Node3D
+var _in_conversation := false
+
+static func has(npc_name: String) -> bool:
+	return CAST.has(npc_name) and ResourceLoader.exists(CAST[npc_name]["model"])
+
+static func create(npc_name: String) -> Npc:
+	var n := Npc.new()
+	n.who = npc_name
+	n.name = npc_name
+	n._build()
+	return n
+
+func _build() -> void:
+	var c: Dictionary = CAST[who]
+	human = Humanoid.create(c["model"], c["scale"])
+	human.set_proportions(c.get("proportions", {}))
+	add_child(human)
+	human.play(c["idle"], 0.0, c.get("idle_speed", 1.0))
+	# Start each person at a different point of the loop so a group doesn't breathe in unison.
+	human.anim.seek(fmod(float(who.hash() % 1000) / 1000.0 * human.clip_length(c["idle"]), maxf(human.clip_length(c["idle"]), 0.01)), true)
+	look = HeadLook.new()
+	look.name = "HeadLook"
+	human.skeleton.add_child(look)
+	var body := StaticBody3D.new()
+	body.name = "Body"
+	body.collision_layer = Layers.bit(Layers.WORLD)
+	body.collision_mask = 0
+	var shape := CollisionShape3D.new()
+	var cap := CapsuleShape3D.new()
+	cap.radius = c.get("radius", 0.3)
+	cap.height = maxf(height(), cap.radius * 2.0)
+	shape.shape = cap
+	shape.position.y = cap.height / 2.0
+	body.add_child(shape)
+	add_child(body)
+	for p in c.get("props", []):
+		call("_prop_" + p)
+	add_to_group("humans")
+
+## Standing height in metres (top of the head, hair not counted).
+func height() -> float:
+	var c: Dictionary = CAST[who]
+	var top: float = human.bone_rest_pos("Head").y + 0.21 * float(c.get("proportions", {}).get("Head", 1.0))
+	return top * float(c["scale"])
+
+func eye_height() -> float:
+	return height() - 0.11
+
+func place(pos: Vector3, yaw := 0.0) -> void:
+	position = pos
+	rotation.y = yaw
+	home_yaw = yaw
+	want_yaw = yaw
+
+## Turn the body toward a world point (eased in _process; `instant` for tests and cuts).
+func face(point: Vector3, instant := false) -> void:
+	var d := point - global_position
+	if Vector2(d.x, d.z).length() < 0.05:
+		return
+	var parent_yaw := 0.0
+	var par := get_parent() as Node3D
+	if par:
+		parent_yaw = par.global_rotation.y
+	want_yaw = atan2(d.x, d.z) - parent_yaw
+	if instant:
+		rotation.y = want_yaw
+
+func set_talking(on: bool) -> void:
+	if on == talking:
+		return
+	talking = on
+	var c: Dictionary = CAST[who]
+	if on:
+		human.play(c["talk"], 0.25)
+	else:
+		human.play(c["idle"], 0.35, c.get("idle_speed", 1.0))
+
+func _process(delta: float) -> void:
+	if _player == null or not is_instance_valid(_player):
+		_player = get_tree().get_first_node_in_group("player") as Node3D
+	var box := get_tree().get_first_node_in_group("dialogue_box") as DialogueBox
+	var speaking := box != null and box.panel.visible and box.current_speaker == who
+	set_talking(speaking)
+	var near := 99.0
+	if _player:
+		near = _player.global_position.distance_to(global_position)
+	# A conversation is "ours" from our first line until the box closes; face Teo for all of it.
+	if speaking and near < FACE_RANGE + 3.0:
+		_in_conversation = true
+	elif box == null or not box.panel.visible:
+		_in_conversation = false
+	if _in_conversation and _player:
+		face(_player.global_position)
+	elif near > LOOK_RANGE:
+		want_yaw = home_yaw
+	rotation.y = lerp_angle(rotation.y, want_yaw, clampf(TURN_SPEED * delta, 0.0, 1.0))
+	look.looking = _player != null and near < LOOK_RANGE
+	if look.looking:
+		look.target = _player.global_position + Vector3(0, 0.62, 0)
+
+# ---------- props (bone attachments, built from primitives like the wickblade) ----------
+static func _mat(c: Color, rough := 0.8) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = c
+	m.roughness = rough
+	return m
+
+func _mesh_on(bone: String, mesh: Mesh, xf: Transform3D) -> MeshInstance3D:
+	var slot := human.skeleton.get_node_or_null("On_" + bone) as BoneAttachment3D
+	if slot == null:
+		slot = human.attach(bone)
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	slot.add_child(mi)
+	mi.transform = human.rest_local(bone, xf)
+	return mi
+
+## Mirela's eye patch: a leather pad over her left eye and a thin strap round the head.
+func _prop_patch() -> void:
+	var head := human.bone_rest_pos("Head")
+	var leather := _mat(Color(0.07, 0.06, 0.06), 0.55)
+	var pad := SphereMesh.new()
+	pad.radius = 0.5
+	pad.height = 1.0
+	pad.radial_segments = 12
+	pad.rings = 6
+	pad.material = leather
+	var eye := head + Vector3(0.034, 0.105, 0.087)
+	_mesh_on("Head", pad, Transform3D(Basis.from_euler(Vector3(-0.12, 0.3, 0.0)).scaled(Vector3(0.05, 0.04, 0.018)), eye)).name = "EyePatch"
+	var strap := TorusMesh.new()
+	strap.inner_radius = 0.0985
+	strap.outer_radius = 0.1035
+	strap.rings = 28
+	strap.ring_segments = 6
+	strap.material = leather
+	# Tilted so it crosses the brow over the patch and sits low at the back of the skull.
+	_mesh_on("Head", strap, Transform3D(Basis.from_euler(Vector3(0.0, 0.0, -0.36)).scaled(Vector3(0.92, 1.0, 1.06)), head + Vector3(0.0, 0.125, -0.012))).name = "PatchStrap"
+
+## Her paper satchel: canvas bag on the right hip with a flap, map rolls sticking out, a strap across the chest.
+func _prop_satchel() -> void:
+	var hip := human.bone_rest_pos("pelvis")
+	var canvas := _mat(Color(0.56, 0.5, 0.38), 0.92)
+	var bag := BoxMesh.new()
+	bag.size = Vector3(0.11, 0.26, 0.3)
+	bag.material = canvas
+	_mesh_on("pelvis", bag, Transform3D(Basis.IDENTITY, hip + Vector3(-0.25, -0.02, 0.0))).name = "Satchel"
+	var flap := BoxMesh.new()
+	flap.size = Vector3(0.125, 0.12, 0.31)
+	flap.material = _mat(Color(0.3, 0.2, 0.13), 0.6)
+	_mesh_on("pelvis", flap, Transform3D(Basis.IDENTITY, hip + Vector3(-0.253, 0.06, 0.0)))
+	for k in 2:
+		var roll := CylinderMesh.new()
+		roll.top_radius = 0.022
+		roll.bottom_radius = 0.022
+		roll.height = 0.34
+		roll.radial_segments = 8
+		roll.material = _mat(Color(0.86, 0.82, 0.7), 0.9)
+		_mesh_on("pelvis", roll, Transform3D(Basis.from_euler(Vector3(0.25 - k * 0.45, 0, 0.08)), hip + Vector3(-0.25, 0.17, -0.06 + k * 0.1)))
+	# Strap: hip bag up to the left shoulder, front and back, on the upper spine so it follows the torso.
+	var chest := human.bone_rest_pos("spine_03")
+	for side in [1.0, -1.0]:
+		var a := hip + Vector3(-0.22, 0.1, 0.1 * side)
+		var b := chest + Vector3(0.11, 0.2, 0.05 * side - 0.02)
+		var mid := (a + b) * 0.5 + Vector3(0, 0, 0.075 * side)
+		for seg in [[a, mid], [mid, b]]:
+			var s := BoxMesh.new()
+			var d: Vector3 = seg[1] - seg[0]
+			s.size = Vector3(0.035, d.length(), 0.008)
+			s.material = _mat(Color(0.3, 0.2, 0.13), 0.6)
+			var yb := d.normalized()
+			var zb := Vector3(0, 0, side)
+			var xb := yb.cross(zb).normalized()
+			zb = xb.cross(yb).normalized()
+			_mesh_on("spine_02", s, Transform3D(Basis(xb, yb, zb), (seg[0] + seg[1]) * 0.5))

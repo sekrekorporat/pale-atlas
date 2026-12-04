@@ -1,0 +1,420 @@
+{
+ "name": "mirela",
+ "body": "ubc/Universal Base Characters[Standard]/Base Characters/Godot - UE/Superhero_Female_FullBody.gltf",
+ "materials": {
+  "skin": {
+   "name": "mirela_skin",
+   "tex": "folk_f_skin",
+   "shared": true,
+   "size": 1024,
+   "albedo": "ubc/Universal Base Characters[Standard]/Base Characters/Textures/T_Superhero_Female_Light_BaseColor.png",
+   "normal": "ubc/Universal Base Characters[Standard]/Base Characters/Godot - UE/T_Superhero_Female_Normal.png",
+   "orm": "ubc/Universal Base Characters[Standard]/Base Characters/Godot - UE/T_Superhero_Female_Roughness.png",
+   "normal_scale": 1.0,
+   "color": [
+    0.9,
+    0.86,
+    0.84
+   ],
+   "fx": [
+    {
+     "op": "line",
+     "a": [
+      0.168,
+      0.238
+     ],
+     "b": [
+      0.15,
+      0.287
+     ],
+     "width": 0.006,
+     "mul": [
+      0.74,
+      0.66,
+      0.64
+     ],
+     "strength": 1.0,
+     "mirror": 0.188
+    },
+    {
+     "op": "line",
+     "a": [
+      0.157,
+      0.293
+     ],
+     "b": [
+      0.154,
+      0.316
+     ],
+     "width": 0.004,
+     "mul": [
+      0.8,
+      0.72,
+      0.7
+     ],
+     "strength": 1.0,
+     "mirror": 0.188
+    },
+    {
+     "op": "line",
+     "a": [
+      0.118,
+      0.2
+     ],
+     "b": [
+      0.16,
+      0.204
+     ],
+     "width": 0.007,
+     "mul": [
+      0.78,
+      0.72,
+      0.74
+     ],
+     "strength": 1.0,
+     "mirror": 0.188
+    },
+    {
+     "op": "line",
+     "a": [
+      0.106,
+      0.172
+     ],
+     "b": [
+      0.09,
+      0.164
+     ],
+     "width": 0.003,
+     "mul": [
+      0.8,
+      0.72,
+      0.7
+     ],
+     "strength": 1.0,
+     "mirror": 0.188
+    },
+    {
+     "op": "line",
+     "a": [
+      0.106,
+      0.181
+     ],
+     "b": [
+      0.09,
+      0.188
+     ],
+     "width": 0.003,
+     "mul": [
+      0.8,
+      0.72,
+      0.7
+     ],
+     "strength": 1.0,
+     "mirror": 0.188
+    },
+    {
+     "op": "line",
+     "a": [
+      0.14,
+      0.104
+     ],
+     "b": [
+      0.236,
+      0.104
+     ],
+     "width": 0.003,
+     "mul": [
+      0.82,
+      0.76,
+      0.74
+     ],
+     "strength": 1.0
+    },
+    {
+     "op": "line",
+     "a": [
+      0.15,
+      0.124
+     ],
+     "b": [
+      0.226,
+      0.124
+     ],
+     "width": 0.003,
+     "mul": [
+      0.82,
+      0.76,
+      0.74
+     ],
+     "strength": 1.0
+    },
+    {
+     "op": "line",
+     "a": [
+      0.181,
+      0.148
+     ],
+     "b": [
+      0.18,
+      0.166
+     ],
+     "width": 0.003,
+     "mul": [
+      0.78,
+      0.7,
+      0.68
+     ],
+     "strength": 1.0,
+     "mirror": 0.188
+    },
+    {
+     "op": "tone",
+     "center": [
+      0.188,
+      0.2
+     ],
+     "radius": [
+      0.16,
+      0.16
+     ],
+     "mul": [
+      0.97,
+      0.95,
+      0.95
+     ],
+     "strength": 0.7
+    }
+   ]
+  },
+  "eyes": {
+   "name": "mirela_eyes",
+   "tex": "folk_eyes",
+   "shared": true,
+   "albedo": "ubc/Universal Base Characters[Standard]/Base Characters/Godot - UE/T_Eye_Brown.png",
+   "size": 256,
+   "roughness": 0.3
+  },
+  "brows": {
+   "name": "mirela_brows",
+   "color": [
+    0.5,
+    0.48,
+    0.46
+   ],
+   "roughness": 0.85,
+   "double": true
+  },
+  "hair": {
+   "name": "mirela_hair",
+   "tex": "folk_hair1",
+   "shared": true,
+   "albedo": "ubc/Universal Base Characters[Standard]/Base Characters/Godot - UE/T_Hair_1_BaseColor.png",
+   "normal": "ubc/Universal Base Characters[Standard]/Base Characters/Godot - UE/T_Hair_1_Normal.png",
+   "size": 512,
+   "roughness": 0.6,
+   "double": true,
+   "color": [
+    0.62,
+    0.6,
+    0.58
+   ]
+  }
+ },
+ "hair": [
+  {
+   "file": "ubc/Universal Base Characters[Standard]/Hairstyles/Rigged to Head Bone/glTF (Godot -Unreal)/Hair_BuzzedFemale.gltf",
+   "material": "hair"
+  }
+ ],
+ "garments": [
+  {
+   "name": "hose",
+   "select": "((thigh + calf + foot > 0.5) | ((torso > 0.5) & (y < y_pelvis + 0.12))) & (y > 0.24)",
+   "offset": 0.012,
+   "smooth": 8,
+   "slim": 0.015,
+   "material": {
+    "color": [
+     0.2,
+     0.19,
+     0.18
+    ],
+    "roughness": 0.92,
+    "detail": {
+     "name": "weave",
+     "scale": 12,
+     "strength": 0.8
+    }
+   },
+   "snap": [
+    [
+     "y",
+     "y_pelvis + 0.12"
+    ]
+   ]
+  },
+  {
+   "name": "boots",
+   "select": "(foot + calf > 0.5) & (y < 0.34)",
+   "offset": 0.018,
+   "smooth": 12,
+   "slim": 0.02,
+   "clear": 0.016,
+   "material": {
+    "color": [
+     0.16,
+     0.11,
+     0.08
+    ],
+    "roughness": 0.5,
+    "detail": {
+     "name": "leather",
+     "scale": 6,
+     "strength": 0.8
+    }
+   },
+   "snap": [
+    [
+     "y",
+     "0.34"
+    ]
+   ]
+  },
+  {
+   "name": "coat",
+   "select": "(torso + uarm + larm + 0.6 * neck > 0.5) & (y > y_pelvis + 0.02) & (ax < x_wrist - 0.05) & (y < y_neck + 0.02)",
+   "offset": 0.03,
+   "smooth": 24,
+   "slim": 0.02,
+   "clear": 0.018,
+   "material": {
+    "color": [
+     0.33,
+     0.24,
+     0.16
+    ],
+    "roughness": 0.9,
+    "detail": {
+     "name": "weave",
+     "scale": 10,
+     "strength": 1.0
+    }
+   },
+   "snap": [
+    [
+     "y",
+     "y_pelvis + 0.02"
+    ],
+    [
+     "ax",
+     "x_wrist - 0.05"
+    ],
+    [
+     "y",
+     "y_neck + 0.02"
+    ]
+   ]
+  },
+  {
+   "kind": "tube",
+   "name": "coatskirt",
+   "top": "y_pelvis + 0.11",
+   "bottom": "0.40",
+   "rings": 9,
+   "segs": 26,
+   "margin": 0.03,
+   "top_margin": 0.034,
+   "flare": 0.1,
+   "open": 0.55,
+   "follow": 0.6,
+   "material": {
+    "color": [
+     0.33,
+     0.24,
+     0.16
+    ],
+    "roughness": 0.9,
+    "detail": {
+     "name": "weave",
+     "scale": 10,
+     "strength": 1.0
+    }
+   }
+  },
+  {
+   "name": "shawl",
+   "select": "(torso + uarm + 0.8 * neck > 0.5) & (y > y_chest + 0.03) & (ax < x_shoulder + 0.11) & (y < y_neck + 0.035)",
+   "hide_skin": false,
+   "offset": 0.046,
+   "smooth": 10,
+   "slim": -0.04,
+   "clear": 0.044,
+   "material": {
+    "color": [
+     0.13,
+     0.14,
+     0.17
+    ],
+    "roughness": 0.95,
+    "detail": {
+     "name": "weave",
+     "scale": 14,
+     "strength": 1.0
+    }
+   },
+   "snap": [
+    [
+     "ax",
+     "x_shoulder + 0.11"
+    ],
+    [
+     "y",
+     "y_neck + 0.035"
+    ],
+    [
+     "y",
+     "y_chest + 0.03"
+    ]
+   ]
+  },
+  {
+   "name": "belt",
+   "select": "(torso > 0.5) & (y > y_pelvis + 0.10) & (y < y_pelvis + 0.16)",
+   "hide_skin": false,
+   "offset": 0.04,
+   "smooth": 6,
+   "slim": -0.03,
+   "clear": 0.038,
+   "material": {
+    "color": [
+     0.2,
+     0.13,
+     0.08
+    ],
+    "roughness": 0.5,
+    "detail": {
+     "name": "leather",
+     "scale": 8,
+     "strength": 0.8
+    }
+   },
+   "snap": [
+    [
+     "y",
+     "y_pelvis + 0.10"
+    ],
+    [
+     "y",
+     "y_pelvis + 0.16"
+    ]
+   ]
+  }
+ ],
+ "slim": {
+  "arm": 0.92,
+  "torso": 0.98,
+  "torso_depth": 0.95,
+  "leg": 0.95
+ },
+ "_note": "Eye patch and paper satchel are bone props (game/scripts/actors/npc.gd)."
+}
