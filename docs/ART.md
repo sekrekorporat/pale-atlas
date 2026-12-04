@@ -138,6 +138,25 @@ holds the counts and behaviours above.
 - Textures are lossy WebP with hand-written `.import` files (`tools/assets/build_world.py` writes them; fetch the
   sources with `tools/assets/fetch_world.py`). To use a set elsewhere: `WorldKit.surface("stone", 0.5, tint, opts)`.
 
+### World B sets (parallel sprint 4 Dec: Saltgrass Downs + the Drowned Belfry)
+- Same kit, same textures, no new download. `game/scripts/world/saltgrass_set.gd` (class SaltgrassSet, called by
+  prologue.gd on main.tscn) and `game/scripts/world/belfry_set.gd` (class BelfrySet, called by belfry.gd) dress the
+  two greybox scenes; the CSG boxes stay as colliders and wear `WorldKit.surface()` materials.
+- Saltgrass Downs: a walled pasture on rolling downs. Terrain mesh from `SaltgrassSet.height(x, z)` (flat where
+  the play space needs it, banks and hills outside, both lanes sunk between banks) with the `world_terrain` blend
+  from `SaltgrassSet.ground_at()` (old paving round the waystone and in the chapel ruin, trodden dirt on the lanes
+  and the fighting ground). Dry-stone walls with fallen stretches, the chapel ruin, rocks, wind-bent trees, hedges,
+  saltgrass + pale flowers as two MultiMeshes. Merged static meshes via `SaltgrassSet.add_box()/commit()`.
+  Light: overcast panorama, pale low sun, haze; the scene stays drained (saturation 0.3) until the waystone is lit.
+- Drowned Belfry: ragged wall tops, wall piers, buttresses, mossy rubble, flagstones, timber deck, reeds outside, three bronze
+  bells on a timber frame (`BelfrySet.bell_mesh()`), the altar, the vestry's table and book press, candles on
+  wall shelves (wax + flames as two MultiMeshes, three small warm lights for all of them), the shaft's pilasters
+  and hanging timbers. Flood water = `shaders/world_water.gdshader`
+  (no textures: three rotated noise octaves for ripples and drifting scum, clearer straight down so the top-down
+  camera still reads the floor); it sinks when the nave is drained. Cold blue-grey haze, candles the only warm thing.
+- Look checks: `tools/assets/look.sh <out> field` and `... belfry`; `tests/worldb_test.tscn` fails if any visible
+  CSG shape still has a flat material or if the sets block the walk lines.
+
 ## Technical guard-rails
 - Godot 4.7.2 Compatibility renderer, web export without threads; whole build ≤ 300 MB (hard cap 500), every file < 95 MB, first load ≤ ~60 MB (Parvez, msg 36605).
 - Raw downloads live outside git in `/work/pale-atlas-assets-src`; only generated/optimised files are committed.
