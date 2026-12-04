@@ -274,6 +274,8 @@ func _run() -> void:
 			await _dodgecam()
 		"hudwalk":
 			await _hudwalk()
+		"soundtour":
+			await _soundtour()
 		_:
 			push_warning("unknown demo " + demo)
 	await finish()
@@ -329,6 +331,28 @@ func _hudwalk() -> void:
 	cam_to(1.4, 2.0, -0.25)
 	await walk_to(Vector3(-6, 0, 1), 1.0, 3.5)
 	await wait(0.8)
+
+## art14 (Music package step 6, clip sound_title_hub.mp4 WITH sound: `tools/record_clip.sh soundtour <dir>`): 8 s on
+## the title (its music), New game, then ~12 s walking the hub square without talking (hub cue + the wind bed).
+func _soundtour() -> void:
+	await wait(8.0)
+	var title := get_tree().current_scene
+	if title and title.get("new_btn"):
+		title.new_btn.grab_focus()
+		await wait(0.5)
+		title.new_btn.pressed.emit()
+	await wait(0.3)
+	await find_player()
+	note("hub")
+	await wait(1.5)
+	cam_to(-0.5, 3.0, -0.28)
+	await walk_to(Vector3(3.0, 0, -3.0), 0.8, 5.0)
+	cam_to(1.2, 3.0, -0.25)
+	await walk_to(Vector3(-5.0, 0, 1.0), 0.8, 5.0)
+	await wait(1.0)
+	cam_to(2.4, 3.0, -0.25)
+	await walk_to(Vector3(-2.0, 0, 6.0), 0.8, 5.0)
+	await wait(4.0) # stand and listen
 
 func _combat() -> void:
 	await find_player()
