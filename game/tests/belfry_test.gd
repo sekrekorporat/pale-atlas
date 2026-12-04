@@ -93,7 +93,11 @@ func _ready() -> void:
 	check("no 'moth' in the boss intro text (%s)" % moth_text, moth_text == "")
 	# art08 (eval 07 SHOULD 5a): the boss's name prints on the top edge beside the controls plate, not across the moth.
 	var card := bel._card_ui.get_node_or_null("Card") as Label if is_instance_valid(bel._card_ui) else null
-	check("the boss card sits on the top edge, clear of the moth and the controls plate", card != null and card.text == "The Cantor" and card.position.y < 40.0 and card.position.x >= 670.0 and card.get_theme_font_size("font_size") <= 30)
+	# art14 P3: with the HUD's boss bar (group boss_bar) the name lives on the bar; the corner card only without it
+	if get_tree().get_first_node_in_group("boss_bar") != null:
+		check("boss bar present: no corner name card for the Cantor (the bar names him)", card == null or card.text != "The Cantor")
+	else:
+		check("the boss card sits on the top edge, clear of the moth and the controls plate", card != null and card.text == "The Cantor" and card.position.y < 40.0 and card.position.x >= 670.0 and card.get_theme_font_size("font_size") <= 30)
 	await frames(10)
 	check("camera back to orbit", player.camera_mode_name() == "orbit")
 	await frames(3)
@@ -213,6 +217,8 @@ func _ready() -> void:
 	check("CameraWalls on the camera-wall layer only", walls != null and walls.collision_layer == Layers.bit(Layers.CAMERA_WALL) and walls.collision_mask == 0 and player.collision_mask & Layers.bit(Layers.CAMERA_WALL) == 0)
 	var key := player.get_node_or_null("TeoKey") as OmniLight3D
 	check("fight: Teo carries the warm key light", key != null and not key.shadow_enabled and key.omni_range > 4.0)
+	var tl: Dictionary = bel.teo_look_info()
+	check("fight: Teo's jacket lifted x%.1f (%d surfaces), rim light on the camera yaw, key %.1f (QA13-05)" % [bel.TEO_JACKET_MULT, tl["jackets"], tl["key"]], tl["jackets"] >= 1 and tl["rim"] and is_equal_approx(tl["key"], bel.TEO_KEY_ENERGY))
 	# art14 P2 (QA13-02): stair-head side walls off the arm + hidden, arena sealed for Teo's body only, ember seal line
 	var si: Dictionary = bel.seal_info()
 	check("fight: arena seal + ember line on, stair-head side walls hidden", si["seal"] and si["line"] and si["side_hidden"])
@@ -340,6 +346,7 @@ func _ready() -> void:
 	await frames(3)
 	check("moth down flag", Save.flag("belfry_moth_down") and Save.flag("mirela_joined"))
 	check("fight over: the camera arm no longer sees CameraWalls, the key light is gone", player.arm.collision_mask & Layers.bit(Layers.CAMERA_WALL) == 0 and not is_instance_valid(bel._teo_key))
+	check("fight over: jacket back on its own material, rim gone", bel.teo_look_info()["jackets"] == 0 and not bel.teo_look_info()["rim"])
 	check("fight over: seal gone, stair-head side walls back on WORLD and visible", not bel.seal_info()["seal"] and bel._stair_side.all(func(w): return w.visible and w.collision_layer == Layers.bit(Layers.WORLD)) and player.collision_mask & Layers.bit(Layers.STAIR_SIDE_LAYER) == 0)
 	check("Mirela's line plays", (get_tree().get_first_node_in_group("dialogue_box") as DialogueBox).panel.visible)
 	# art13 (QA12-13): the card waits for the closing lines ("No. Don't." is read with no card), then F waits for the card

@@ -70,7 +70,18 @@ const STAIR_NEAR := 2.0     # art12 P3a: stair-head walls thin to 0.6 while the 
 const NEAR_FADE_R := 3.0    # art13 P3: during the fight EVERY cam_fade node thins to 0.6 within this of the camera (the
                             # west stair tower filled the left third of the round-12 fight.png)
 const TEO_KEY_POS := Vector3(0, 1.5, 0.5)
-const TEO_KEY_ENERGY := 1.3 # art13 P3 (was 0.9: Teo 0.295 on the round-12 web fight.png, target 0.33–0.40)
+const TEO_KEY_ENERGY := 2.0 # art14 P3a = QA13-05 (was 1.3: body 0.16–0.19 on a 0.33 deck; more light lifts the deck too)
+## art14 P3a (QA13-05): the lever that lifts only Teo is his near-black jacket (`teo_jacket` linear 0.025/0.036/0.059):
+## x2.5 in the boss fight only (a copy of the material, the original comes back after). QA's native frames: jacket x2 +
+## key 2.0 = body 0.207–0.234 on a 0.33–0.35 deck ring; x2.5 aims at 0.22–0.25 (separation >= 0.10).
+const TEO_JACKET_MULT := 2.5
+## Rim from behind-above on the lens' far side (spec 14 P3a), riding the camera yaw so it always outlines Teo against
+## the deck: cam_yaw local (-0.6, 2.2, -1.4) (-Z = away from the lens), cool, no shadow.
+const TEO_RIM_POS := Vector3(-0.6, 2.2, -1.4)
+const TEO_RIM_ENERGY := 0.9
+const TEO_RIM_RANGE := 3.5
+var _teo_rim: OmniLight3D
+var _jacket_mats: Array = [] # [MeshInstance3D, surface, original material]
 
 func _ready() -> void:
 	_build_world()
@@ -377,6 +388,49 @@ func _fight_camera(on: bool) -> void:
 	elif not on and is_instance_valid(_teo_key):
 		_teo_key.queue_free()
 		_teo_key = null
+	_teo_fight_look(on)
+
+## art14 P3a: Teo's jacket x TEO_JACKET_MULT + a rim light on the camera yaw while the fight runs; all undone after.
+func _teo_fight_look(on: bool) -> void:
+	if on and player and is_instance_valid(player):
+		if _jacket_mats.is_empty():
+			_lift_jacket(player)
+		var yaw = player.get("cam_yaw")
+		if not is_instance_valid(_teo_rim) and yaw is Node3D:
+			_teo_rim = OmniLight3D.new()
+			_teo_rim.name = "TeoRim"
+			_teo_rim.position = TEO_RIM_POS
+			_teo_rim.light_color = Color("#cfe0ff")
+			_teo_rim.light_energy = TEO_RIM_ENERGY
+			_teo_rim.omni_range = TEO_RIM_RANGE
+			_teo_rim.shadow_enabled = false
+			(yaw as Node3D).add_child(_teo_rim)
+	elif not on:
+		for j in _jacket_mats:
+			if is_instance_valid(j[0]):
+				(j[0] as MeshInstance3D).set_surface_override_material(j[1], j[2])
+		_jacket_mats.clear()
+		if is_instance_valid(_teo_rim):
+			_teo_rim.queue_free()
+		_teo_rim = null
+
+func _lift_jacket(n: Node) -> void:
+	if n is MeshInstance3D and (n as MeshInstance3D).mesh:
+		var mi := n as MeshInstance3D
+		for s in mi.mesh.get_surface_count():
+			var m := mi.get_active_material(s)
+			if m is StandardMaterial3D and str(m.resource_name).to_lower().contains("jacket"):
+				var c := (m as StandardMaterial3D).duplicate() as StandardMaterial3D
+				var a := c.albedo_color
+				c.albedo_color = Color(minf(a.r * TEO_JACKET_MULT, 1.0), minf(a.g * TEO_JACKET_MULT, 1.0), minf(a.b * TEO_JACKET_MULT, 1.0), a.a)
+				_jacket_mats.append([mi, s, mi.get_surface_override_material(s)])
+				mi.set_surface_override_material(s, c)
+	for ch in n.get_children():
+		_lift_jacket(ch)
+
+func teo_look_info() -> Dictionary:
+	return {"jackets": _jacket_mats.size(), "rim": is_instance_valid(_teo_rim),
+		"key": _teo_key.light_energy if is_instance_valid(_teo_key) else 0.0}
 
 ## Ember line of the arena seal: steady at SEAL_ENERGY, flares to SEAL_FLARE_ENERGY for SEAL_FLARE_TIME s whenever
 ## Teo's body comes within SEAL_NEAR m of it (so the invisible slab is never an unexplained wall).
@@ -603,7 +657,10 @@ func start_boss() -> void:
 	moth.defeated.connect(_on_moth_down)
 	if player:
 		player.spawn_point = Vector3(0, 1, CHAMBER_Z - 1.0)
-	_area_card("The Cantor", true)
+	# art14 P3: the boss bar (SIDE a, group "boss_bar") carries his name, like the real games; the corner card only
+	# shows when there is no bar (a scene without the HUD).
+	if get_tree().get_first_node_in_group("boss_bar") == null:
+		_area_card("The Cantor", true)
 	BelfrySet.boss_light(self)
 	_fight_camera(true)
 	say("boss")
