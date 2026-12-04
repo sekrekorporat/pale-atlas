@@ -41,6 +41,7 @@ const HILLS := [
 var cam: Camera3D
 var lamp_light: OmniLight3D
 var embers: CPUParticles3D
+var lamp_energy := LAMP_ENERGY # dev/look_title variants change it
 var _t := 0.0
 
 static func build(parent: Node) -> TitleBackdrop:
@@ -336,7 +337,7 @@ func _process(delta: float) -> void:
 		cam.position.x = CAM_POS.x + 0.35 * sin(TAU * _t / 24.0)
 		cam.look_at(CAM_LOOK)
 	if lamp_light:
-		lamp_light.light_energy = LAMP_ENERGY * (1.0 + 0.05 * sin(TAU * 5.3 * _t) + 0.03 * sin(TAU * 8.1 * _t + 1.3))
+		lamp_light.light_energy = lamp_energy * (1.0 + 0.05 * sin(TAU * 5.3 * _t) + 0.03 * sin(TAU * 8.1 * _t + 1.3))
 
 func _exit_tree() -> void:
 	WorldKit.pale_x = -100000.0
