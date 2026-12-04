@@ -65,6 +65,10 @@ Men's voices "CRWDSing Uh Vowel Sung Near F 02" — ShangusBurger
 (Shane Vincent) (freesound.org)
 Solo voice "high note" + "female e reverb loop" — bevibeldesign (freesound.org)
 
+AMBIENCE AND STINGERS
+Generated with Stable Audio Open Small by Stability AI
+Stability AI Community License — Powered by Stability AI
+
 Full list with links: CREDITS.md in the project repository."""
 
 func _ready() -> void:
