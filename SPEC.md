@@ -179,6 +179,14 @@ Still open: by-eye tuning on a real GPU (SwiftShader runs ~2 fps). Skeletal anim
         light-only 60–150 s (check.sh honours `## check-frames: N` in a test's .gd). Deck: every cam_fade node thins to
         0.6 within 3 m of the fight camera, TeoKey 1.3; CameraWalls 2 m outside the parapet (QA12-05); nave wall piers
         fade in the TOP view (QA11-11); a save naming the title / a test scene loads the hub (QA12-04).
+  - [x] (art14) Web sound: `game/default_bus_layout.tres` (Master; Music, Ambience, SFX −4 dB, all → Master), no script
+        adds a bus at runtime (QA12-15/QA13-01: the browser build was silent); web samples kept (QA 13 v3), the bed's
+        layer b starts at 0 on the web (a web sample loops [offset, end], QA13-09); `tests/bus_layout_test`; live proof
+        `tools/web_audio_check.py <url> <dir>`. Boss camera at the stair head (QA13-02): stair-head side walls on
+        `Layers.STAIR_SIDE_LAYER` 8 and hidden during the fight, `ArenaSeal` (Teo's body only) at CHAMBER_Z + 0.6 drawn
+        as an ember floor line that flares near him. Teo reads on the deck (QA13-05): key 2.0 + jacket ×2.5 in the fight
+        only. Phase 2 opens with a 1.2 s beat (flash + his line, spoken over the fight); honest pace window 60–130 s.
+        Smudges stand on the floor (QA12-10); the near-hide covers every Player mesh (QA12-12).
   - [x] (art12a) Title at dusk (`TitleBackdrop`: dusk sun/sky/haze, flame core in glass + glow, embers, muted Downs
         grass, far hills, tree clear of the lantern, heavier wordmark; credits in a rolling box, hover focuses: QA11-08/09).
   - [x] (art12b) First AI ambience: Downs + hub beds, bell + shimmer stingers (Stable Audio Open Small, CPU; autoload

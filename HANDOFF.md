@@ -1,5 +1,25 @@
 # PALE ATLAS — handoff (newest session on top)
 
+## Session art14 — ART loop iteration 14 (MAIN BUILDER, Opus, 5 Dec 05:40–07:40; THROUGHPUT v3 with sides 14a/14b)
+Brief: `/work/pale-atlas-ops/loop/iter_14/spec.md` (LEAD 13). Report: `iter_14/dev.md` ("Calls I made", "Not done").
+- **Web sound (QA12-15/QA13-01 BLOCKER, fixed)**: buses come ONLY from `game/default_bus_layout.tres` (Master; Music,
+  Ambience, SFX −4 dB; all send Master). Never call `AudioServer.add_bus()` / `set_bus_send()` at runtime: on the web
+  the new bus lands in front of Master and the graph never reaches the speakers. `tests/bus_layout_test` guards it.
+  Playback stays `PLAYBACK_TYPE_DEFAULT` (web samples; QA 13 v3 proved they play and follow the fades); switch =
+  `Music.PLAYBACK` / `Ambience.BED_PLAYBACK`. A looping web sample loops [play offset, end] (QA13-09): never
+  `play(x > 0)` on a looping player in the browser (the bed's layer b starts at 0 there).
+- **Proof of sound = `tools/web_audio_check.py <url> <outdir>`** (QA 13's probe: every live AudioBufferSourceNode must
+  reach ctx.destination; title > −40 dBFS, hub bed > −60 dBFS at the destination). A clip with sound or "Music: pack
+  loaded" in a shot log proves nothing about the browser.
+- **Boss camera (QA13-02)**: `Layers.STAIR_SIDE_LAYER` 8 = the stair-head side walls during the fight (hidden, off the
+  arm's mask) + `ArenaSeal` (Teo only) at `CHAMBER_Z + 0.6`, shown as the ember `SealLine` that flares near him
+  (`belfry.gd::_fight_camera`, `_update_seal`, `seal_info()`). Demo `dodgecam` prints a "DODGECAM SUMMARY".
+- **Teo in the fight (QA13-05)**: TeoKey 2.0 + jacket albedo ×2.5 while the fight runs (`_teo_fight_look`). A light
+  hung on `cam_yaw` sits 1.6 m up already: local y 1.5–2.2 puts it 3–4 m above the deck, out of range.
+- **Phase-2 beat**: `belfry.gd::_phase_beat()` (hold 1.2 s, flash, LINES["phase2"]). Lines spoken during a fight do
+  NOT pause the fight; `boss_pace_test`'s bot only stands still while the Cantor holds (`moth.hold`).
+- Smudge body shape at y 0.7 (stands on the floor); near-hide re-collects every Player mesh on each hide.
+
 ## Session art13 — ART loop iteration 13 (MAIN BUILDER, Opus, 5 Dec 02:09–~04:05; THROUGHPUT v3 with sides 13a/13b)
 Brief: `/work/pale-atlas-ops/loop/iter_13/spec.md` (LEAD 12). Report: `iter_13/dev.md` ("Calls I made", "for round 14").
 - **Boss pacing** (`enemies/choir_moth.gd`, QA12-02): `MAX_HP` 600, `CAP` = per-window damage [_, 50, 35, 45] by
