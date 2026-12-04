@@ -49,8 +49,12 @@ func _ready() -> void:
 					lit += 1
 	check("every house surface is re-surfaced (flat left: %d)" % flat, flat == 0)
 	check("some windows are lit (%d)" % lit, lit >= 4)
-	for piece in ["well", "marketstand_1", "cart", "barrel", "crate", "fence", "bench_1", "hay", "commontree_1", "bush_1"]:
+	for piece in ["inn", "blacksmith", "stable", "mill", "well", "marketstand_1", "cart", "barrel", "crate", "fence", "bench_1", "hay", "commontree_1", "bush_1"]:
 		check("set has a %s" % piece, _count(village, func(n): return n.has_meta("kit") and n.get_meta("kit") == piece) > 0)
+	var sails := village.find_child("Mill_Blades", true, false) as Node3D
+	var sails_before := sails.quaternion if sails else Quaternion()
+	await _wait(20)
+	check("the windmill's sails turn", sails != null and not sails.quaternion.is_equal_approx(sails_before))
 	check("lantern posts with lights", _count(village, func(n): return n is OmniLight3D) >= 4)
 	check("washing lines", _count(village, func(n): return n.name.begins_with("WashingLine")) >= 2)
 	var grass := village.get_node_or_null("Grass") as MultiMeshInstance3D

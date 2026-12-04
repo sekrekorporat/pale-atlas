@@ -36,7 +36,10 @@ with sync_playwright() as p:
     pg.keyboard.press("Space"); sl(1.5)
     pg.screenshot(path=f"{out}/moved.png")
     # Combat inputs (use ?qa=arena in the URL to start next to the enemies): lock on, light x3, heavy, ember.
-    pg.keyboard.press("Tab"); sl(1.0)
+    # ?qa=moth: the boss intro locks onto the Choir Moth by itself (art05), and Tab would switch that lock OFF again.
+    if "qa=moth" not in url:
+        pg.keyboard.press("Tab")
+    sl(1.0)
     for k in ["j", "j", "j"]:
         pg.keyboard.down(k); sl(0.4); pg.keyboard.up(k)
     pg.screenshot(path=f"{out}/combo.png")

@@ -27,7 +27,7 @@
     generated in code (`tools/assets/make_details.py`), no external source.
   - **Medieval Village Pack** by Quaternius, https://quaternius.com/packs/medievalvillage.html, licence **CC0 1.0**
     (GLB copies taken from the mirror github.com/trebeljahr/quaternius-showcase `public/glb/medieval_village_pack/`).
-    Used (art05, the Thistlecombe set): House_1..4, Bell_Tower, Well, MarketStand_1, Cart, Barrel, Crate, Fence,
+    Used (art05, the Thistlecombe set): House_1..4, Inn, Blacksmith, Stable, Mill, Bell_Tower, Well, MarketStand_1, MarketStand_2, Bags, Bonfire, Cart, Barrel, Crate, Fence,
     Bench_1, Hay, in `game/assets/world/kit/`. Geometry unchanged; every flat-colour material is replaced at load by
     our surface shader (`game/scripts/world/world_kit.gd`).
   - **Ultimate Nature Pack** by Quaternius, https://quaternius.com/packs/ultimatenature.html, licence **CC0 1.0**

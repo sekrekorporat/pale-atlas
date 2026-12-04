@@ -12,6 +12,7 @@ const TEX := "res://assets/world/tex/"
 const KIT := "res://assets/world/kit/"
 const SURFACE := preload("res://shaders/world_surface.gdshader")
 const FOLIAGE := preload("res://shaders/world_foliage.gdshader")
+const CLOTH := preload("res://shaders/world_cloth.gdshader")
 
 ## World x west of which surfaces turn paper white (set before building a scene; -1e5 = nowhere).
 static var pale_x := -100000.0
@@ -84,7 +85,7 @@ static func kit_material(slot: String, style: Dictionary) -> Material:
 	match slot:
 		"Plaster", "Beige":
 			return surface("plaster", 0.36, style.get("plaster", Color(1.3, 1.24, 1.12)), {"grime": 0.5, "grime_height": 1.7, "macro": 0.16, "moss": 0.12})
-		"Wood", "Wood_Side", "DarkWood":
+		"Wood", "Wood_Side", "WoodSide", "DarkWood":
 			return surface("beam", 0.55, wood, {"grime": 0.25, "macro": 0.25})
 		"Wood_Light":
 			return surface("planks", 0.6, Color(0.95, 0.9, 0.84), {"grime": 0.3, "macro": 0.2, "turn": true})
@@ -112,6 +113,8 @@ static func kit_material(slot: String, style: Dictionary) -> Material:
 			return surface("thatch", 0.9, Color(1.5, 1.3, 0.8), {"grime": 0.2, "macro": 0.3})
 		"Bell":
 			return metal(Color(0.55, 0.42, 0.2))
+		"Green": # ivy on the mill
+			return surface("grass", 0.5, Color(0.45, 0.7, 0.28), {"grime": 0.0, "macro": 0.4, "rough": 4.0})
 	return surface("planks", 0.6, wood, {})
 
 static func _rel_xform(node: Node3D, root: Node3D) -> Transform3D:
@@ -448,5 +451,17 @@ static func washing_line(parent: Node3D, a: Vector3, b: Vector3, sheets := 4) ->
 		var x := lerpf(-half + 0.8, half - 0.8, (k + 0.5) / float(sheets))
 		var w := 1.0 + 0.25 * sin(k * 2.3)
 		var h := 0.95 + 0.2 * cos(k * 1.7)
-		box(root, Vector3(w, h, 0.02), surface("linen", 1.2, tints[k % tints.size()], {"grime": 0.0, "macro": 0.25}), Vector3(x, 2.22 - h / 2.0, 0), Vector3(deg_to_rad(4.0 * sin(k * 1.3)), 0, 0))
+		var q := QuadMesh.new()
+		q.size = Vector2(w, h)
+		q.subdivide_width = 6
+		q.subdivide_depth = 6
+		var tint: Color = tints[k % tints.size()]
+		var key := "cloth|" + str(tint)
+		if not _mats.has(key):
+			var cm := ShaderMaterial.new()
+			cm.shader = CLOTH
+			cm.set_shader_parameter("albedo_tex", tex("linen_ar"))
+			cm.set_shader_parameter("tint", Vector3(tint.r, tint.g, tint.b))
+			_mats[key] = cm
+		_mesh(root, q, _mats[key], Vector3(x, 2.22 - h / 2.0, 0)).name = "Sheet"
 	return root

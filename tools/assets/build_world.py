@@ -100,7 +100,7 @@ for i in range(46):
         c = tuple(int(bot[j] + (top[j] - bot[j]) * a0) for j in range(3)) + (255,)
         dr.polygon([(xa - ww / 2, ya), (xa + ww / 2, ya), (xb + ww / 2 * 0.8, yb), (xb - ww / 2 * 0.8, yb)], fill=c)
 save(gr, "grass_card.webp", q=92, lossy=0.85, fix_alpha=True)
-for pack, names in (("medieval_village_pack", ["House_1", "House_2", "House_3", "House_4", "Well", "MarketStand_1", "Cart", "Barrel", "Crate", "Fence", "Bench_1", "Hay", "Bell_Tower"]),
+for pack, names in (("medieval_village_pack", ["House_1", "House_2", "House_3", "House_4", "Well", "MarketStand_1", "Cart", "Barrel", "Crate", "Fence", "Bench_1", "Hay", "Bell_Tower", "Mill", "Inn", "Blacksmith", "Stable", "MarketStand_2", "Bags", "Bonfire"]),
                     ("nature_pack", ["CommonTree_1", "CommonTree_3", "Bush_1", "Bush_2", "Rock_1", "Rock_4", "Rock_Moss_2"])):
     for n in names:
         shutil.copyfile(os.path.join(SRC, "quaternius_mirror", pack, n + ".glb"), os.path.join(KIT, n.lower() + ".glb"))

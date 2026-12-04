@@ -61,6 +61,8 @@ func _ready() -> void:
 	check("moth in boss group", moth.is_in_group("boss"))
 	await frames(10)
 	check("camera back to orbit", player.camera_mode_name() == "orbit")
+	await frames(3)
+	check("the boss intro locks the camera on the moth by itself", player.lock_target == moth)
 	# art05 (eval 04 MUST 2): locked on from the stairwell mouth and from inside the stairwell, the Choir Moth
 	# (3.2 m up) stays inside the view instead of leaving the top of the frame behind Teo's back.
 	for spot: Vector3 in [Vector3(0, 1, -26), Vector3(0, 1, -24.2)]:

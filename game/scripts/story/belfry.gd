@@ -59,6 +59,7 @@ var satchel: Node3D
 var chamber: Node3D
 var moth: ChoirMoth
 var boss_started := false
+var _auto_lock := false # art05: the boss intro puts the lock-on on the Moth once the orbit camera is back
 var collapsed := false
 var prompt: Label
 var end_card: CanvasLayer
@@ -418,6 +419,7 @@ func start_boss() -> void:
 	if boss_started or Save.flag("belfry_moth_down"):
 		return
 	boss_started = true
+	_auto_lock = true
 	moth = ChoirMoth.new()
 	moth.center = CHAMBER
 	add_child(moth)
@@ -533,6 +535,12 @@ func _process(_delta: float) -> void:
 	var u := nearest_use() if end_card == null else ""
 	prompt.visible = u != "" and not _dialogue_busy()
 	prompt.text = "[F]  pick up the satchel" if u == "satchel" else "[F]  light the brazier (%s)" % (MARKS[int(u.substr(7))] if u.begins_with("brazier") else "")
+	if _auto_lock and is_instance_valid(moth) and player.cam_mode == CameraZone.Mode.ORBIT:
+		# eval 04 MUST 2: without this a player who never presses Tab fights with the Moth above the frame
+		_auto_lock = false
+		if not is_instance_valid(player.lock_target):
+			player.lock_target = moth
+			player.lock_changed.emit(moth)
 	if not boss_started and player.global_position.z < CHAMBER_Z and player.global_position.y > -5.0:
 		start_boss()
 	if player.global_position.z > EXIT_Z and travel_enabled:
