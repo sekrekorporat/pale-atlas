@@ -36,10 +36,24 @@
   (export by atauser001; tokenizer from google-t5/t5-base, Apache-2.0). The model itself is NOT shipped or re-hosted;
   only the generated audio is (`game/audio/amb/*.ogg`: area beds for the Saltgrass Downs and Thistlecombe, a bell
   stinger and a shimmer stinger, the shimmer re-made in art loop 14; and, from art loop 14, the sound effects
-  `game/audio/sfx/hit_pale.ogg`, `hurt_teo.ogg`, `flare.ogg`, `step_grass_1.ogg` and `step_grass_2.ogg`). Under the licence we own the outputs; this free, unpaid game
+  `game/audio/sfx/flare.ogg` and `step_grass_1.ogg`; from art loop 15 the art-loop-14 hit thump is one layer of
+  `hit_pale_1/2/3.ogg`, and the Belfry bed `amb_belfry_a.ogg` / `amb_belfry_b.ogg` is the Downs bed processed for the
+  Belfry interior by `music/gen/make_belfry.py`). Under the licence we own the outputs; this free, unpaid game
   is a non-commercial use (licence section 2). If the game is ever sold or monetised, the licence requires a free
   registration at https://stability.ai/community-license first (section 3, revenue under US$1M). Prompts describe
   sound only (no names of games, composers or performers); prompts, seeds and build steps: `music/gen/README.md`.
+- Sound effect recordings by **Gravity Sound** (https://www.gravitysound.studio/), licence **CC BY 4.0**
+  (https://creativecommons.org/licenses/by/4.0/), from Wikimedia Commons (art loop 15). Changes: trimmed and layered
+  (cut, filtered, levelled, limited, mixed with our own noise layer) by `music/gen/build_hits.py` / `build_steps.py`:
+  - "Hit 1 (Gravity Sound).wav", https://commons.wikimedia.org/wiki/File:Hit_1_(Gravity_Sound).wav — trimmed and layered into `hit_pale_1/2/3.ogg`.
+  - "Hit 3 (Gravity Sound).wav", https://commons.wikimedia.org/wiki/File:Hit_3_(Gravity_Sound).wav — trimmed and layered into `hit_pale_1/2/3.ogg`, `hurt_teo_2.ogg`.
+  - "Hit 2 (Gravity Sound).wav", https://commons.wikimedia.org/wiki/File:Hit_2_(Gravity_Sound).wav — trimmed and layered into `hurt_teo_1/2/3.ogg`.
+  - "Punch Flesh (Gravity Sound).mp3", https://commons.wikimedia.org/wiki/File:Punch_Flesh_(Gravity_Sound).mp3 — trimmed and layered into `hurt_teo_1/2/3.ogg`.
+  - "Walking on grass (Gravity Sound).wav", https://commons.wikimedia.org/wiki/File:Walking_on_grass_(Gravity_Sound).wav — three single steps cut,
+    high-passed and levelled: `step_grass_2/3/4.ogg`.
+  - "Step Indoors (Gravity Sound).mp3", https://commons.wikimedia.org/wiki/File:Step_Indoors_(Gravity_Sound).mp3 — cut three ways, high-passed,
+    high shelf +4…+9 dB at 2 kHz, levelled: `step_stone_1/2/3.ogg`.
+  The short noise "dust" layer in the hits and hurts is our own (band-passed noise, `build_hits.py`).
 - Sword swings and the dodge roll (art loop 14, `game/audio/sfx/swing_light_1.ogg`, `swing_light_2.ogg`, `swing_heavy.ogg`,
   `roll_cloth.ogg`): our own,
   synthesised from filtered noise by `music/gen/whoosh.py` (no samples, no model).
