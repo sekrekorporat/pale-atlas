@@ -12,10 +12,10 @@ uniform float alpha = 0.5;
 uniform float energy = 1.0;
 void fragment() {
 	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 1.5);
-	ALBEDO = tint.rgb * energy * (0.7 + 0.7 * rim);
-	ALPHA = alpha * (0.4 + 0.6 * rim);
+	ALBEDO = tint.rgb * energy * (0.75 + 0.6 * rim);
+	ALPHA = alpha * (0.5 + 0.5 * rim);
 }"
-const NORMAL_TINT := Color(0.93, 0.5, 0.2)
+const NORMAL_TINT := Color(0.95, 0.44, 0.13)
 const PERFECT_TINT := Color(1.0, 0.8, 0.45)
 
 static var _shader: Shader
@@ -66,7 +66,7 @@ func spawn(src: Humanoid, strength := 0.0, life := 0.26) -> void:
 	var mat := _mats[i]
 	mat.set_shader_parameter("tint", NORMAL_TINT.lerp(PERFECT_TINT, strength))
 	mat.set_shader_parameter("energy", lerpf(1.0, 1.9, strength)) # > the glow threshold: a perfect evade blooms
-	mat.set_shader_parameter("alpha", lerpf(0.55, 0.9, strength))
+	mat.set_shader_parameter("alpha", lerpf(0.72, 0.92, strength))
 	if _tweens[i]:
 		_tweens[i].kill()
 	var t := create_tween()

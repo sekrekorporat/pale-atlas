@@ -26,7 +26,10 @@ Loop files: `/work/pale-atlas-ops/loop/iter_02/{plan,dev}.md`, web shots in `ite
   The ragged scarf shell is gone from the recipe; `scripts/actors/scarf.gd` (class Scarf) builds two neck wraps, a
   knot and a 7-point verlet tail that collides with a capsule along the spine. Tunables at the top of the file.
 - **Field mood (small)**: `main.tscn` sky gradient cooler at the top, mild contrast (`adjustment_contrast` 1.06).
-- `tools/shot_web.py` now also saves `dodge.png` + `dodge2.png` (mid-dodge, afterimages). `game/dev/look.gd` has a
+- `tools/burst_web.py <url> <out> [dodge|light|heavy|jump] [frames]`: consecutive rendered frames of the web build
+  around one input (hooks requestAnimationFrame, copies the canvas after each frame). Use it for anything shorter
+  than ~1 s: a Playwright screenshot takes 2–5 s on SwiftShader, so `shot_web.py`'s `dodge.png` + `dodge2.png` land
+  after the dodge and its afterimages are over. `shot_web.py` got a 120 s default timeout (first frame ≈ 25 s). `game/dev/look.gd` has a
   new 18-shot plan (swing contacts, roll, jump start/top/land, cast, front/back/side sheathed).
 - Tests: `tests/anim_test.tscn` grew from 34 to ~59 checks (contact in window for every swing, afterimage spawns
   and fades, trail segments, scabbard, arms, proportions, scarf trails and hangs, jump start/land, cast, hit).
