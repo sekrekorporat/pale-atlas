@@ -94,6 +94,30 @@ func _ready() -> void:
 		for i in 6:
 			bel.update_pier_fade(0.1, cam_in_line + side)
 		check("pier back to solid once the camera moves 3 m aside (%.2f)" % p3.transparency, p3.transparency == 0.0)
+	# art11 (spec 11 P4b): the stair-head walls join the camera fade: a camera behind the east stair wall with the boss
+	# beyond fades it to >= 0.7 within 0.3 s; moved clear (on the stair axis), it is solid again within 0.3 s.
+	var east: GeometryInstance3D = null
+	for n in get_tree().get_nodes_in_group("cam_fade"):
+		var g := n as GeometryInstance3D
+		if g and g.global_position.distance_to(Vector3(1.8, 1.5, -22)) < 0.1:
+			east = g
+	check("stair-head walls in group cam_fade (%d)" % get_tree().get_nodes_in_group("cam_fade").size(), east != null and get_tree().get_nodes_in_group("cam_fade").size() >= 4)
+	if east:
+		player.global_position = Vector3(0, 1, -26)
+		player.velocity = Vector3.ZERO
+		for i in 3:
+			bel.update_pier_fade(0.1, Vector3(3.4, 1.5, -19.0))
+		check("stair wall between camera and boss fades in 0.3 s (%.2f)" % east.transparency, east.transparency >= 0.7)
+		# clear = in the chamber on the line from the stair gap to the boss, Teo further along it
+		var gap := Vector3(0, 0, -22.0)
+		var mxz := Vector3(moth.global_position.x, 0, moth.global_position.z)
+		var dirb := (mxz - gap).normalized()
+		player.global_position = gap + dirb * 7.5 + Vector3(0, 1, 0)
+		var clear_cam := gap + dirb * 4.5 + Vector3(0, 1.5, 0) # in the chamber, between the walls and Teo
+		for i in 3:
+			bel.update_pier_fade(0.1, clear_cam)
+		check("stair wall solid again 0.3 s after the camera is clear (%.2f, cam %s, boss %s)" % [east.transparency, str(clear_cam), str(moth.global_position)], east.transparency == 0.0)
+		check("stair wall keeps its collider", (east as CSGBox3D).use_collision)
 	# art05 (eval 04 MUST 2): locked on from the stairwell mouth and from inside the stairwell, the Choir Moth
 	# (3.2 m up) stays inside the view instead of leaving the top of the frame behind Teo's back.
 	for spot: Vector3 in [Vector3(0, 1, -26), Vector3(0, 1, -24.2)]:

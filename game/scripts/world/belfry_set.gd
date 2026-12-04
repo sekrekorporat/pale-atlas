@@ -7,6 +7,7 @@ extends RefCounted
 ## the vestry's table and shelves, candles, the tower's broken corners, the wet ground outside, sky and haze.
 
 const WATER := preload("res://shaders/world_water.gdshader")
+const PUDDLE := preload("res://shaders/puddle.gdshader")
 
 ## kind: "wall", "floor" (flagstones), "deck" (the bell chamber's timber floor), "wood". `deep` = the shaft below.
 static func surface(kind: String, deep := false) -> Material:
@@ -420,27 +421,31 @@ static func _chamber_deck(chamber: Node3D, c: Vector3, rng: RandomNumberGenerato
 	var pud := SurfaceTool.new()
 	pud.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for pp in [[-4.0, 3.0, 1.3], [3.0, 5.0, 0.9], [6.0, -2.0, 1.6], [-6.0, -4.0, 1.1], [0.5, -6.0, 0.8]]:
+		# art11 (spec 11 P4a): a fan with a feathered rim. Centre and an inner ring at 70 % of the radius are fully
+		# wet (COLOR.a 1), the 12-point wobbly rim is dry (COLOR.a 0), so only the outer 30 % fades: no hard polygon edge.
+		# 14 draws from the shared rng as before (only the first 12 used), so the slates and ropes keep their places.
 		var ctr := c + Vector3(pp[0], 0.012, pp[1])
-		var n := 14
+		var n := 12
 		var rad: Array[float] = []
+		for k in 14:
+			rad.append(float(pp[2]) * rng.randf_range(0.72, 1.15))
+		var rim: Array[Vector3] = []
+		var inner: Array[Vector3] = []
 		for k in n:
-			rad.append(float(pp[2]) * rng.randf_range(0.7, 1.15) * (1.0 if k % 3 else 0.85))
+			var a := TAU * k / n
+			var d := Vector3(cos(a) * rad[k], 0, sin(a) * rad[k] * 0.75)
+			rim.append(ctr + d)
+			inner.append(ctr + d * 0.7)
 		for k in n:
-			var a0 := TAU * k / n
-			var a1 := TAU * (k + 1) / n
-			var p0 := ctr + Vector3(cos(a0) * rad[k], 0, sin(a0) * rad[k] * 0.75)
-			var p1 := ctr + Vector3(cos(a1) * rad[(k + 1) % n], 0, sin(a1) * rad[(k + 1) % n] * 0.75)
-			for v in [ctr, p1, p0]:
+			var k1 := (k + 1) % n
+			for v in [[ctr, 1.0], [inner[k1], 1.0], [inner[k], 1.0],
+					[inner[k], 1.0], [inner[k1], 1.0], [rim[k1], 0.0],
+					[inner[k], 1.0], [rim[k1], 0.0], [rim[k], 0.0]]:
 				pud.set_normal(Vector3.UP)
-				pud.add_vertex(v)
-	var pm := StandardMaterial3D.new()
-	# art10 (brief boss_notes 4): the puddles must read as light patches (sky in the water). The spec's mirror
-	# (#c8d2d8, metallic 1.0, roughness 0.05) only reflects the dimmed panorama in the Compatibility renderer and
-	# came out as dark blotches (look.sh belfry, chamber_lit), so this is the spec's own fallback: unshaded #9aa5ad, alpha 0.6.
-	pm.albedo_color = Color8(0x9a, 0xa5, 0xad, 153)
-	pm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	pm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	pm.cull_mode = BaseMaterial3D.CULL_DISABLED
+				pud.set_color(Color(1, 1, 1, v[1]))
+				pud.add_vertex(v[0])
+	var pm := ShaderMaterial.new()
+	pm.shader = PUDDLE
 	var pmi := MeshInstance3D.new()
 	pmi.name = "Puddles"
 	pmi.mesh = pud.commit()

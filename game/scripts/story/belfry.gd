@@ -129,13 +129,14 @@ func _build_world() -> void:
 	_box(self, Vector3(14.3, 2, -9), Vector3(0.6, 4, 7.2), STONE)
 	_box(self, Vector3(-5, 2, 2.3), Vector3(6, 4, 0.6), STONE)       # south wall, entrance gap x -2..2
 	_box(self, Vector3(5, 2, 2.3), Vector3(6, 4, 0.6), STONE)
-	_box(self, Vector3(-4.75, 2, -20.3), Vector3(6.5, 4, 0.6), STONE) # north wall, stair gap x -1.5..1.5
-	_box(self, Vector3(4.75, 2, -20.3), Vector3(6.5, 4, 0.6), STONE)
+	# art11 (spec 11 P4b): the walls round the stair head join the boss-fight camera fade (group cam_fade).
+	_box(self, Vector3(-4.75, 2, -20.3), Vector3(6.5, 4, 0.6), STONE).add_to_group("cam_fade") # north wall, stair gap x -1.5..1.5
+	_box(self, Vector3(4.75, 2, -20.3), Vector3(6.5, 4, 0.6), STONE).add_to_group("cam_fade")
 	gate = _box(self, Vector3(0, 1.5, -20.3), Vector3(3, 3, 0.4), Color(0.25, 0.22, 0.2))
 	# Stair passage up to the bell chamber.
 	_box(self, Vector3(0, -0.5, -22), Vector3(3, 1, 4), DARK_STONE)
-	_box(self, Vector3(-1.8, 1.5, -22), Vector3(0.6, 3, 4), STONE)
-	_box(self, Vector3(1.8, 1.5, -22), Vector3(0.6, 3, 4), STONE)
+	_box(self, Vector3(-1.8, 1.5, -22), Vector3(0.6, 3, 4), STONE).add_to_group("cam_fade")
+	_box(self, Vector3(1.8, 1.5, -22), Vector3(0.6, 3, 4), STONE).add_to_group("cam_fade")
 	# Water (knee height) + floating pews.
 	water = MeshInstance3D.new()
 	var pm := PlaneMesh.new()
@@ -575,9 +576,7 @@ func _process(_delta: float) -> void:
 ## blended over ~0.15 s (as Teo's near fade). Camera and lock-on maths untouched. `cam_pos` lets tests drive it.
 func update_pier_fade(delta: float, cam_pos = null) -> void:
 	if chamber == null or not is_instance_valid(moth):
-		return
-	var piers := chamber.get_node_or_null("Piers")
-	if piers == null:
+		_fade_walls(delta, null)
 		return
 	var cp: Vector3
 	if cam_pos is Vector3:
@@ -587,6 +586,10 @@ func update_pier_fade(delta: float, cam_pos = null) -> void:
 		if cam == null:
 			return
 		cp = cam.global_position
+	_fade_walls(delta, cp)
+	var piers := chamber.get_node_or_null("Piers")
+	if piers == null:
+		return
 	var a := Vector2(cp.x, cp.z)
 	var b := Vector2(moth.global_position.x, moth.global_position.z)
 	var ab := b - a
@@ -602,3 +605,29 @@ func update_pier_fade(delta: float, cam_pos = null) -> void:
 		var d := q.distance_to(a + ab * u)
 		var between := d < 0.7 and u < 1.0 and q.distance_to(a) < b.distance_to(a)
 		gi.transparency = move_toward(gi.transparency, 0.8 if between else 0.0, step)
+
+## art11 (spec 11 P4b): the stair-head walls (group cam_fade) go to transparency 0.75 in 0.15 s while the boss fight
+## is on and the wall blocks the view: its world AABB grown by 0.3 m crosses the camera -> boss or the camera -> Teo
+## (chest) segment, or the camera is right against it (< 0.9 m: the wall then fills a third of the frame, brief
+## boss_notes 2; my addition to the spec's rule). Else back to 0 in 0.15 s. Colliders stay. `cp` null = all solid.
+func _fade_walls(delta: float, cp) -> void:
+	var step := delta * 0.75 / 0.15
+	var targets: Array[Vector3] = []
+	if cp is Vector3:
+		targets.append(moth.global_position + Vector3(0, 1.6, 0))
+		if player:
+			targets.append(player.global_position + Vector3(0, 1.2, 0))
+	for n in get_tree().get_nodes_in_group("cam_fade"):
+		var gi := n as GeometryInstance3D
+		if gi == null or not gi.is_inside_tree():
+			continue
+		var block := false
+		if cp is Vector3 and boss_started:
+			var box: AABB = gi.global_transform * gi.get_aabb()
+			var grown := box.grow(0.3)
+			if box.grow(0.9).has_point(cp):
+				block = true
+			for t in targets:
+				if grown.intersects_segment(cp, t) != null:
+					block = true
+		gi.transparency = move_toward(gi.transparency, 0.75 if block else 0.0, step)
