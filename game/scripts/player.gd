@@ -41,6 +41,8 @@ const COMBO_RESET := 0.45
 @onready var camera: Camera3D = $CamYaw/CamPitch/SpringArm3D/Camera3D
 @onready var body: Node3D = $Body
 
+## Set by a dialogue choice list (art14, SIDE b): Teo stands still and does not attack; gravity still runs.
+var input_locked := false
 var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity", 9.8)
 var state := State.MOVE
 var health: Health
@@ -307,6 +309,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 ## Single entry point for actions (keyboard, pad and tests all go through here).
 func press(action: String) -> void:
+	if input_locked:
+		buffered = ""
+		return
 	match action:
 		"light", "heavy", "dodge":
 			buffered = action
@@ -547,6 +552,8 @@ func _physics_process(delta: float) -> void:
 		respawn()
 
 func _input_dir() -> Vector3:
+	if input_locked:
+		return Vector3.ZERO
 	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	if cam_mode == CameraZone.Mode.SIDE and is_instance_valid(cam_zone):
 		# K2: side-scroll = left/right along the lane only (jump is separate).
