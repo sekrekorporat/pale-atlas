@@ -231,6 +231,11 @@ func _check_quests() -> void:
 			done.append("Quest complete: " + _clean(l))
 		else:
 			upd.append("Quest updated: " + _clean(l))
+	if done.is_empty(): # an open line that left the list without a ✓ line taking its place was finished (the map shop)
+		var prev := _quest_prev as PackedStringArray
+		for i in range(1, prev.size()):
+			if not prev[i].ends_with("✓") and not now.has(prev[i]):
+				done.append("Quest complete: " + _clean(prev[i]))
 	for t in done + upd:
 		toast(t)
 	_quest_prev = now

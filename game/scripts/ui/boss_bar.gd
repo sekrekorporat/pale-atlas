@@ -33,6 +33,7 @@ var active := false
 var _freed := false
 var _dead_t := -1.0
 var _lag_hold := 0.0
+var _lag_speed := 0.0 # bar fractions per second while the ember lag drains (the whole chunk in LAG_TIME)
 var _font: Font
 var _bold: FontVariation
 
@@ -88,6 +89,7 @@ func _process(delta: float) -> void:
 		var f := clampf(h.hp / maxf(h.max_hp, 0.001), 0.0, 1.0)
 		if f < frac - 0.0001:
 			_lag_hold = 0.15
+			_lag_speed = 0.0
 		frac = f
 		guarded = bool(h.invulnerable)
 	elif h != null and _freed and _dead_t < 0.0:
@@ -99,9 +101,12 @@ func _process(delta: float) -> void:
 	if _lag_hold > 0.0:
 		_lag_hold -= delta
 	elif lag > frac:
-		lag = maxf(frac, lag - delta / LAG_TIME)
-	if lag < frac:
+		if _lag_speed <= 0.0:
+			_lag_speed = (lag - frac) / LAG_TIME
+		lag = maxf(frac, lag - delta * _lag_speed)
+	if lag <= frac:
 		lag = frac
+		_lag_speed = 0.0
 	active = (alive and _freed) or (_dead_t >= 0.0 and _dead_t < FADE_OUT)
 	var target := 1.0 if (alive and _freed) else 0.0
 	var rate := FADE_IN if target > modulate.a else FADE_OUT

@@ -1,0 +1,191 @@
+## HUD checks (art loop 14 side a, spec 14 A6): minimap rect + a goal 200 m away on the frame, hidden in dialogue; quest toast
+## timing (in 0.25 s, hold 4 s, out 0.6 s), queue <= 3, waits while someone talks, a quest change while playing makes
+## "Quest updated/complete" toasts but the start state does not, "M: map" once per save; one-line prompts once per save;
+## the boss bar shows after the intro, names the boss, notches at 1/3 + 2/3, lag fill, 55 % fill while guarded, fades
+## out after his death; the lock label is gone for a boss; the Quests page lists the open quests first.
+## Headless, run with --fixed-fps 60 (tools/check.sh does).
+extends Node
+
+var fails: Array[String] = []
+
+func check(name: String, ok: bool) -> void:
+	print(("ok   " if ok else "FAIL ") + name)
+	if not ok:
+		fails.append(name)
+
+func frames(n: int) -> void:
+	for i in n:
+		await get_tree().process_frame
+
+func secs(s: float) -> void:
+	await frames(int(round(s * 60.0)))
+
+func _ready() -> void:
+	Save.path = "user://hud_test_save.json"
+	Save.delete()
+	Save.data = Save._fresh()
+	Save.set_flag("intro_seen")
+	Save.set_flag("tip_move") # keep the move prompt out of the toast timings below
+
+	var hub_scene: Node = load("res://scenes/thistlecombe.tscn").instantiate()
+	add_child(hub_scene)
+	var hub := hub_scene.get_node("Hub")
+	hub.travel_enabled = false
+	var player := hub_scene.get_node("Player") as Player
+	var hud := hub_scene.get_node("HUD")
+	await frames(3)
+	check("HUD in group hud with toast()", hud.is_in_group("hud") and hud.has_method("toast"))
+	await secs(4.0) # past the area card and the quest snapshot
+	var wf: Wayfinder = hud.wayfinder
+	player.global_position = Vector3(0, player.global_position.y, 4)
+
+	# --- minimap: rect bottom-right, a goal 200 m away sits on the frame, hidden in dialogue ---
+	var mm: Minimap = wf.minimap
+	var vis := get_viewport().get_visible_rect().size
+	var r := mm.get_global_rect()
+	check("minimap 170 x 170, 20 px in from the bottom-right corner", r.size == Vector2(170, 170) and r.end.distance_to(vis - Vector2(20, 20)) < 1.0)
+	check("minimap shown after the area card", wf.shown and mm.modulate.a > 0.95)
+	player.global_position = Vector3(206, player.global_position.y, -7) # 200 m east of Mirela's door (the goal)
+	await frames(4)
+	var e := mm.goal_local - Vector2(85, 85)
+	print("     far goal: inside %s at %s" % [mm.goal_inside, mm.goal_local])
+	check("a goal 200 m away clamps to the frame (8 px in)", not mm.goal_inside and absf(maxf(absf(e.x), absf(e.y)) - 77.0) < 0.5)
+	player.global_position = Vector3(0, player.global_position.y, 4)
+	await frames(2)
+	var b0 := DialogueBox.say(get_tree(), [["Oona", "test line"]])
+	await secs(0.4)
+	check("minimap hidden in dialogue (faded out in 0.25 s)", not wf.shown and mm.modulate.a < 0.05)
+	b0.queue.clear()
+	b0._next()
+	await secs(0.4)
+	check("minimap back after the dialogue", wf.shown and mm.modulate.a > 0.95)
+
+	# --- start state makes no toast ---
+	check("no toast for the state the scene starts with", hud.toasts_shown == 0 and hud.toast_t < 0.0)
+
+	# --- toast timing ---
+	hud.toast("Road saved.")
+	await frames(2)
+	check("toast starts at once, top-left at (24, 20)", hud.toast_t >= 0.0 and hud.toast_text == "Road saved." and hud.toast_plate.position == Vector2(24, 20))
+	await secs(0.12)
+	check("fading in during the first 0.25 s", hud.toast_alpha() > 0.1 and hud.toast_alpha() < 0.95)
+	await secs(2.0)
+	check("held at full", is_equal_approx(hud.toast_alpha(), 1.0) and hud.toast_plate.visible)
+	await secs(2.6) # t ~ 4.75: fading out
+	check("fading out after 4.25 s", hud.toast_alpha() < 0.9 and hud.toast_alpha() > 0.0)
+	await secs(0.5)
+	check("gone after 4.85 s", hud.toast_t < 0.0 and not hud.toast_plate.visible)
+
+	# --- queue <= 3, one at a time ---
+	for t in ["a", "b", "c", "d", "e"]:
+		hud.toast(t)
+	await frames(2)
+	check("one at a time, queue capped at 3 behind it", hud.toast_text == "b" or hud.toast_text == "c")
+	print("     showing '%s', queued %s" % [hud.toast_text, hud.toast_queue])
+	check("queue <= 3", hud.toast_queue.size() <= 3)
+	hud.toast_queue.clear()
+	hud.toast_t = -1.0
+	await frames(2)
+
+	# --- waits while someone talks ---
+	var box := DialogueBox.say(get_tree(), [["Oona", "test line"]])
+	await frames(2)
+	hud.toast("later")
+	await frames(10)
+	check("toast waits while a dialogue box is open", hud.toast_t < 0.0 and hud.toast_queue.has("later"))
+	box.queue.clear()
+	box._next()
+	await frames(4)
+	check("toast shows once the box closes", hud.toast_text == "later")
+	hud.toast_queue.clear()
+	hud.toast_t = -1.0
+	await frames(2)
+
+	# --- quest change while playing -> toasts, then "M: map" once ---
+	var shown_before: int = hud.toasts_shown
+	Save.set_flag("has_lantern")
+	await frames(3)
+	print("     after the lantern: '%s' queued %s" % [hud.toast_text, hud.toast_queue])
+	check("lantern -> 'Quest complete: Visit Mirela's map shop' first", hud.toast_text == "Quest complete: Visit Mirela's map shop" and hud.toasts_shown == shown_before + 1)
+	check("... then 'Quest updated: Light the Saltgrass waystone (west gate)' queued", hud.toast_queue.has("Quest updated: Light the Saltgrass waystone (west gate)"))
+	await secs(5.2)
+	await frames(3)
+	check("'M: map' toast 5 s after the first quest toast, flag saved", Save.flag("map_hint_seen") and (hud.toast_text == "M: map" or hud.toast_queue.has("M: map")))
+	hud.toast_queue.clear()
+	hud.toast_t = -1.0
+	Save.set_flag("saltgrass_lit")
+	await frames(3)
+	var all := [hud.toast_text] + Array(hud.toast_queue)
+	print("     after lighting: %s" % [all])
+	check("lighting the waystone -> 'Quest complete: Saltgrass waystone lit' first", all[0] == "Quest complete: Saltgrass waystone lit")
+	check("... then 'Quest updated: Climb the Drowned Belfry …'", all.size() > 1 and String(all[1]).begins_with("Quest updated: Climb the Drowned Belfry"))
+	hud.toast_queue.clear()
+	hud.toast_t = -1.0
+	await frames(2)
+
+	# --- prompts: once per save, one line at the bottom centre ---
+	check("prompt queued once", hud.tip("lock") and not hud.tip("lock"))
+	await frames(3)
+	check("prompt shows 'Tab: lock on · Q: switch' near y 600, flag saved", hud.prompt.visible and hud.prompt.text == "Tab: lock on · Q: switch" and Save.flag("tip_lock") and absf(hud.prompt.position.y + hud.prompt.size.y * 0.5 - (get_viewport().get_visible_rect().size.y - 120.0)) < 2.0)
+	await secs(6.3)
+	check("prompt gone after 6 s and never again", not hud.prompt.visible and not hud.tip("lock"))
+	check("the old controls card never shows (debug read-out only)", not hud.info.visible)
+
+	# --- boss bar + lock label ---
+	var gs := GDScript.new()
+	gs.source_code = "extends Node3D\nvar health: Health\nvar hold := true\nvar display_name := \"Cantor\"\nfunc _ready():\n\tadd_to_group(\"boss\")\n\thealth = Health.new()\n\thealth.max_hp = 600.0\n\tadd_child(health)\n"
+	gs.reload()
+	var fake := Node3D.new()
+	fake.set_script(gs)
+	add_child(fake)
+	fake.global_position = Vector3(0, 0, -6)
+	var bb: BossBar = hud.boss_bar
+	await frames(10)
+	check("boss bar in group boss_bar, hidden during the intro hold", bb.is_in_group("boss_bar") and not bb.active and bb.modulate.a < 0.01)
+	fake.set("hold", false)
+	await secs(0.5)
+	check("boss bar shown once he is let go, named 'The Cantor'", bb.active and bb.visible and bb.modulate.a > 0.95 and bb.title == "The Cantor")
+	check("bar 520 x 8 centred, y 46", BossBar.BAR == Vector2(520, 8) and is_equal_approx(BossBar.left_x(1280.0), 380.0) and BossBar.BAR_Y == 46.0)
+	var h: Health = fake.get("health")
+	h.hp = 450.0
+	await frames(3)
+	check("fill drops at once to 75 %, ember lag still behind it", is_equal_approx(bb.frac, 0.75) and bb.lag > 0.9)
+	await secs(0.8)
+	check("lag caught up within ~0.65 s", is_equal_approx(bb.lag, bb.frac))
+	h.invulnerable = true
+	await frames(2)
+	check("guarded -> fill at 55 % alpha (flag)", bb.guarded)
+	h.invulnerable = false
+	player.lock_target = fake
+	await frames(3)
+	check("no lock label for a boss (the bar names him)", hud.status.text == "")
+	player.lock_target = null
+	fake.set("hold", true)
+	await frames(5)
+	check("a later hold keeps the bar", bb.active)
+	h.hp = 0.0
+	h.died.emit()
+	await frames(3)
+	check("bar stays a moment after his death", bb.visible)
+	await secs(1.5)
+	check("bar faded out ~1.2 s after his death", not bb.visible and not bb.active)
+	fake.queue_free()
+	await frames(2)
+
+	# --- Quests page lists the lines ---
+	wf.open_map("quests")
+	await frames(3)
+	var det: Array = wf.details()
+	check("Quests page open, open quests first", wf.map.page == "quests" and wf.map.visible and not det[0]["done"] and det[det.size() - 1]["done"])
+	check("each open quest has one sentence with a landmark", String(det[0]["detail"]).length() > 20 and String(det[0]["detail"]).ends_with("."))
+	wf.close_map()
+	await frames(3)
+
+	hub_scene.queue_free()
+	await frames(3)
+	Save.delete()
+	if fails.is_empty():
+		print("PASS")
+	else:
+		print("FAILED: ", fails)
+	get_tree().quit(0 if fails.is_empty() else 1)
