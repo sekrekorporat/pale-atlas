@@ -1063,13 +1063,20 @@ func lock_pitch() -> float:
 	return clampf(maxf(LOCK_PITCH, elev - LOCK_TOP), pitch_min, LOCK_PITCH_MAX)
 
 ## art09 (eval 08 SHOULD 5b): after a dodge against a wall the camera can end up inside Teo's head. The lock-on maths
-## stay as they are (camera_test / belfry_test pin them); instead Teo fades out while the camera is that close:
-## transparency 0.8 under 0.7 m from his head, back to 0 above 0.9 m, blended over ~0.15 s.
+## stay as they are (camera_test / belfry_test pin them); instead Teo goes out of view while the camera is that close:
+## under 0.7 m from his head, back above 0.9 m.
+## art12 (QA11-10): the old fade set GeometryInstance3D.transparency, which the Compatibility renderer never draws (the
+## screen was the inside of his hair). Now his meshes sit alone on visual layer 20 and the view camera drops that layer
+## from its cull mask while it is this close (nothing else in the game uses visual layers or cull masks). `near_fade`
+## still ramps 0 -> 0.8 over 0.15 s for anything that reads it.
 const NEAR_FADE_IN := 0.7
 const NEAR_FADE_OUT := 0.9
 const NEAR_FADE_MAX := 0.8
+const TEO_VIS_LAYER := 1 << 19
 var near_fade := 0.0
+var near_hidden := false
 var _near_fading := false
+var _near_cam: Camera3D
 var _fade_meshes: Array[GeometryInstance3D] = []
 
 func head_point() -> Vector3:
@@ -1083,17 +1090,25 @@ func _update_near_fade(delta: float) -> void:
 		_near_fading = true
 	elif d > NEAR_FADE_OUT:
 		_near_fading = false
+	_set_near_hidden(_near_fading)
 	var goal := NEAR_FADE_MAX if _near_fading else 0.0
-	if is_equal_approx(near_fade, goal):
-		return
 	near_fade = move_toward(near_fade, goal, NEAR_FADE_MAX * delta / 0.15)
-	if _fade_meshes.is_empty():
+
+func _set_near_hidden(h: bool) -> void:
+	if h == near_hidden and _near_cam == view_cam:
+		return
+	if h and _fade_meshes.is_empty():
 		var root: Node = model if model != null else self
 		for n in root.find_children("*", "GeometryInstance3D", true, false):
-			_fade_meshes.append(n as GeometryInstance3D)
-	for gi in _fade_meshes:
-		if is_instance_valid(gi):
-			gi.transparency = near_fade
+			var gi := n as GeometryInstance3D
+			gi.layers = TEO_VIS_LAYER
+			_fade_meshes.append(gi)
+	if is_instance_valid(_near_cam):
+		_near_cam.cull_mask |= TEO_VIS_LAYER
+	near_hidden = h
+	_near_cam = view_cam
+	if h and view_cam:
+		view_cam.cull_mask &= ~TEO_VIS_LAYER
 
 func _update_camera(delta: float) -> void:
 	var look := Input.get_vector("look_left", "look_right", "look_up", "look_down")

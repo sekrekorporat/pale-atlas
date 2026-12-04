@@ -1,5 +1,25 @@
 # PALE ATLAS — handoff (newest session on top)
 
+## Session art12 — ART loop iteration 12 (MAIN BUILDER, Opus, 5 Dec 00:21–~02:20; THROUGHPUT v3 with sides 12a/12b)
+Brief: `/work/pale-atlas-ops/loop/iter_12/spec.md` (LEAD 11). Report: `iter_12/dev.md` ("Calls I made").
+- **Camera fade that renders** (QA11-01: `GeometryInstance3D.transparency` is NOT drawn by the Compatibility renderer;
+  never use it for a fade): `scripts/world/cam_fade.gd` (class CamFade). `CamFade.register(n)` once, then
+  `set_fade(n, f)` / `ease_to(n, goal, delta)` / `current(n)` / `on_original(n)`. ShaderMaterial nodes get a copy on a
+  runtime variant of their shader with `#define CAM_FADE` (only shaders with an `#ifdef CAM_FADE` block: today
+  `world_surface.gdshader`): Bayer 4x4 screen-door discard, opaque pass, not in the shadow pass. Pixel proof:
+  `tools/assets/look.sh <dir> fade` (dev/look_fade.gd) then `python3 tools/fade_proof.py <dir> <out.png>` (≥ 0.08).
+- **Bell chamber** (`story/belfry.gd`): group `cam_fade` = 9 piers, TowerStone0..3 (per corner), roof posts + beam,
+  4 stair-head walls (meta `near_fade` 2.0 → 0.6 near the camera); `_update_fades()` (camera→Cantor at 3 heights,
+  camera→Teo, camera inside). `CameraWalls` (StaticBody3D, `Layers.CAMERA_WALL` = 7) on the spring arm's mask only
+  during the fight (`_fight_camera`), plus the warm "TeoKey" light on the Player. North parapet is one piece (QA11-07).
+- **Teo near hide** (`player.gd::_set_near_hidden`, QA11-10): his meshes sit alone on visual layer 20
+  (`Player.TEO_VIS_LAYER`); the view camera drops that layer while it is < 0.7 m from his head. Nothing else may use
+  visual layer 20 / camera cull masks without checking this.
+- **Saves** (`save_game.gd`, QA11-03/04): `_load_valid()` behind has_save()/read(); a broken file is kept as
+  `<save>.bad` and Continue is greyed; bad "scene" → hub. `tests/save_test`.
+- `dev/cover_probe.gd` (not autoloaded): per-frame Cantor coverage by non-faded stone; add it as a temporary autoload
+  line in project.godot for a HEADLESS `tools/record_clip.sh moth` run, never commit that line.
+
 ## Session art11 — ART loop iteration 11 (BUILDER, Opus, 4 Dec ~22:58–00:45): title backdrop, grass v2, boss deck
 Brief: `/work/pale-atlas-ops/loop/iter_11/spec.md` + `visual/` (LEAD 10). Report: `iter_11/dev.md` ("Calls I made").
 - **Title** (`scripts/ui/title_backdrop.gd`, class TitleBackdrop, `TitleBackdrop.build(parent)`): a small set built

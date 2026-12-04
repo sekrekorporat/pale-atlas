@@ -165,6 +165,13 @@ Still open: by-eye tuning on a real GPU (SwiftShader runs ~2 fps). Skeletal anim
         no boxes, ember focus dot, wall-clock fade-in); long grass v2 (20 fine blades, root→tip ramp, value matched to
         the turf); boss-deck puddles feathered + fresnel (`puddle.gdshader`); stair-head + north chamber walls fade
         (`cam_fade`) when they block the fight camera; native Cantor-at-9-m look view (`cantor_fight`).
+  - [x] (art12) Camera fade that is really drawn (`CamFade`: per-node copy of the material on a `CAM_FADE` variant of
+        `world_surface.gdshader`, 4x4 Bayer screen-door discard, not in the shadow pass; `GeometryInstance3D.transparency`
+        is not drawn by the Compatibility renderer, QA11-01); piers, tower corners, roof posts + beam and stair-head walls
+        fade on camera→Cantor (3 heights)/Teo; lock-on camera kept over the deck by `CameraWalls` (layer CAMERA_WALL, on
+        the spring arm's mask only during the fight); stair-head walls thin to 0.6 within 2 m of the camera; warm key
+        light on Teo in the fight; north parapet closed (QA11-07); broken saves never offered by Continue nor overwritten
+        (`.bad`, QA11-03/04, `tests/save_test`). Fade pixel proof: `look.sh <dir> fade` + `tools/fade_proof.py`.
 - Music track (see docs/MUSIC.md): original, composed in code and, since art loop 6 ("Music A"), played by our own
   sampler from real CC0 recordings (VSCO 2 CE orchestra, a recorded choir, a solo voice; no GM soundfont). Adaptive layers per area (quiet / full / vocal-like). Cues: title, Thistlecombe,
   Saltgrass Downs, Drowned Belfry, Choir Moth boss, chapter end.

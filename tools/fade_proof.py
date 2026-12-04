@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """art12 (spec 12 P2): pixel proof of the camera fade. Reads fp_<subject>_0.png / _8.png + fp_rects.json written by
 `tools/assets/look.sh <dir> fade` (dev/look_fade.gd), prints the mean absolute luma difference (0..1, Rec.709) inside
-each subject's screen rectangle and writes a side-by-side sheet (rows = subjects, fade 0 | fade 0.8, rectangle drawn).
+each subject's screen rectangle (the bounding box of the pixels the subject covers: fade 0 vs the subject hidden, when
+fp_<subject>_hidden.png exists; else the projected AABB from fp_rects.json) and writes a side-by-side sheet (rows = subjects, fade 0 | fade 0.8, rectangle drawn).
 Acceptance: every subject >= 0.08.   usage: python3 tools/fade_proof.py <dir> <out.png>"""
 import json, sys
 from PIL import Image, ImageDraw, ImageChops
@@ -13,10 +14,19 @@ for name, r in rects.items():
     a = Image.open(f"{d}/fp_{name}_0.png").convert("RGB")
     b = Image.open(f"{d}/fp_{name}_8.png").convert("RGB")
     x0, y0, x1, y1 = r
+    try:
+        hid = Image.open(f"{d}/fp_{name}_hidden.png").convert("RGB")
+        cover = ImageChops.difference(a.convert("L"), hid.convert("L")).point(lambda v: 255 if v > 6 else 0)
+        bb = cover.getbbox()
+        if bb:
+            x0, y0, x1, y1 = bb
+            r = [x0, y0, x1, y1]
+    except FileNotFoundError:
+        pass
     la = a.crop((x0, y0, x1, y1)).convert("L")  # PIL L = Rec.601 luma; fine for a difference
     lb = b.crop((x0, y0, x1, y1)).convert("L")
     diff = ImageChops.difference(la, lb)
-    px = list(diff.getdata())
+    px = list(diff.tobytes())
     mad = sum(px) / max(len(px), 1) / 255.0
     good = mad >= 0.08
     ok &= good

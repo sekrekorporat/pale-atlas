@@ -153,13 +153,17 @@ func _ready() -> void:
 	for i in 18: # 0.3 s
 		player._update_near_fade(1.0 / 60.0)
 	var gis := (player.model if player.model else player).find_children("*", "GeometryInstance3D", true, false)
-	var tr := (gis[0] as GeometryInstance3D).transparency if gis.size() > 0 else 0.0
-	check("near fade: camera 0.4 m from the head -> Teo fades (%.2f)" % tr, gis.size() > 0 and tr >= 0.7)
+	var on_layer := gis.size() > 0
+	for g in gis:
+		on_layer = on_layer and (g as GeometryInstance3D).layers == Player.TEO_VIS_LAYER
+	# art12 (QA11-10): transparency is not drawn by the Compatibility renderer; the view camera drops Teo's layer instead.
+	check("near fade: camera 0.4 m from the head -> Teo out of the view camera (layer 20 off its cull mask)", on_layer and player.near_hidden and player.view_cam.cull_mask & Player.TEO_VIS_LAYER == 0 and player.near_fade >= 0.7)
 	player.view_cam.global_position = player.head_point() + Vector3(1.5, 0, 0)
 	for i in 18:
 		player._update_near_fade(1.0 / 60.0)
-	tr = (gis[0] as GeometryInstance3D).transparency
-	check("near fade: at 1.5 m Teo is solid again (%.2f)" % tr, tr == 0.0)
+	check("near fade: at 1.5 m Teo is in view again", not player.near_hidden and player.view_cam.cull_mask & Player.TEO_VIS_LAYER != 0 and player.near_fade == 0.0)
+	var psrc := (load("res://scripts/player.gd") as GDScript).source_code
+	check("no near fade through GeometryInstance3D.transparency left in player.gd", not psrc.contains("gi.transparency"))
 	player.set_physics_process(true)
 
 	print("PASS" if fails.is_empty() else "FAILED: " + ", ".join(fails))
