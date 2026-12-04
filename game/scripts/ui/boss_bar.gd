@@ -128,8 +128,8 @@ func _draw() -> void:
 	back.expand_margin_top = 1.0
 	back.expand_margin_bottom = 1.0
 	draw_style_box(back, r)
-	if lag > frac:
-		draw_rect(Rect2(r.position, Vector2(BAR.x * lag, BAR.y)), EMBER)
+	if lag > frac: # the ember lag only on the lost chunk: under a guarded (55 %) fill it would tint the ash peach
+		draw_rect(Rect2(r.position + Vector2(BAR.x * frac, 0.0), Vector2(BAR.x * (lag - frac), BAR.y)), EMBER)
 	draw_rect(Rect2(r.position, Vector2(BAR.x * frac, BAR.y)), Color(ASH, 0.55 if guarded else 1.0))
 	for k in [1.0 / 3.0, 2.0 / 3.0]:
 		var nx: float = x + BAR.x * k

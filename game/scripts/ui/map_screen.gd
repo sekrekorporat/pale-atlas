@@ -208,7 +208,7 @@ func _draw_quests() -> void:
 		draw_string(_bold, Vector2(118, y + 20), q["name"], HORIZONTAL_ALIGNMENT_LEFT, -1, 22, col)
 		if not done:
 			draw_string(_font, Vector2(118, y + 42), q["detail"], HORIZONTAL_ALIGNMENT_LEFT, 1080, 16, Color(INK, 0.7))
-		y += 54.0 if not done else 40.0
+		y += 66.0 if not done else 40.0 # an open quest: name + its one-line detail, then a clear gap
 	draw_string(_bold, Vector2(90, 640), "A / D  page    M / Esc  close", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, INK)
 
 func _draw_map() -> void:

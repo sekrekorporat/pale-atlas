@@ -1,7 +1,12 @@
-## Native look frames for the wayfinding package (art loop 13, side a). One process, three 1280x720 frames:
-##   wf_edge.png  - hub spawn, has the lantern, camera north: the west-gate marker clamped at the left edge
-##   wf_front.png - same spot, camera turned to face the west gate: marker over the gate, compass diamond centred
-##   wf_map.png   - the paper map open on the Downs with the waystone lit
+## Native look frames for the HUD package (art loop 14 side a; round 13's wayfinding frames replaced). One process,
+## 1280x720 frames into <out_dir>:
+##   hud_hub.png        - hub spawn with the lantern, camera north: minimap (west gate goal on its left edge side),
+##                        a quest toast top-left and the "move" prompt at the bottom centre
+##   hud_downs.png      - the Downs next to the waystone (unlit): the waystone glyph + goal blob on the minimap
+##   hud_belfry.png     - the Belfry nave, braziers I lit: brazier numerals on the minimap, goal = bell stair
+##   hud_boss.png       - the Cantor let go, at 2/3 hp after a hit: boss bar top centre (ember lag), red minimap
+##   hud_map.png        - the paper map open (MAP page) on the Downs, waystone lit: the ember goal cross + legend
+##   hud_map_quests.png - the same map on the QUESTS page
 ## Run through game/dev/look_wayfinder.sh (Xvfb + llvmpipe, own XDG_DATA_HOME), then look_wayfinder_measure.py.
 extends Node
 
@@ -24,11 +29,12 @@ func _ready() -> void:
 	Save.delete()
 	Save.data = Save._fresh()
 	Save.set_flag("intro_seen")
-	Save.set_flag("has_lantern")
-	if only == "wf_map": # second arg "wf_map": render the map frame alone
-		_step = 4
-		return
-	_load(Save.HUB)
+	match only:
+		"boss": _step = 30
+		"map": _step = 40
+		"belfry": _step = 20
+		"downs": _step = 10
+		_: _step = 0
 
 func _load(path: String) -> void:
 	if _scene:
@@ -49,7 +55,10 @@ func _player() -> Player:
 func _hud() -> Node:
 	return _scene.get_node("HUD")
 
-## No area card, no controls card: the frames show the wayfinding as it looks after the first seconds in an area.
+func _wf() -> Wayfinder:
+	return _hud().wayfinder
+
+## No area card, no intro lines: the frames show the HUD as it looks after the first seconds in an area.
 func _settle() -> void:
 	for c in get_tree().get_nodes_in_group("area_card"):
 		c.queue_free()
@@ -57,12 +66,37 @@ func _settle() -> void:
 	h.set("_t", 40.0)
 	if h.wayfinder:
 		h.wayfinder._age = 10.0
+		var b: Node = h.wayfinder.belfry_node()
+		if b and is_instance_valid(b.get("_card_ui")):
+			b.get("_card_ui").queue_free()
+	var box := get_tree().get_first_node_in_group("dialogue_box") as DialogueBox
+	if box and box.panel and box.panel.visible:
+		box.queue.clear()
+		box._next()
 
 func _save(n: String) -> void:
 	var img := get_viewport().get_texture().get_image()
 	img.save_png("%s/%s.png" % [out_dir, n])
-	var wf: Wayfinder = _hud().wayfinder
-	print("look_wayfinder %s: shown %s (%s) heading %.1f goal %s inside %s target %s" % [n, wf.shown, wf.hide_reason(), wf.heading, wf.minimap.goal_local, wf.minimap.goal_inside, wf.target.get("id", "-")])
+	var wf := _wf()
+	var bb: BossBar = _hud().boss_bar
+	print("look_wayfinder %s: shown %s (%s) heading %.1f goal %s inside %s target %s locked %s toast '%s' prompt '%s' bossbar %s frac %.2f lag %.2f guarded %s toast_rect %s" % [n, wf.shown, wf.hide_reason(), wf.heading, wf.minimap.goal_local, wf.minimap.goal_inside, wf.target.get("id", "-"), wf.minimap.locked, _hud().toast_text, _hud().prompt.text if _hud().prompt.visible else "", bb.active, bb.frac, bb.lag, bb.guarded, _toast_rect()])
+
+func _toast_rect() -> String:
+	var t: Control = _hud().toast_plate
+	if not t.visible or t.modulate.a < 0.01:
+		return "none"
+	var r := t.get_global_rect()
+	return "%d,%d,%d,%d" % [int(r.position.x), int(r.position.y), int(ceil(r.end.x)), int(ceil(r.end.y))]
+
+func _hud_shown(on: bool) -> void:
+	_hud().visible = on
+	if _wf():
+		_wf().visible = on
+		_wf().minimap.visible = on
+
+func _next(step: int, wait: int) -> void:
+	_step = step
+	_wait = wait
 
 func _process(_d: float) -> void:
 	_f += 1
@@ -72,48 +106,132 @@ func _process(_d: float) -> void:
 			_shoot()
 		return
 	match _step:
-		0:
-			if _f < 3:
-				return
-			var p := _player()
-			p.global_position = Vector3(0, 1, 4) # the hub spawn
-			p.cam_yaw.rotation.y = 0.0 # north
-			_settle()
-			_step = 1
-			_wait = 40
-		2:
-			var p := _player()
-			p.cam_yaw.rotation.y = deg_to_rad(90.0) # face the west gate
-			_settle()
-			_step = 3
-			_wait = 40
-		4:
+		0: # hub
+			Save.set_flag("has_lantern")
+			_load(Save.HUB)
+			_next(1, 6)
+		10: # Downs, waystone unlit
+			Save.data = Save._fresh()
+			Save.set_flag("intro_seen")
+			Save.set_flag("has_lantern")
+			_load(Save.FIELD)
+			_next(11, 6)
+		20: # Belfry nave
+			Save.data = Save._fresh()
+			Save.set_flag("intro_seen")
+			Save.set_flag("has_lantern")
+			Save.set_flag("saltgrass_lit")
+			_load(Save.BELFRY)
+			_next(21, 6)
+		30: # boss
+			Save.data = Save._fresh()
+			Save.set_flag("intro_seen")
+			Save.set_flag("has_lantern")
+			Save.set_flag("saltgrass_lit")
+			Save.set_flag("belfry_water_low")
+			_load(Save.BELFRY)
+			_next(31, 10)
+		40: # paper map
+			Save.data = Save._fresh()
+			Save.set_flag("intro_seen")
+			Save.set_flag("has_lantern")
 			Save.set_flag("saltgrass_lit")
 			Save.set_flag("downs_cleared")
 			_load(Save.FIELD)
-			_step = 5
-			_wait = 30
-		6:
+			_next(41, 10)
+		99:
 			get_tree().quit()
 
 func _shoot() -> void:
 	match _step:
 		1:
+			var p := _player()
+			p.global_position = Vector3(0, 1, 4) # the hub spawn
+			p.cam_yaw.rotation.y = 0.0 # north
+			p.body.rotation.y = PI # body faces north (-Z), walking away from the camera
+			_settle()
+			_hud().toast("Quest updated: Light the Saltgrass waystone (west gate)")
+			_hud().tip("move")
+			_next(2, 40)
+		2:
 			_settle()
 			_player().global_position = Vector3(0, _player().global_position.y, 4)
-			_save("wf_edge")
-			_step = 2
-		3:
-			_save("wf_front")
-			_step = 4
-		5:
+			_save("hud_hub")
+			_hud_shown(false)
+			_next(3, 1)
+		3: # the same view without any HUD: the measure script counts HUD pixels in the round-13 crops by difference
+			_save("hud_hub_nohud")
+			_hud_shown(true)
+			_next(10 if only == "" else 99, 1)
+		11:
+			var p := _player()
+			p.global_position = Vector3(6, p.global_position.y, 6)
+			p.cam_yaw.rotation.y = deg_to_rad(20.0)
 			_settle()
+			_next(12, 40)
+		12:
+			_settle()
+			_save("hud_downs")
+			_hud_shown(false)
+			_next(13, 1)
+		13:
+			_save("hud_downs_nohud")
+			_hud_shown(true)
+			_next(20 if only == "" else 99, 1)
+		21:
+			var b: Node = _wf().belfry_node()
+			if b:
+				b.light(0)
+			var p := _player()
+			p.global_position = Vector3(0, p.global_position.y, -6)
+			p.cam_yaw.rotation.y = 0.0
+			_settle()
+			_next(22, 40)
+		22:
+			_settle()
+			_save("hud_belfry")
+			_next(30 if only == "" else 99, 1)
+		31:
+			var b: Node = _wf().belfry_node()
+			var p := _player()
+			p.global_position = Vector3(0, p.global_position.y, -27)
+			_settle()
+			if b:
+				b.start_boss()
+			_next(32, 20)
+		32:
+			_settle()
+			var b: Node = _wf().belfry_node()
+			var m = b.get("moth") if b else null
+			if m:
+				m.hold = false
+			_next(33, 30)
+		33:
+			var b: Node = _wf().belfry_node()
+			var m = b.get("moth") if b else null
+			if m:
+				m.health.hp = m.health.max_hp * 0.80 # bar settles at 80 %
+			_next(34, 30)
+		34:
+			var b: Node = _wf().belfry_node()
+			var m = b.get("moth") if b else null
+			if m:
+				m.health.hp = m.health.max_hp * 0.70 # a fresh hit: the ember lag shows 80 -> 70
+			_settle()
+			_next(35, 3)
+		35:
+			_save("hud_boss")
+			_next(40 if only == "" else 99, 1)
+		41:
 			var p := _player()
 			p.global_position = Vector3(3, p.global_position.y, 2)
-			var wf: Wayfinder = _hud().wayfinder
-			wf.open_map()
-			_step = 51
-			_wait = 8
-		51:
-			_save("wf_map")
-			_step = 6
+			_settle()
+			_wf().open_map("map")
+			_next(42, 8)
+		42:
+			_save("hud_map")
+			_wf().map.set_page("quests")
+			_next(43, 6)
+		43:
+			_save("hud_map_quests")
+			_next(99, 1)

@@ -278,7 +278,10 @@ func menu_open() -> bool:
 	return hud != null and hud.has_method("is_menu_open") and hud.is_menu_open()
 
 func area_card_showing() -> bool:
-	return _age < CARD_TIME or get_tree().get_first_node_in_group("area_card") != null
+	if _age < CARD_TIME or get_tree().get_first_node_in_group("area_card") != null:
+		return true
+	var b := belfry_node() # the Belfry makes its own card layer (belfry.gd `_card_ui`, not in the group)
+	return b != null and is_instance_valid(b.get("_card_ui"))
 
 ## Why the minimap is hidden right now ("" = shown).
 func hide_reason() -> String:
