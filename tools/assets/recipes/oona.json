@@ -144,8 +144,8 @@
     "roughness": 0.9,
     "detail": {
      "name": "weave",
-     "scale": 10,
-     "strength": 1.0
+     "scale": 23,
+     "strength": 0.75
     }
    },
    "snap": [
@@ -183,8 +183,8 @@
     "roughness": 0.9,
     "detail": {
      "name": "weave",
-     "scale": 10,
-     "strength": 1.0
+     "scale": 23,
+     "strength": 0.75
     }
    },
    "hide": "(thigh + calf > 0.5) & (y > 0.21) & (y < y_pelvis + 0.02)"
@@ -211,8 +211,8 @@
     "roughness": 0.95,
     "detail": {
      "name": "weave",
-     "scale": 13,
-     "strength": 1.0
+     "scale": 30,
+     "strength": 0.75
     }
    }
   },
@@ -256,7 +256,9 @@
   "chest": 0.38
  },
  "decimate": {
-  "garments": 0.5,
+  "garments": 0.42,
+  "skirt": 1.0,
+  "apron": 1.0,
   "skin": 0.9
  }
 }

@@ -104,8 +104,8 @@
     "roughness": 0.9,
     "detail": {
      "name": "weave",
-     "scale": 10,
-     "strength": 1.0
+     "scale": 23,
+     "strength": 0.75
     }
    },
    "snap": [
@@ -143,8 +143,8 @@
     "roughness": 0.9,
     "detail": {
      "name": "weave",
-     "scale": 10,
-     "strength": 1.0
+     "scale": 23,
+     "strength": 0.75
     }
    },
    "hide": "(thigh > 0.5) & (y > y_knee + 0.06) & (y < y_pelvis + 0.02)"

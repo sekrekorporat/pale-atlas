@@ -242,8 +242,8 @@
     "roughness": 0.92,
     "detail": {
      "name": "weave",
-     "scale": 12,
-     "strength": 0.8
+     "scale": 28,
+     "strength": 0.75
     }
    },
    "snap": [
@@ -299,8 +299,8 @@
     "roughness": 0.9,
     "detail": {
      "name": "weave",
-     "scale": 10,
-     "strength": 1.0
+     "scale": 23,
+     "strength": 0.75
     }
    },
    "snap": [
@@ -339,8 +339,8 @@
     "roughness": 0.9,
     "detail": {
      "name": "weave",
-     "scale": 10,
-     "strength": 1.0
+     "scale": 23,
+     "strength": 0.75
     }
    }
   },
@@ -361,8 +361,8 @@
     "roughness": 0.95,
     "detail": {
      "name": "weave",
-     "scale": 14,
-     "strength": 1.0
+     "scale": 32,
+     "strength": 0.75
     }
    },
    "snap": [
