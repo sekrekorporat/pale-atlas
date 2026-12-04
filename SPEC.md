@@ -146,8 +146,14 @@ Still open: by-eye tuning on a real GPU (SwiftShader runs ~2 fps). Skeletal anim
         moth. Music: direction changed by Parvez (msg 36954, "similar to nier music ... use proper tools"):
         `sfizz_render` + SFZ maps of VSCO 2 CE and VCSL (CC0) behind `music/src/sfzrender.py`, research and an
         A/B of the title tune (`ab_title.py`); no game cue changed this round (docs/MUSIC.md, art loop 8).
-  - [ ] Music C (iteration 9+): Act 1 cues re-arranged on the acoustic core through sfizz once Parvez has picked A or
-        B; a multi-note recorded solo voice (CC0 / CC-BY, human) is the open dependency.
+  - [ ] Music C (iteration 9+): NOT accepted by Parvez (4 Dec 20:09, msg 36982: "song is still bad, the instrument
+        quality is subpar"). One test cue (the title) until he says it is good: better recordings (Salamander piano
+        in place, CC0 solo cello + guitar next), a performance layer, a recorded hall, a brighter master; the two-note
+        voice off exposed lines until a real recorded voice exists. Audiobox = regression alarm only. No other cue is
+        re-rendered before that (docs/MUSIC.md, art loop 8).
+  - [ ] Boss of Act 1 is no longer a moth (Parvez 4 Dec 20:35, msg 36992: "can you not make the boss a moth?
+        something else"). New original body, name and lines on the same fight; candidates in
+        `/work/pale-atlas-ops/loop/iter_08/dev.md` "Boss: not a moth". docs/STORY.md section 4 changes with it.
   - [x] A5 World B (Saltgrass Downs + waystone) and [x] A6 World C (Drowned Belfry): the sets were built by the
         parallel run pwb (commits 6aca2ef, 7f81714: `SaltgrassSet`, `BelfrySet`, water shader, `tests/worldb_test`; it
         left no handoff entry) and polished in iteration 8 (above). [ ] A7 props/markers

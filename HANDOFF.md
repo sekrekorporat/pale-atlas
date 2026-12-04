@@ -3,6 +3,11 @@
 ## Session art08 — ART loop iteration 8, "World B polish: land + light" + the music turn (4 Dec 19:21–20:45, developer run)
 Loop files: `/work/pale-atlas-ops/loop/iter_08/{plan,dev,music_research}.md`, shots in `iter_08/shots/<view>/`, A/B clips
 in `iter_08/clips/`. Live: build 67a23bb = gh-pages 4bdb60d7 (`last_good_pages`; before it d96067b5 = build 899d43d). First load 37.2 MB over the wire (index.pck 26.9 + index.wasm 10.2), music.pck 25.7 MB; `tools/pack_proof.py` on the live build at 20:00: "Music: pack loaded (music.pck)" after 12 s.
+- **THE BOSS MUST CHANGE. Parvez, 20:35 (msg 36992): "can you not make the boss a moth? something else".** Arrived at
+  the end of this run: nothing was changed, the live build still has the Choir Moth. What the moth touches and three
+  original candidates that keep the fight as built (The Cantor, a drowned choirmaster on bell ropes; a heron; the
+  great bell itself): `iter_08/dev.md` section "Boss: not a moth". The bot told him (msg 36993) the next progress
+  drop would show the replacement; it will not. First package of round 9.
 - **MUSIC IS NOT ACCEPTED. Parvez, 20:09 (msg 36982), on the posted title clip A: "song is still bad, the instrument
   quality is subpar".** Audiobox (7.47 / 7.96 for that clip) does not track his ear: regression alarm only from now
   on. The A/B below ("pick A or B") is overtaken; do not rebuild the Act 1 cues on B. Causes suspected, sources and a
