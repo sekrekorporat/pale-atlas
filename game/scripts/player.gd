@@ -325,6 +325,14 @@ var _talk_before := Vector3.ZERO # yaw, pitch, arm length before the talk
 const TALK_ANGLE := 0.85
 const TALK_ARM := 2.9
 const TALK_PITCH := -0.16
+## Nothing solid closer than this to a two-shot camera spot.
+const TALK_CLEAR := 0.8
+const TALK_HEAD := 1.5
+## Without a two-shot the speaker stays within this horizontal angle of the view centre.
+const TALK_KEEP := 0.36
+const TALK_FALLBACK_PITCH := -0.42
+## In a two-shot the speaker may be at most this far (rad, horizontal) from the view centre.
+const TALK_FRAME := 0.5
 
 func set_talk_focus(n: Node3D) -> void:
 	if n == talk_focus:
@@ -347,32 +355,105 @@ func _talk_room(yaw: float) -> float:
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
 	return TALK_ARM + 0.4 if hit.is_empty() else from.distance_to(hit["position"])
 
+## Is `n` the speaker (or a part of them)? Their own collider must not count as "something in the way".
+func _is_talk_part(n: Object) -> bool:
+	var node := n as Node
+	return node != null and is_instance_valid(talk_focus) and (node == talk_focus or talk_focus.is_ancestor_of(node))
+
+## Where the speaker's face is, for framing and line-of-sight tests.
+func talk_point() -> Vector3:
+	return talk_focus.global_position + Vector3(0, TALK_HEAD, 0)
+
+## A two-shot spot is good when (a) the arm can reach it, (b) nothing solid is within TALK_CLEAR of the camera there
+## (so a waystone or a wall never fills the frame) and (c) the camera can actually see the speaker's face from it.
+## art05 (eval 04 MUST 1): the old test was one ray along the arm, which a pillar beside the arm slipped past.
+func _talk_spot_ok(yaw: float) -> bool:
+	if _talk_room(yaw) < TALK_ARM:
+		return false
+	var dir := Vector3(sin(yaw) * cos(TALK_PITCH), -sin(TALK_PITCH), cos(yaw) * cos(TALK_PITCH))
+	var spot := arm.global_position + dir * TALK_ARM
+	var space := get_world_3d().direct_space_state
+	var ball := SphereShape3D.new()
+	ball.radius = TALK_CLEAR
+	var sq := PhysicsShapeQueryParameters3D.new()
+	sq.shape = ball
+	sq.transform = Transform3D(Basis.IDENTITY, spot)
+	sq.collision_mask = arm.collision_mask
+	sq.exclude = [get_rid()]
+	for hit in space.intersect_shape(sq, 8):
+		if not _is_talk_part(hit["collider"]):
+			return false
+	# (d) From that spot the speaker must sit well inside the picture (Teo is the view centre): far apart, a 49 degree
+	# swing would push them out of the side of the frame.
+	var d := talk_point() - spot
+	if absf(angle_difference(atan2(-dir.x, -dir.z), atan2(d.x, d.z))) > TALK_FRAME:
+		return false
+	return _sees_talker(spot)
+
+## Debug/test helper: why a side was refused ("" = fine).
+func talk_spot_report(yaw: float) -> String:
+	var dir := Vector3(sin(yaw) * cos(TALK_PITCH), -sin(TALK_PITCH), cos(yaw) * cos(TALK_PITCH))
+	var spot := arm.global_position + dir * TALK_ARM
+	var out := "room %.2f" % _talk_room(yaw)
+	var ball := SphereShape3D.new()
+	ball.radius = TALK_CLEAR
+	var sq := PhysicsShapeQueryParameters3D.new()
+	sq.shape = ball
+	sq.transform = Transform3D(Basis.IDENTITY, spot)
+	sq.collision_mask = arm.collision_mask
+	sq.exclude = [get_rid()]
+	for hit in get_world_3d().direct_space_state.intersect_shape(sq, 8):
+		out += " near:%s" % (hit["collider"] as Node).get_path()
+	var d := talk_point() - spot
+	out += " frame %.2f sees %s" % [absf(angle_difference(atan2(-dir.x, -dir.z), atan2(d.x, d.z))), _sees_talker(spot)]
+	return out
+
+func _sees_talker(from: Vector3) -> bool:
+	var q := PhysicsRayQueryParameters3D.create(from, talk_point(), arm.collision_mask)
+	q.exclude = [get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	return hit.is_empty() or _is_talk_part(hit["collider"])
+
+## Horizontal angle (rad) between where the camera looks and where the speaker is, seen from the camera.
+func talk_off_axis() -> float:
+	var d := talk_point() - camera.global_position
+	var f := -camera.global_basis.z
+	return absf(angle_difference(atan2(f.x, f.z), atan2(d.x, d.z)))
+
 func _talk_camera(delta: float) -> void:
 	var r := clampf(3.5 * delta, 0.0, 1.0)
 	if is_instance_valid(talk_focus) and cam_mode == CameraZone.Mode.ORBIT and not is_instance_valid(lock_target):
 		var to := talk_focus.global_position - global_position
 		to.y = 0.0
-		if to.length() > 0.3 and Vector2(velocity.x, velocity.z).length() < 1.0:
-			var base := atan2(-to.x, -to.z)
+		var base := atan2(-to.x, -to.z)
+		var standing := to.length() > 0.3 and Vector2(velocity.x, velocity.z).length() < 1.0
+		if standing:
 			_talk_check -= delta
 			if _talk_check <= 0.0:
 				_talk_check = 0.4
 				# Prefer the side the camera is already on; take the other when this one is blocked; neither = no two-shot.
 				var prefer := _talk_side if _talk_side != 0.0 else (1.0 if angle_difference(base, cam_yaw.rotation.y) >= 0.0 else -1.0)
-				var room_a := _talk_room(base + prefer * TALK_ANGLE)
-				var room_b := _talk_room(base - prefer * TALK_ANGLE)
-				if room_a >= TALK_ARM:
+				if _talk_spot_ok(base + prefer * TALK_ANGLE):
 					_talk_side = prefer
-				elif room_b >= TALK_ARM:
+				elif _talk_spot_ok(base - prefer * TALK_ANGLE):
 					_talk_side = -prefer
 				else:
 					_talk_side = 0.0
-			if _talk_side != 0.0:
-				cam_yaw.rotation.y = lerp_angle(cam_yaw.rotation.y, base + _talk_side * TALK_ANGLE, r)
-				cam_pitch.rotation.x = lerpf(cam_pitch.rotation.x, TALK_PITCH, r)
-				arm.spring_length = lerpf(arm.spring_length, TALK_ARM, r)
-			else:
-				arm.spring_length = lerpf(arm.spring_length, _talk_before.z, r)
+		else:
+			# Teo walked off or is swinging: drop the two-shot, the plain camera takes over below.
+			_talk_side = 0.0
+			_talk_check = 0.0
+		if _talk_side != 0.0:
+			cam_yaw.rotation.y = lerp_angle(cam_yaw.rotation.y, base + _talk_side * TALK_ANGLE, r)
+			cam_pitch.rotation.x = lerpf(cam_pitch.rotation.x, TALK_PITCH, r)
+			arm.spring_length = lerpf(arm.spring_length, TALK_ARM, r)
+		else:
+			# No two-shot (blocked on both sides, or Teo is moving): normal distance, looking down a little more so
+			# the speaker shows over Teo's head, and the camera turns just enough to keep the speaker in the frame.
+			arm.spring_length = lerpf(arm.spring_length, _talk_before.z, r)
+			cam_pitch.rotation.x = lerpf(cam_pitch.rotation.x, minf(_talk_before.y, TALK_FALLBACK_PITCH), r)
+			if to.length() > 0.3 and (talk_off_axis() > TALK_KEEP or not _sees_talker(camera.global_position)):
+				cam_yaw.rotation.y = lerp_angle(cam_yaw.rotation.y, base, clampf(2.6 * delta, 0.0, 1.0))
 	elif _talk_return > 0.0:
 		_talk_return -= delta
 		if cam_mode == CameraZone.Mode.ORBIT and not is_instance_valid(lock_target):
@@ -920,6 +1001,24 @@ func _update_lock() -> void:
 		lock_marker.global_position = lock_target.global_position + Vector3(0, 2.0, 0)
 		lock_marker.rotation.y += 0.05
 
+## Lock-on pitch (art05, eval 04 MUST 2): the usual look-down, but never so low that a target above Teo (the Choir
+## Moth flies at 3.2 m) leaves the top of the frame. Measured from where the camera really is, so it also holds
+## when a wall has pushed the camera in close.
+const LOCK_PITCH := -0.38
+const LOCK_TOP := 0.26 # the target's aim point stays at most this far (rad) above the view centre
+const LOCK_PITCH_MAX := 0.5
+const LOCK_AIM_H := 0.6
+const LOCK_SQUEEZE_AT := 0.6 # arm shorter than this share of its length = squeezed
+const LOCK_SHOULDER := 0.55
+var _lock_shoulder := 0.0
+
+func lock_pitch() -> float:
+	if not is_instance_valid(lock_target) or camera == null:
+		return LOCK_PITCH
+	var d := lock_target.global_position + Vector3(0, LOCK_AIM_H, 0) - camera.global_position
+	var elev := atan2(d.y, maxf(Vector2(d.x, d.z).length(), 0.01))
+	return clampf(maxf(LOCK_PITCH, elev - LOCK_TOP), pitch_min, LOCK_PITCH_MAX)
+
 func _update_camera(delta: float) -> void:
 	var look := Input.get_vector("look_left", "look_right", "look_up", "look_down")
 	if is_instance_valid(lock_target):
@@ -932,6 +1031,7 @@ func _update_camera(delta: float) -> void:
 		look = Vector2.ZERO
 	if look != Vector2.ZERO:
 		_turn_camera(-look.x * stick_sensitivity * delta, -look.y * stick_sensitivity * delta)
+	var squeeze := 0.0
 	if is_instance_valid(lock_target):
 		# Frame player + target: turn the camera so the target sits ahead and a little off-centre.
 		var to := lock_target.global_position - global_position
@@ -939,12 +1039,17 @@ func _update_camera(delta: float) -> void:
 		if to.length() > 0.5:
 			var want_yaw := atan2(-to.x, -to.z)
 			cam_yaw.rotation.y = lerp_angle(cam_yaw.rotation.y, want_yaw, clampf(6.0 * delta, 0.0, 1.0))
-			cam_pitch.rotation.x = lerpf(cam_pitch.rotation.x, -0.38, clampf(3.0 * delta, 0.0, 1.0))
+		cam_pitch.rotation.x = lerpf(cam_pitch.rotation.x, lock_pitch(), clampf(3.0 * delta, 0.0, 1.0))
+		# Squeezed against a wall (stairwell, corridor): the camera would sit on Teo's back and he would hide the
+		# target, so it slides over his shoulder instead.
+		if arm and arm.spring_length > 0.1:
+			squeeze = clampf(1.0 - arm.get_hit_length() / (arm.spring_length * LOCK_SQUEEZE_AT), 0.0, 1.0)
+	_lock_shoulder = lerpf(_lock_shoulder, squeeze * LOCK_SHOULDER, clampf(4.0 * delta, 0.0, 1.0))
 	_talk_camera(delta)
 	# Shake decays in real time so hit-stop doesn't freeze it.
 	shake = maxf(shake - delta * 1.6, 0.0)
 	if view_cam:
-		view_cam.h_offset = randf_range(-1.0, 1.0) * shake * 0.35
+		view_cam.h_offset = randf_range(-1.0, 1.0) * shake * 0.35 + _lock_shoulder
 		# In a two-shot the frame drops a little, so the two of them stand above the dialogue box.
 		var drop := TALK_DROP if is_instance_valid(talk_focus) and _talk_side != 0.0 else 0.0
 		_talk_drop = lerpf(_talk_drop, drop, clampf(3.5 * delta, 0.0, 1.0))

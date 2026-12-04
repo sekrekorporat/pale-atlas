@@ -107,6 +107,8 @@ func _ready() -> void:
 	var cam_fwd := -cam.global_transform.basis.z
 	var off := absf(rad_to_deg(angle_difference(atan2(cam_fwd.x, cam_fwd.z), atan2(to_her.x, to_her.z))))
 	print("     two-shot: camera %.0f deg off the Teo-Mirela line, arm %.2f m" % [off, player.arm.spring_length])
+	var base0 := atan2(-to_her.x, -to_her.z)
+	print("     sides: + ", player.talk_spot_report(base0 + Player.TALK_ANGLE), " | - ", player.talk_spot_report(base0 - Player.TALK_ANGLE))
 	check("camera swings off the line between them (two-shot)", off > 25.0 and off < 80.0)
 	check("camera moves in for the talk", player.arm.spring_length < 3.6)
 	var vp := get_viewport().get_visible_rect().size
@@ -205,6 +207,41 @@ func _ready() -> void:
 	check("Mirela placed at the waystone", m != null)
 	if m:
 		check("field Mirela is a human", m.get_node_or_null("Mirela") is Npc and not _has_greybox(m))
+		# art05 (eval 04 MUST 1): at the waystone the camera must keep Mirela in the picture on every one of her
+		# lines, also when Teo walks about or swings while she talks, and never sit against the stone.
+		var teo := main.get_node("Player") as Player
+		var stone := get_tree().get_first_node_in_group("waystones") as Node3D
+		teo.global_position = Vector3(stone.global_position.x, 1.0, stone.global_position.z + 3.0)
+		teo.velocity = Vector3.ZERO
+		await _wait(40)
+		var fbox := get_tree().get_first_node_in_group("dialogue_box") as DialogueBox
+		check("the waystone talk starts", fbox != null and fbox.panel.visible and fbox.current_speaker == "Mirela")
+		var moves := ["", "move_left", "move_back", "move_right", "move_forward"]
+		var line := 0
+		while fbox != null and fbox.panel.visible and line < 8:
+			if fbox.current_speaker == "Mirela":
+				var act: String = moves[line % moves.size()]
+				if act != "":
+					Input.action_press(act)
+					await _wait(40)
+					Input.action_release(act)
+					teo.press("light")
+				await _wait(110)
+				var head: Vector3 = m.global_position + Vector3(0, 1.5, 0)
+				var cam2 := teo.view_cam
+				var sp2 := cam2.unproject_position(head)
+				var vp2 := get_viewport().get_visible_rect().size
+				var seen2 := not cam2.is_position_behind(head) and sp2.x > vp2.x * 0.04 and sp2.x < vp2.x * 0.96 and sp2.y > 0.0 and sp2.y < vp2.y * 0.8
+				var flat := cam2.global_position - stone.global_position
+				flat.y = 0.0
+				print("     d %.1f off-axis %.2f vp %s fov %.0f " % [teo.global_position.distance_to(m.global_position), teo.talk_off_axis(), vp2, cam2.fov], teo.talk_spot_report(teo.cam_yaw.rotation.y))
+				print("     waystone line %d (%s): Mirela at %.0f,%.0f px, camera %.2f m from the stone, side %.0f, sees her %s" % [line, act, sp2.x, sp2.y, flat.length(), teo._talk_side, teo._sees_talker(cam2.global_position)])
+				check("waystone line %d: Mirela is in the picture" % line, seen2)
+				check("waystone line %d: nothing between the camera and her" % line, teo._sees_talker(cam2.global_position))
+				check("waystone line %d: camera at least 1 m off the stone" % line, flat.length() >= 1.0)
+			fbox._next()
+			line += 1
+			await _wait(4)
 	main.queue_free()
 	Save.delete()
 	await _wait(2)

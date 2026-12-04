@@ -61,6 +61,31 @@ func _ready() -> void:
 	check("moth in boss group", moth.is_in_group("boss"))
 	await frames(10)
 	check("camera back to orbit", player.camera_mode_name() == "orbit")
+	# art05 (eval 04 MUST 2): locked on from the stairwell mouth and from inside the stairwell, the Choir Moth
+	# (3.2 m up) stays inside the view instead of leaving the top of the frame behind Teo's back.
+	for spot: Vector3 in [Vector3(0, 1, -26), Vector3(0, 1, -24.2)]:
+		player.global_position = spot
+		player.velocity = Vector3.ZERO
+		player.cam_yaw.rotation.y = 0.0
+		await frames(5)
+		if not is_instance_valid(player.lock_target):
+			player.toggle_lock()
+		check("lock-on takes the moth (z %.1f)" % spot.z, player.lock_target == moth)
+		var seen := 0
+		var total := 0
+		for i in 170:
+			await frames(1)
+			player.health.reset()
+			if i >= 70:
+				total += 1
+				if _on_screen(player.view_cam, moth.global_position + Vector3(0, 0.6, 0)):
+					seen += 1
+		print("     lock from z %.1f: moth on screen %d/%d frames, arm %.2f of %.2f m, pitch %.2f, shoulder %.2f" % [spot.z, seen, total, player.arm.get_hit_length(), player.arm.spring_length, player.cam_pitch.rotation.x, player._lock_shoulder])
+		check("locked from z %.1f: the moth stays on screen" % spot.z, seen == total)
+	if is_instance_valid(player.lock_target):
+		player.toggle_lock()
+	player.global_position = Vector3(0, 1, -26)
+	await frames(3)
 	var hp0: float = moth.health.hp
 	check("phase 1: sword can't reach it", not moth.hurtbox.take_hit(20.0, Vector3.ZERO, player, 1) and moth.health.hp == hp0)
 	var ember := EmberShot.spawn(scene, moth.global_position + Vector3(0, 3, 0), Vector3.DOWN, null)
@@ -120,3 +145,10 @@ func _ready() -> void:
 	else:
 		print("FAILED: ", fails)
 	get_tree().quit(0 if fails.is_empty() else 1)
+
+func _on_screen(cam: Camera3D, p: Vector3) -> bool:
+	if cam == null or cam.is_position_behind(p):
+		return false
+	var vp := get_viewport().get_visible_rect().size
+	var sp := cam.unproject_position(p)
+	return sp.x > vp.x * 0.03 and sp.x < vp.x * 0.97 and sp.y > vp.y * 0.03 and sp.y < vp.y * 0.97
