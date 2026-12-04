@@ -31,13 +31,23 @@ def row(name, val, ok, need):
     ok_all = ok_all and ok
     rows.append("%s %-46s %s  (need %s)" % ("ok  " if ok else "FAIL", name, val, need))
 
-front = load(d + "/wf_front.png")
-edge = load(d + "/wf_edge.png")
-mp = load(d + "/wf_map.png")
-v = ember(crop(front, "560x200+360+40")); row("wf_front ember px in 560x200+360+40", v, v >= 150, ">= 150")
-v = ember(crop(front, "400x30+440+10")); row("wf_front ember px in 400x30+440+10 (compass)", v, v >= 40, ">= 40")
-v = ember(crop(edge, "120x720+0+0")); row("wf_edge ember px in 120x720+0+0", v, v >= 60, ">= 60")
-v = luma(mp); row("wf_map mean luma", "%.3f" % v, v >= 0.80, ">= 0.80")
-v = ember(mp); row("wf_map ember px", v, v >= 60, ">= 60")
+import os
+def frame(n):
+    p = "%s/%s.png" % (d, n)
+    if os.path.exists(p):
+        return load(p)
+    row("%s.png" % n, "MISSING", False, "the frame")
+    return None
+front = frame("wf_front")
+edge = frame("wf_edge")
+mp = frame("wf_map")
+if front is not None:
+    v = ember(crop(front, "560x200+360+40")); row("wf_front ember px in 560x200+360+40", v, v >= 150, ">= 150")
+    v = ember(crop(front, "400x30+440+10")); row("wf_front ember px in 400x30+440+10 (compass)", v, v >= 40, ">= 40")
+if edge is not None:
+    v = ember(crop(edge, "120x720+0+0")); row("wf_edge ember px in 120x720+0+0", v, v >= 60, ">= 60")
+if mp is not None:
+    v = luma(mp); row("wf_map mean luma", "%.3f" % v, v >= 0.80, ">= 0.80")
+    v = ember(mp); row("wf_map ember px", v, v >= 60, ">= 60")
 print("\n".join(rows))
 print("ALL OK" if ok_all else "SOME FAIL")
