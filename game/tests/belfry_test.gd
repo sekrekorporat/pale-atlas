@@ -94,10 +94,13 @@ func _ready() -> void:
 	# art08 (eval 07 SHOULD 5a): the boss's name prints on the top edge beside the controls plate, not across the moth.
 	var card := bel._card_ui.get_node_or_null("Card") as Label if is_instance_valid(bel._card_ui) else null
 	# art14 P3: with the HUD's boss bar (group boss_bar) the name lives on the bar; the corner card only without it
-	if get_tree().get_first_node_in_group("boss_bar") != null:
-		check("boss bar present: no corner name card for the Cantor (the bar names him)", card == null or card.text != "The Cantor")
-	else:
-		check("the boss card sits on the top edge, clear of the moth and the controls plate", card != null and card.text == "The Cantor" and card.position.y < 40.0 and card.position.x >= 670.0 and card.get_theme_font_size("font_size") <= 30)
+	# art15 P3: no boss name card at all (the bar names him); area cards are the small corner AreaCard
+	var cantor_card := false
+	for c in get_tree().get_nodes_in_group("area_card"):
+		for lb in (c as Node).find_children("*", "Label", true, false):
+			if str(lb.get("text")).to_lower().contains("cantor"):
+				cantor_card = true
+	check("no name card for the Cantor (the boss bar names him)", (card == null or card.text != "The Cantor") and not cantor_card)
 	await frames(10)
 	check("camera back to orbit", player.camera_mode_name() == "orbit")
 	await frames(3)

@@ -50,6 +50,12 @@ with sync_playwright() as p:
     if "qa=moth" in url or "qa=boss" in url:
         for _ in range(2):
             pg.keyboard.down("f"); sl(0.3); pg.keyboard.up("f"); sl(0.5)
+        # art15 P1e (QA14-05): the F presses are timing-based and SwiftShader is slow: wait (<= 180 s) for belfry.gd's
+        # console line "QA boss: free" (the intro hold has ended), so fight.png shows the boss bar and the minimap.
+        t2 = time.time()
+        while time.time() - t2 < 180 and not any("QA boss: free" in l for l in logs):
+            sl(1)
+        logs.append("shot_web: " + ("QA boss free after %.0f s" % (time.time() - t2) if any("QA boss: free" in l for l in logs) else "no free line"))
     pg.keyboard.down("e"); sl(0.4); pg.keyboard.up("e"); sl(0.6)
     pg.screenshot(path=f"{out}/fight.png")
     sl(2.5)
@@ -70,6 +76,6 @@ with sync_playwright() as p:
       return c.width+'x'+c.height; }""")
     print("engine started:", started, "canvas:", blank, "load s:", round(time.time() - t0, 1))
     for l in logs:
-        if "error" in l.lower() or "Godot" in l or "Music:" in l:
+        if "error" in l.lower() or "Godot" in l or "Music:" in l or "QA boss" in l or "shot_web:" in l:
             print(l[:300])
     b.close()

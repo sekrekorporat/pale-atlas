@@ -175,6 +175,10 @@ func toast(text: String) -> void:
 		return
 	if toast_queue.has(text):
 		return
+	if text.begins_with("Quest complete: "): # art15 P1i (QA14-10): no stale "updated" once "complete" is queued
+		var upd := "Quest updated: " + text.trim_prefix("Quest complete: ")
+		while toast_queue.has(upd):
+			toast_queue.remove_at(toast_queue.find(upd))
 	if toast_queue.size() >= TOAST_MAX:
 		toast_queue.remove_at(0)
 	toast_queue.append(text)
@@ -246,6 +250,8 @@ func _check_quests() -> void:
 
 func _process_toast(delta: float) -> void:
 	if toast_t < 0.0:
+		while toast_queue.size() > 0 and _stale_toast(toast_queue[0]):
+			toast_queue.remove_at(0) # art15 P1i (QA14-12): that quest line is no longer open
 		if toast_queue.size() > 0 and not _talking() and not _on_title() and not get_tree().paused:
 			toast_text = toast_queue[0]
 			toast_queue.remove_at(0)
@@ -262,13 +268,19 @@ func _process_toast(delta: float) -> void:
 			toast_text = ""
 	if _map_hint_t >= 0.0:
 		_map_hint_t += delta
-		if _map_hint_t >= 5.0:
+		if _map_hint_t >= 5.0 and (wayfinder == null or wayfinder.can_open_map()): # art15 P1i: only while M works
 			_map_hint_t = -2.0 # done for this scene
 			if not Save.flag("map_hint_seen"):
 				Save.set_flag("map_hint_seen")
 				toast("M: map")
 	toast_plate.modulate.a = toast_alpha()
 	toast_plate.visible = toast_t >= 0.0 and not _talking()
+
+## art15 P1i: a queued "Quest updated: X" whose X is no longer an open line of the quest list.
+func _stale_toast(t: String) -> bool:
+	if not t.begins_with("Quest updated: ") or wayfinder == null:
+		return false
+	return not wayfinder.lines().has("· " + t.trim_prefix("Quest updated: "))
 
 func _process_prompt(delta: float) -> void:
 	var blocked := _talking() or _on_title() or get_tree().paused or (wayfinder != null and wayfinder.map_open)
@@ -395,6 +407,29 @@ func _build_menu() -> void:
 	v.add_child(keys)
 	pause_card.visible = false
 
+## art15 P1h (QA14-08): while the pause card is up, the other CanvasLayers of play (the scenes' "[F] talk / rest /
+## light" prompts on layer 4, the dialogue box on layer 5, area cards, the TOP vignette) are hidden and come back
+## as they were when it closes. Real game: the menu covers the play HUD (automata GUIDE §3, replicant GUIDE §2).
+var _cover_on := false
+var _covered: Array = []
+func _cover_play(on: bool) -> void:
+	if on == _cover_on or not is_inside_tree():
+		return
+	_cover_on = on
+	if on:
+		_covered.clear()
+		for n in get_tree().root.find_children("*", "CanvasLayer", true, false):
+			var cl := n as CanvasLayer
+			if cl == self or not cl.visible or cl.layer < 0 or cl.is_ancestor_of(self) or is_ancestor_of(cl):
+				continue
+			cl.visible = false
+			_covered.append(cl)
+	else:
+		for cl in _covered:
+			if is_instance_valid(cl):
+				cl.visible = true
+		_covered.clear()
+
 func is_menu_open() -> bool:
 	return pause_card.visible and not (wayfinder != null and wayfinder.map_open)
 
@@ -473,6 +508,7 @@ func _process(delta: float) -> void:
 		if want_pause and not map_up:
 			resume_btn.grab_focus.call_deferred() # pads/keyboard can pick an option
 	pause_card.visible = want_pause and not map_up
+	_cover_play(pause_card.visible)
 	if pause_card.visible:
 		waystone_btn.disabled = _fight_on() # art15 P1g: also when the card opens by losing the mouse
 	_t += delta

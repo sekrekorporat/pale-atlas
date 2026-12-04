@@ -103,7 +103,7 @@ func _ready() -> void:
 	player.global_position = Vector3(-15, 1, 0)
 	player.velocity = Vector3.ZERO
 	player.cam_yaw.rotation.y = 0.0 # camera faces north (-Z)
-	await frames(240) # area card (3.2 s) + camera blend + fade
+	await frames(290) # area card (art15: 4.0 s) + camera blend + fade
 	player.global_position = Vector3(-15, player.global_position.y, 0)
 	await frames(4)
 	var mm: Minimap = wf.minimap

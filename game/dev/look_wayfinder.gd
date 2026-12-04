@@ -81,6 +81,47 @@ func _save(n: String) -> void:
 	var bb: BossBar = _hud().boss_bar
 	print("look_wayfinder %s: shown %s (%s) heading %.1f goal %s inside %s target %s locked %s toast '%s' prompt '%s' bossbar %s frac %.2f lag %.2f guarded %s toast_rect %s" % [n, wf.shown, wf.hide_reason(), wf.heading, wf.minimap.goal_local, wf.minimap.goal_inside, wf.target.get("id", "-"), wf.minimap.locked, _hud().toast_text, _hud().prompt.text if _hud().prompt.visible else "", bb.active, bb.frac, bb.lag, bb.guarded, _toast_rect()])
 
+## art15 P2.1: Teo 1 m inside each nave wall (n, e, s, w), clear of the gaps (stair x -1.5..1.5, door x -2..2,
+## vestry door z -6..-12), for top_wall_*.png: >= 60 % of his box must still show (pixel difference vs Teo hidden).
+const WALLS := [["n", Vector3(-5, 0, -19)], ["e", Vector3(7, 0, -2.5)], ["s", Vector3(-5, 0, 1)], ["w", Vector3(-7, 0, -9)]]
+var _wall_i := 0
+
+func _place_wall() -> void:
+	var p := _player()
+	var w: Vector3 = WALLS[_wall_i][1]
+	p.global_position = Vector3(w.x, p.global_position.y, w.z)
+	p.velocity = Vector3.ZERO
+	_settle()
+
+func _hide_teo(on: bool) -> void:
+	var p := _player()
+	if p and p.body:
+		p.body.visible = not on
+
+## Teo's height on screen in the TOP view: the projected top and bottom of his body's visual AABB.
+func _teo_px() -> void:
+	var p := _player()
+	var cam := get_viewport().get_camera_3d()
+	if p == null or cam == null or p.body == null:
+		return
+	var box := AABB()
+	var first := true
+	for n in p.body.find_children("*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D
+		if not mi.is_visible_in_tree() or mi.mesh == null:
+			continue
+		var bb: AABB = mi.global_transform * mi.get_aabb()
+		if bb.size.length() > 4.0:
+			continue
+		box = bb if first else box.merge(bb)
+		first = false
+	var c := box.get_center()
+	var top := Vector3(c.x, box.end.y, c.z)
+	var bot := Vector3(c.x, box.position.y, c.z)
+	var px := cam.unproject_position(top).distance_to(cam.unproject_position(bot))
+	var cam_d := cam.global_position.distance_to(p.global_position)
+	print("look_wayfinder TOP teo px %.1f (body %.2f m tall, camera %.1f m away, pitch %.0f deg) screen %s" % [px, box.size.y, cam_d, rad_to_deg(asin(clampf((cam.global_position.y - p.global_position.y) / maxf(cam_d, 0.01), -1, 1))), cam.unproject_position(c)])
+
 func _toast_rect() -> String:
 	var t: Control = _hud().toast_plate
 	if not t.visible or t.modulate.a < 0.01:
@@ -190,7 +231,29 @@ func _shoot() -> void:
 		22:
 			_settle()
 			_save("hud_belfry")
-			_next(30 if only == "" else 99, 1)
+			_teo_px()
+			_hide_teo(true)
+			_next(220, 1)
+		220: # art15 P2: the same view with Teo hidden (reference for the wall-visibility ratio)
+			_save("top_open_noteo")
+			_hide_teo(false)
+			_wall_i = 0
+			_place_wall()
+			_next(221, 30)
+		221:
+			_settle()
+			_save("top_wall_" + WALLS[_wall_i][0])
+			_hide_teo(true)
+			_next(222, 1)
+		222:
+			_save("top_wall_%s_noteo" % WALLS[_wall_i][0])
+			_hide_teo(false)
+			_wall_i += 1
+			if _wall_i < WALLS.size():
+				_place_wall()
+				_next(221, 30)
+			else:
+				_next(30 if only == "" else 99, 1)
 		31:
 			var b: Node = _wf().belfry_node()
 			var p := _player()

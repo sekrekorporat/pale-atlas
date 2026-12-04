@@ -34,7 +34,15 @@ static func water(deep := false) -> ShaderMaterial:
 		m.set_shader_parameter("deep", Vector3(0.05, 0.08, 0.1))
 		m.set_shader_parameter("clarity", 0.88)
 		m.set_shader_parameter("ripple", 0.3)
+	else:
+		# art15 P2.2 (belfry_notes.png 2): clear shallow water over the nave's flagstones: straight-down alpha
+		# 0.62 -> 0.40 and scum 0.5 -> 0.2, so the joints read through it from the top-down camera.
+		m.set_shader_parameter("clarity", NAVE_CLARITY)
+		m.set_shader_parameter("scum", NAVE_SCUM)
 	return m
+
+const NAVE_CLARITY := 0.40
+const NAVE_SCUM := 0.2
 
 static func bronze() -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()

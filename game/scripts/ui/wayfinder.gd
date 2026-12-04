@@ -17,7 +17,7 @@ const PLATE := Color(0.08, 0.08, 0.094, 0.62)
 const TEXT := Color(0.909804, 0.894118, 0.854902) # #e8e4da
 const EMBER := Color(0.94902, 0.627451, 0.290196) # #f2a04a
 const NAME_COL := Color(1.0, 0.952941, 0.878431) # #fff3e0
-const CARD_TIME := 3.2
+const CARD_TIME := 4.0 # art15 P3: AreaCard.TOTAL (0.6 in + 2.6 hold + 0.8 out)
 
 ## Current objective {id, label, pos} (empty = none) and the camera heading (degrees, 0 = north, 90 = east).
 var target := {}
@@ -269,6 +269,14 @@ func dialogue_open() -> bool:
 	var box := get_tree().get_first_node_in_group("dialogue_box") as DialogueBox
 	return box != null and box.panel != null and box.panel.visible
 
+## art15 P1d (boss_notes.png 2): the box holds the player (a talk with a focus, or a choice list locking input).
+## A line said in a fight (`say()` while the boss is alive, nobody holding Teo) keeps the minimap and the bar on,
+## like the real games' banter as subtitles over play (automata GUIDE §1 @ 1:21:00).
+func dialogue_holds() -> bool:
+	if not is_instance_valid(player):
+		return false
+	return bool(player.get("input_locked")) or is_instance_valid(player.get("talk_focus"))
+
 ## The living boss (group "boss" with a Health that is not dead), or null.
 func boss() -> Node:
 	for b in get_tree().get_nodes_in_group("boss"):
@@ -306,7 +314,7 @@ func hide_reason() -> String:
 		return "no player"
 	if map_open:
 		return "map"
-	if dialogue_open():
+	if dialogue_open() and (dialogue_holds() or not boss_fighting()):
 		return "dialogue"
 	if menu_open():
 		return "menu"

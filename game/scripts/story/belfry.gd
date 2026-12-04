@@ -177,12 +177,15 @@ func _build_world() -> void:
 	var zone := CameraZone.new()
 	zone.mode = CameraZone.Mode.TOP
 	zone.size = Vector3(23, 6, 22)
-	zone.top_height = 15.0
-	zone.top_back = 6.0
+	# art15 P2.1 (belfry_notes.png 1): the camera half as far away (15 -> 8.5 m up, 6 m back: pitch ~55°, 10.4 m),
+	# so Teo is a small figure (>= 44 px at 720p) and not a dot. Real game: 5.5–7 % of the frame (automata GUIDE §1).
+	zone.top_height = TOP_HEIGHT
+	zone.top_back = TOP_BACK
 	zone.show_floor = false
 	zone.qa_name = "belfry_top"
 	zone.position = Vector3(3, 0, -9)
 	add_child(zone)
+	_build_wet_look()
 	for i in BRAZIERS.size():
 		_make_brazier(i)
 	_make_satchel()
@@ -194,6 +197,64 @@ func _build_world() -> void:
 	for n in get_tree().get_nodes_in_group("cam_fade"):
 		if n is GeometryInstance3D and is_ancestor_of(n):
 			CamFade.register(n as GeometryInstance3D)
+
+const TOP_HEIGHT := 8.5
+const TOP_BACK := 6.0
+## The nave's wet floor rect on XZ (the water plane: x -8..14, z -20..2).
+const WET_RECT := Rect2(-8, -20, 22, 22)
+## Shadowless fill while the view is TOP (P2.5: wall faces p05 >= 0.20, caps >= face + 0.08).
+const TOP_FILL_ENERGY := 0.25
+var wade_rings: WadeRings
+var top_vignette: TopVignette
+var top_fill: DirectionalLight3D
+
+## art15 P2.3–P2.5: wade rings on the flood, a darker band along the inner walls, the TOP-only vignette + fill light.
+func _build_wet_look() -> void:
+	wade_rings = WadeRings.new()
+	wade_rings.name = "WadeRings"
+	wade_rings.water = water
+	wade_rings.rect = WET_RECT
+	wade_rings.dry_y = 0.0
+	add_child(wade_rings)
+	# P2.4: a 0.4 m strip at x0.80 on the water along the four inner walls (children of the water: they drain with it).
+	var band := StandardMaterial3D.new()
+	band.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	band.albedo_color = Color(0, 0, 0, 0.2)
+	band.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	band.disable_fog = true
+	band.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	band.render_priority = 1
+	# water at (3, 0.55, -9), 22 x 22: nave inner faces x -8 / +8, z +2 / -20 -> local x -11 / +5, z +11 / -11
+	for q in [[Vector3(-10.8, 0.01, 0), Vector2(0.4, 22)], [Vector3(4.8, 0.01, 0), Vector2(0.4, 22)],
+			[Vector3(-3, 0.01, 10.8), Vector2(16, 0.4)], [Vector3(-3, 0.01, -10.8), Vector2(16, 0.4)]]:
+		var mi := MeshInstance3D.new()
+		var pm := PlaneMesh.new()
+		pm.size = q[1]
+		mi.mesh = pm
+		mi.material_override = band
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.position = q[0]
+		mi.name = "WallBand"
+		water.add_child(mi)
+	top_vignette = TopVignette.new()
+	top_vignette.name = "TopVignette"
+	add_child(top_vignette)
+	top_fill = DirectionalLight3D.new()
+	top_fill.name = "TopFill"
+	top_fill.rotation_degrees = Vector3(-35, -30, 0) # from the south-south-west, low: lights the faces the camera sees
+	top_fill.light_color = Color(0.86, 0.9, 0.95)
+	top_fill.light_energy = 0.0
+	top_fill.shadow_enabled = false
+	top_fill.light_specular = 0.0
+	top_fill.visible = false
+	add_child(top_fill)
+
+func _update_top_fill(delta: float) -> void:
+	if top_fill == null or player == null:
+		return
+	var want := TOP_FILL_ENERGY if player.cam_mode == CameraZone.Mode.TOP else 0.0
+	top_fill.light_energy = move_toward(top_fill.light_energy, want, delta * TOP_FILL_ENERGY / 0.6)
+	top_fill.visible = top_fill.light_energy > 0.001
 
 func _stair_wall(b: CSGBox3D) -> void:
 	b.add_to_group("cam_fade")
@@ -485,32 +546,12 @@ func _build_ui() -> void:
 
 var _card_ui: CanvasLayer
 
-func _area_card(text: String, boss := false) -> void:
-	# One card at a time: the boss title used to print over the area title.
-	# A boss card (art08, eval 07 SHOULD 5a) is smaller, sits on the top edge (right half) and goes sooner: the boss hangs in the
-	# upper third of the frame when it wakes, right where the area card would print.
+## art15 P3: the area's name as the small lower-right corner card (AreaCard, shared with the hub and the Downs).
+## The boss's name card is gone: the boss bar names him (art14 P3), and a scene without the HUD shows no name.
+func _area_card(text: String) -> void:
 	if _card_ui != null and is_instance_valid(_card_ui):
 		_card_ui.queue_free()
-	var ui := CanvasLayer.new()
-	ui.layer = 6
-	add_child(ui)
-	_card_ui = ui
-	var l := Label.new()
-	l.text = text
-	l.name = "Card"
-	# area: upper third, off Teo and off the dialogue box (eval 06 SHOULD 5); boss: top edge, right of the controls plate
-	l.position = Vector2(680, 22) if boss else Vector2(0, 150)
-	l.size = Vector2(580, 44) if boss else Vector2(1280, 60)
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.add_theme_font_size_override("font_size", 28 if boss else 40)
-	l.add_theme_color_override("font_color", Color(0.93, 0.92, 0.88))
-	l.add_theme_color_override("font_outline_color", Color(0.1, 0.1, 0.12))
-	l.add_theme_constant_override("outline_size", 8)
-	ui.add_child(l)
-	var t := create_tween()
-	t.tween_interval(1.4 if boss else 2.0)
-	t.tween_property(l, "modulate:a", 0.0, 0.9 if boss else 1.2)
-	t.tween_callback(ui.queue_free)
+	_card_ui = AreaCard.show(self, text)
 
 func say(id: String, once := true) -> void:
 	if once and _said.has(id):
@@ -643,10 +684,7 @@ func start_boss() -> void:
 	moth.defeated.connect(_on_moth_down)
 	if player:
 		player.spawn_point = Vector3(0, 1, CHAMBER_Z - 1.0)
-	# art14 P3: the boss bar (SIDE a, group "boss_bar") carries his name, like the real games; the corner card only
-	# shows when there is no bar (a scene without the HUD).
-	if get_tree().get_first_node_in_group("boss_bar") == null:
-		_area_card("The Cantor", true)
+	# art14 P3 / art15 P3: the boss bar (SIDE a, group "boss_bar") carries his name, like the real games; no name card.
 	BelfrySet.boss_light(self)
 	_fight_camera(true)
 	say("boss")
@@ -661,9 +699,15 @@ func start_boss() -> void:
 
 const INTRO_HOLD := 7.0
 
+var _qa_free_said := false
+
 func _release_intro() -> void:
 	if is_instance_valid(moth) and not collapsed:
 		moth.hold = false
+		# art15 P1e (QA14-05): shot_web.py waits for this console line before fight.png (qa runs only, once)
+		if not _qa_free_said and (Arena._qa_flag("boss") or Arena._qa_flag("moth")):
+			_qa_free_said = true
+			print("QA boss: free")
 
 func _on_moth_phase(p: int) -> void:
 	if p == 2:
@@ -814,6 +858,7 @@ func _process(_delta: float) -> void:
 		return
 	update_pier_fade(_delta)
 	update_nave_fade(_delta)
+	_update_top_fill(_delta)
 	var u := nearest_use() if end_card == null else ""
 	prompt.visible = u != "" and not _dialogue_busy()
 	prompt.text = "[F]  pick up the satchel" if u == "satchel" else "[F]  light the brazier (%s)" % (MARKS[int(u.substr(7))] if u.begins_with("brazier") else "")

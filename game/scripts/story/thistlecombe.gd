@@ -220,25 +220,9 @@ func _build_ui() -> void:
 	ui.add_child(quest_log)
 	_refresh_log()
 
+## art15 P3: small lower-right corner card (AreaCard), same as the Downs and the Belfry.
 func _area_card(text: String) -> void:
-	var ui := CanvasLayer.new()
-	ui.layer = 6
-	ui.add_to_group("area_card") # the wayfinder hides while a card shows
-	add_child(ui)
-	var l := Label.new()
-	l.text = text
-	l.position = Vector2(0, 150) # upper third: off Teo and off the dialogue box (eval 06 SHOULD 5)
-	l.size = Vector2(1280, 60)
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.add_theme_font_size_override("font_size", 40)
-	l.add_theme_color_override("font_color", Color(0.97, 0.95, 0.9))
-	l.add_theme_color_override("font_outline_color", Color(0.08, 0.08, 0.1))
-	l.add_theme_constant_override("outline_size", 8)
-	ui.add_child(l)
-	var t := create_tween()
-	t.tween_interval(2.0)
-	t.tween_property(l, "modulate:a", 0.0, 1.2)
-	t.tween_callback(ui.queue_free)
+	AreaCard.show(self, text)
 
 ## Quest log lines: they live in Wayfinder.quest_lines() since art13 (the HUD shows them on every scene); kept here
 ## as a wrapper for older callers (belfry_test).

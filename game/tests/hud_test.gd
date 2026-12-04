@@ -35,7 +35,7 @@ func _ready() -> void:
 	var hud := hub_scene.get_node("HUD")
 	await frames(3)
 	check("HUD in group hud with toast()", hud.is_in_group("hud") and hud.has_method("toast"))
-	await secs(4.0) # past the area card and the quest snapshot
+	await secs(4.8) # past the area card (art15: 4.0 s) and the quest snapshot
 	var wf: Wayfinder = hud.wayfinder
 	player.global_position = Vector3(0, player.global_position.y, 4)
 
@@ -138,6 +138,38 @@ func _ready() -> void:
 	hud.toast_queue.clear()
 	hud.toast_t = -1.0
 
+	# --- art15 P2.6: the minimap is a room plan at 4 px/m in the Belfry, 2 px/m in the hub and on the Downs ---
+	check("P2.6: minimap scale 4 px/m in the Belfry, 2 in the hub and the Downs (hub now %.1f)" % wf.minimap.ppm(), Minimap.px_per_m("belfry") == 4.0 and Minimap.px_per_m("hub") == 2.0 and Minimap.px_per_m("downs") == 2.0 and wf.minimap.ppm() == 2.0)
+	check("P2.6: nave 23 m -> 92 px at the Belfry scale", is_equal_approx(Minimap.to_map(Vector2(23, 0), 0.0, Minimap.px_per_m("belfry")).x, 92.0))
+
+	# --- art15 P1i (QA14-10, QA14-12): no stale "Quest updated" toasts ---
+	hud.toast("Quest updated: Climb to the bell chamber")
+	hud.toast("Quest complete: Climb to the bell chamber")
+	check("P1i: 'complete' queued drops the queued 'updated' of the same quest (%s)" % [hud.toast_queue], not hud.toast_queue.has("Quest updated: Climb to the bell chamber") and hud.toast_queue.has("Quest complete: Climb to the bell chamber"))
+	hud.toast_queue.clear()
+	hud.toast_t = -1.0
+	hud.toast("Quest updated: A line that is not open here")
+	await frames(3)
+	check("P1i: an 'updated' toast whose line is no longer open is skipped", hud.toast_text != "Quest updated: A line that is not open here" and not hud.toast_queue.has("Quest updated: A line that is not open here"))
+	hud.toast_queue.clear()
+	hud.toast_t = -1.0
+
+	# --- art15 P1h (QA14-08): nothing of play shows with the pause card up ---
+	var bh := DialogueBox.say(get_tree(), [["Oona", "under the card"]])
+	await frames(3)
+	hud.open_menu()
+	await frames(3)
+	var dl := get_tree().get_first_node_in_group("dialogue_box") as CanvasLayer
+	check("P1h: pause card up -> the dialogue box layer is hidden", hud.is_menu_open() and dl != null and not dl.visible)
+	hud.resume()
+	await frames(3)
+	check("P1h: card closed -> the dialogue box is back as it was", dl != null and dl.visible and bh.panel.visible)
+	bh.queue.clear()
+	bh._next()
+	await secs(0.4)
+	hud.toast_queue.clear()
+	hud.toast_t = -1.0
+
 	# --- prompts: once per save, one line at the bottom centre ---
 	check("prompt queued once", hud.tip("lock") and not hud.tip("lock"))
 	await frames(3)
@@ -185,6 +217,13 @@ func _ready() -> void:
 	await frames(2)
 	check("guarded -> fill at 55 % alpha (flag)", bb.guarded)
 	h.invulnerable = false
+	# art15 P1d: a line said in the fight (boss alive, nobody holding Teo) keeps the bar and the minimap on
+	var bl := DialogueBox.say(get_tree(), [["Teo", "fight line"]])
+	await secs(0.5)
+	check("P1d: boss alive + a line open -> minimap and boss bar both still on (hide '%s')" % wf.hide_reason(), wf.shown and mm.modulate.a > 0.95 and bb.visible and bb.modulate.a > 0.95)
+	bl.queue.clear()
+	bl._next()
+	await secs(0.3)
 	# art15 P1g: with the boss alive and let go the rest-point button is disabled and does nothing
 	player.health.hp = 10.0
 	var before := player.global_position

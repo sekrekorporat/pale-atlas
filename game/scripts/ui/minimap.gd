@@ -16,6 +16,14 @@ extends Control
 const SIZE := 170.0
 const MARGIN := 20.0
 const PX_PER_M := 2.0
+## art15 P2.6: the Belfry is drawn as a room plan at 4 px/m (nave 23 m -> 92 px; the real games turn the minimap
+## into a room schematic indoors: automata GUIDE §3); the hub and the Downs stay at 2 px/m.
+const PX_PER_M_BELFRY := 4.0
+static func px_per_m(key: String) -> float:
+	return PX_PER_M_BELFRY if key == "belfry" else PX_PER_M
+
+func ppm() -> float:
+	return px_per_m(_key())
 const PAPER := Color(0.913725, 0.894118, 0.839216, 0.86) # #e9e4d6 @ 0.86
 const INK := Color(0.227451, 0.219608, 0.2) # #3a3833
 const EMBER := Color(0.94902, 0.627451, 0.290196) # #f2a04a
@@ -73,8 +81,8 @@ func _ready() -> void:
 # ---------- maths (static, tested headless) ----------
 
 ## A world offset on XZ (metres, from Teo) to minimap pixels from the centre, heading-up.
-static func to_map(d: Vector2, head_deg: float) -> Vector2:
-	return (d * PX_PER_M).rotated(-deg_to_rad(head_deg))
+static func to_map(d: Vector2, head_deg: float, scale := PX_PER_M) -> Vector2:
+	return (d * scale).rotated(-deg_to_rad(head_deg))
 
 ## Clamp a point (pixels from the centre) into the square inset px inside the frame along the ray from the centre.
 ## Returns [point, inside].
@@ -110,7 +118,7 @@ func _key() -> String:
 func _pt(w: Vector2) -> Vector2:
 	var p := _player()
 	var me := Vector2(p.global_position.x, p.global_position.z) if p else Vector2.ZERO
-	return Vector2(SIZE, SIZE) * 0.5 + to_map(w - me, heading)
+	return Vector2(SIZE, SIZE) * 0.5 + to_map(w - me, heading, ppm())
 
 func _line(a: Vector2, b: Vector2, col: Color, dashed := false, w := 1.5) -> void:
 	var pa := _pt(a)
@@ -176,7 +184,7 @@ func _draw() -> void:
 func _draw_hub(ink: Color) -> void:
 	for h in ThistlecombeSet.HOUSES:
 		_house(h[1], float(h[2]), ink)
-	draw_arc(_pt(Vector2.ZERO), WELL_R * PX_PER_M, 0.0, TAU, 14, ink, 1.5, true)
+	draw_arc(_pt(Vector2.ZERO), WELL_R * ppm(), 0.0, TAU, 14, ink, 1.5, true)
 	_line(HUB_ROAD[0], HUB_ROAD[1], ink, true)
 	for seg in HUB_FENCE:
 		_line(seg[0], seg[1], ink)
@@ -216,8 +224,8 @@ func _draw_belfry(ink: Color) -> void:
 		var p: Vector3 = BELFRY_BRAZIERS[i]
 		var c := _pt(Vector2(p.x, p.z))
 		var on: bool = lit[i] if i < lit.size() else false
-		draw_circle(c, 3.0, EMBER if on else ink)
-		draw_string(_bold, c + Vector2(5, 4), MARKS[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 10, EMBER.darkened(0.25) if on else ink)
+		draw_circle(c, 4.5, EMBER if on else ink) # art15 P2.6: marks >= 9 px at 4 px/m
+		draw_string(_bold, c + Vector2(7, 5), MARKS[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, EMBER.darkened(0.25) if on else ink)
 
 func _draw_goal() -> void:
 	var t: Dictionary = wayfinder.target if wayfinder else {}
@@ -226,7 +234,7 @@ func _draw_goal() -> void:
 		goal_inside = true
 		return
 	var tp: Vector3 = t["pos"]
-	var off := to_map(Vector2(tp.x - p.global_position.x, tp.z - p.global_position.z), heading)
+	var off := to_map(Vector2(tp.x - p.global_position.x, tp.z - p.global_position.z), heading, ppm())
 	var cl: Array = clamp_square(off, GOAL_INSET + 6.0)
 	goal_inside = cl[1]
 	var centre := Vector2(SIZE, SIZE) * 0.5
