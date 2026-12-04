@@ -313,6 +313,46 @@ func press(action: String) -> void:
 					model.play("Jump_Start", 0.05, 1.2, JUMP_START_FROM, true)
 					_oneshot_t = 0.22
 
+## Dialogue two-shot (art04, eval 03 SHOULD 2): while an Npc talks with Teo, the orbit camera swings to an
+## over-the-shoulder angle and moves in, so Teo no longer hides the speaker; it goes back when the talk ends.
+var talk_focus: Node3D
+var _talk_side := 0.0
+var _talk_return := 0.0
+var _talk_before := Vector3.ZERO # yaw, pitch, arm length before the talk
+const TALK_ANGLE := 0.85
+const TALK_ARM := 2.9
+const TALK_PITCH := -0.16
+
+func set_talk_focus(n: Node3D) -> void:
+	if n == talk_focus:
+		return
+	if n != null and not is_instance_valid(talk_focus) and _talk_return <= 0.0:
+		_talk_before = Vector3(cam_yaw.rotation.y, cam_pitch.rotation.x, arm.spring_length if arm else 4.5)
+		_talk_side = 0.0
+	if n == null and talk_focus != null:
+		_talk_return = 0.9
+	talk_focus = n
+
+func _talk_camera(delta: float) -> void:
+	var r := clampf(3.5 * delta, 0.0, 1.0)
+	if is_instance_valid(talk_focus) and cam_mode == CameraZone.Mode.ORBIT and not is_instance_valid(lock_target):
+		var to := talk_focus.global_position - global_position
+		to.y = 0.0
+		if to.length() > 0.3 and Vector2(velocity.x, velocity.z).length() < 1.0:
+			var base := atan2(-to.x, -to.z)
+			if _talk_side == 0.0: # swing to whichever side the camera is already on
+				_talk_side = 1.0 if angle_difference(base, cam_yaw.rotation.y) >= 0.0 else -1.0
+			cam_yaw.rotation.y = lerp_angle(cam_yaw.rotation.y, base + _talk_side * TALK_ANGLE, r)
+			cam_pitch.rotation.x = lerpf(cam_pitch.rotation.x, TALK_PITCH, r)
+			if arm:
+				arm.spring_length = lerpf(arm.spring_length, TALK_ARM, r)
+	elif _talk_return > 0.0:
+		_talk_return -= delta
+		if cam_mode == CameraZone.Mode.ORBIT and not is_instance_valid(lock_target):
+			cam_pitch.rotation.x = lerpf(cam_pitch.rotation.x, _talk_before.y, r)
+		if arm:
+			arm.spring_length = lerpf(arm.spring_length, _talk_before.z, r) if _talk_return > 0.0 else _talk_before.z
+
 func _turn_camera(yaw: float, pitch: float) -> void:
 	cam_yaw.rotation.y += yaw
 	cam_pitch.rotation.x = clampf(cam_pitch.rotation.x + pitch, pitch_min, pitch_max)
@@ -874,6 +914,7 @@ func _update_camera(delta: float) -> void:
 			var want_yaw := atan2(-to.x, -to.z)
 			cam_yaw.rotation.y = lerp_angle(cam_yaw.rotation.y, want_yaw, clampf(6.0 * delta, 0.0, 1.0))
 			cam_pitch.rotation.x = lerpf(cam_pitch.rotation.x, -0.38, clampf(3.0 * delta, 0.0, 1.0))
+	_talk_camera(delta)
 	# Shake decays in real time so hit-stop doesn't freeze it.
 	shake = maxf(shake - delta * 1.6, 0.0)
 	if view_cam:

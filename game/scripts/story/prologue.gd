@@ -119,15 +119,7 @@ func _place_mirela() -> void:
 		coat.mesh = cm
 		coat.position.y = 0.85
 		m.add_child(coat)
-	var tag := Label3D.new()
-	tag.text = "Mirela"
-	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	tag.font_size = 32
-	tag.pixel_size = 0.01
-	tag.outline_size = 6
-	tag.position.y = 2.0
-	tag.modulate = Color(1, 0.85, 0.65)
-	m.add_child(tag)
+	m.add_child(NameTag.make("Mirela", 2.0, Color(0.2, 0.16, 0.12)))
 
 func beat(id: String) -> void:
 	if done.has(id) or not LINES.has(id):

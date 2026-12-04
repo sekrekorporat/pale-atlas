@@ -119,6 +119,13 @@ func _process(delta: float) -> void:
 		_in_conversation = true
 	elif box == null or not box.panel.visible:
 		_in_conversation = false
+	# Tell Teo's camera who he is talking to (two-shot), and let go when the box closes.
+	if _player is Player:
+		var pl := _player as Player
+		if _in_conversation and pl.talk_focus == null:
+			pl.set_talk_focus(self)
+		elif not _in_conversation and pl.talk_focus == self:
+			pl.set_talk_focus(null)
 	if _in_conversation and _player:
 		face(_player.global_position)
 	elif near > LOOK_RANGE:

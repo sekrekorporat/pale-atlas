@@ -102,7 +102,15 @@ Still open: by-eye tuning on a real GPU (SwiftShader runs ~2 fps). Skeletal anim
         a lone light attack hands control back sooner; scarf tucks in during the roll. Open: sitting villagers,
         blink, children's limb proportions, triangle counts above the 15k target (16.8k–18.9k).
   - [ ] A4–A6 Scenery: field, hub, Belfry with PBR materials and set dressing. [ ] A7 lighting/atmosphere/post.
-  - [ ] A8 Enemies as models. [ ] A9 VFX + UI. [ ] A10 perf + polish + proof.
+  - [x] A8 Enemies as models (iteration 4, run art04; done before the scenery on Parvez's order of work):
+        Chalk Hare, Smudge and Choir Moth are our own code-built models (`PaleMesh`) in a drawn style (chalk
+        white, boiling ink outline, pencil hatching: `pale_chalk` / `pale_hull` / `pale_wing` shaders), posed
+        from the AI state; pink telegraph, white hit flash and a burn-away death on every one; the Moth's eight
+        wing eye-spots close as its health drops; hitboxes and AI unchanged (`tests/enemy_test.tscn`).
+        Also: dialogue two-shot camera (`Player.set_talk_focus`), name tags that fade near Teo and in dialogue
+        (`NameTag`). Open: the Moth's ground telegraphs and glyph shots are still the old flat shapes (A9);
+        enemies have no sound of their own.
+  - [ ] A9 VFX + UI. [ ] A10 perf + polish + proof.
 - Music track (see docs/MUSIC.md): original, composed in code (MIDI via `mido`) and rendered with FluidSynth + a free
   soundfont, or synthesized. Adaptive layers per area (quiet / full / vocal-like). Cues: title, Thistlecombe,
   Saltgrass Downs, Drowned Belfry, Choir Moth boss, chapter end.

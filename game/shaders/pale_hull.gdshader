@@ -29,6 +29,7 @@ void fragment() {
 	if (dissolve > 0.0 && bn < dissolve * 1.25 - 0.12) {
 		discard;
 	}
-	vec3 col = mix(ink, tell_color * 1.7, clamp(tell, 0.0, 1.0));
+	// The line itself turns a deep pink (kept below white so it still reads as a line on the pale ground).
+	vec3 col = mix(ink, tell_color * vec3(0.95, 0.45, 0.7), clamp(tell, 0.0, 1.0));
 	ALBEDO = mix(col, vec3(1.6), clamp(flash, 0.0, 1.0) * 0.5);
 }

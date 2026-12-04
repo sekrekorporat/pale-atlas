@@ -102,6 +102,26 @@ func _ready() -> void:
 	check("she has turned to face Teo", _yaw_error(mirela, player.global_position) < 15.0)
 	var to_her := mirela.global_position - player.global_position
 	check("Teo has turned to her", absf(rad_to_deg(angle_difference(player.body.global_rotation.y, atan2(to_her.x, to_her.z)))) < 15.0)
+	# --- two-shot camera (art04): off to one side and closer, both of them in frame, name tag out of the way ---
+	var cam := player.camera
+	var cam_fwd := -cam.global_transform.basis.z
+	var off := absf(rad_to_deg(angle_difference(atan2(cam_fwd.x, cam_fwd.z), atan2(to_her.x, to_her.z))))
+	print("     two-shot: camera %.0f deg off the Teo-Mirela line, arm %.2f m" % [off, player.arm.spring_length])
+	check("camera swings off the line between them (two-shot)", off > 25.0 and off < 80.0)
+	check("camera moves in for the talk", player.arm.spring_length < 3.6)
+	var vp := get_viewport().get_visible_rect().size
+	var ok_frame := true
+	for p: Vector3 in [player.global_position + Vector3(0, 0.6, 0), mirela.global_position + Vector3(0, 1.5, 0)]:
+		var sp := cam.unproject_position(p)
+		ok_frame = ok_frame and not cam.is_position_behind(p) and sp.x > vp.x * 0.05 and sp.x < vp.x * 0.95 and sp.y > 0.0 and sp.y < vp.y
+	check("Teo and Mirela are both in frame", ok_frame)
+	var s_teo := cam.unproject_position(player.global_position + Vector3(0, 0.6, 0))
+	var s_her := cam.unproject_position(mirela.global_position + Vector3(0, 1.5, 0))
+	check("and she is not behind his head", absf(s_teo.x - s_her.x) > vp.x * 0.1)
+	var tags := mirela.get_parent().find_children("*", "NameTag", true, false)
+	check("Mirela has a name tag", tags.size() == 1)
+	if tags.size() == 1:
+		check("the name tag is hidden while she talks", not (tags[0] as NameTag).visible)
 	var guard := 0
 	while box.panel.visible and box.current_speaker != "Teo" and guard < 40:
 		box._next()
@@ -119,6 +139,9 @@ func _ready() -> void:
 	player.global_position = mirela.global_position + Vector3(30, 1, 30)
 	await _wait(90)
 	check("after he leaves she turns back to her spot", absf(angle_difference(mirela.global_rotation.y, home)) < deg_to_rad(12))
+	check("camera is back at its normal distance", absf(player.arm.spring_length - 5.0) < 0.05 and player.talk_focus == null)
+	if tags.size() == 1:
+		check("the name tag shows again from a distance", (tags[0] as NameTag).visible and (tags[0] as NameTag).modulate.a > 0.5)
 	check("and stops looking", absf(mirela.look.yaw) < deg_to_rad(6))
 
 	# --- children: each one talks on their own line ---

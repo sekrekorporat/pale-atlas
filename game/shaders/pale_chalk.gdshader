@@ -83,7 +83,7 @@ void fragment() {
 	// soft drawn shade so the form still reads between the lines
 	col *= mix(0.86, 1.0, smoothstep(-0.6, 0.5, s));
 	float pulse = 0.6 + 0.4 * sin(TIME * 24.0);
-	col = mix(col, tell_color * (1.1 + pulse), clamp(tell, 0.0, 1.0) * (0.3 + 0.7 * inkv));
+	col = mix(col, tell_color * mix(1.1 + pulse, 0.75 + 0.4 * pulse, inkv), clamp(tell, 0.0, 1.0) * (0.34 + 0.66 * inkv));
 	col = mix(col, vec3(1.9, 1.85, 1.7), clamp(flash, 0.0, 1.0));
 	if (dissolve > 0.0) {
 		float e = 1.0 - smoothstep(d, d + 0.13, bn);

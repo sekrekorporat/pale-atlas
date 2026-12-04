@@ -1,5 +1,39 @@
 # PALE ATLAS — handoff (newest session on top)
 
+## Session art04 — ART loop iteration 4, "The Pale-born" (4 Dec 10:33–, developer run)
+Loop files: `/work/pale-atlas-ops/loop/iter_04/{plan,dev}.md`, web shots in `iter_04/shots/`, native close-ups in
+`iter_04/native/en_*.png`. Answers eval 03 (33/50): SHOULD 1 (enemies), 2 (dialogue camera), 3 (name tags).
+- **Enemies are models now, all our own, built in code.** `scripts/enemies/pale_mesh.gd` (class `PaleMesh`):
+  `loft(rings, seg, sub)` = a tube along a Catmull-Rom curve (ring = `[centre, half-width, half-height, ink]`),
+  `ellipsoid()`, `membrane(lead, trail)` for wings, `commit()` → ArrayMesh. Vertex colour red = ink amount.
+- **Shaders** (`game/shaders/pale_*.gdshader`, unshaded): `pale_chalk` body (hatching in shade, ink rim, dry-brush
+  `dry`, `bands`), `pale_hull` boiling outline (`next_pass`, inverted hull), `pale_wing` (veins, up to three
+  eye-spots per wing with `eye_open`, flap `bend`). All share `tell` / `flash` / `dissolve` / `seed`.
+- **`Enemy`** (`enemy.gd`): `chalk(params, outline)` makes a tracked material, `track(m)` registers any other,
+  `part(parent, mesh, pos, mat)` puts a mesh on a joint. `_physics_process` pushes `tell` and `flash` to every
+  material; `_on_died` runs `set_dissolve` 0→1 in `DISSOLVE_TIME` (0.55 s) and then frees the node. AI, damage
+  numbers and hitboxes are untouched.
+- **Chalk Hare**: torso, head, two ears, two forelegs, ONE hind leg + an ink scribble where the other should be;
+  `_process` poses hop / wind-up crouch (ears flat) / lunge stretch / sit-up. **Smudge**: wobbling ink core, nine
+  dry-brush strokes orbiting (faster before it fires), three drips. **Choir Moth**: banded body, feather antennae,
+  six legs, four wing membranes on two flap joints, eight eye-spots (`eye_open`, `open_eye_count()`) that blink and
+  close for good as health drops.
+- **Dialogue two-shot** (`player.gd`): `set_talk_focus(node)`; while set (orbit camera, no lock-on, Teo standing)
+  the camera eases to 0.85 rad off the Teo→speaker line on the side it was already on, pitch −0.16, arm 5.0 → 2.9 m,
+  and returns pitch + arm in 0.9 s after. `Npc._process` sets and clears it for its own conversation.
+- **Name tags** (`scripts/ui/name_tag.gd`, class `NameTag`, `NameTag.make(text, height)`): smaller, depth-tested,
+  fade out inside 3.4–5 m of Teo and whenever the dialogue box is open. Used in the hub and for field Mirela.
+- Tests: new `tests/enemy_test.tscn` (25 checks); `npc_test` gained the two-shot and name-tag checks.
+  `tools/assets/look.sh <out> enemies` renders the close-ups (`game/dev/look_enemies.gd`).
+- **Known gaps**: glyph shots, lane/ring telegraphs and the Moth's shockwaves are still the old flat shapes;
+  the hare's gait is posed parts, not a rig (fine at game distance, stiff in a close-up); enemies make no sound;
+  budget housekeeping from eval 03 SHOULD 4 (decimate the cast) and children's proportions are iteration 5.
+- Note for the next run: the machine was rebuilt at 10:33 on 4 Dec; `godot` and Xvfb were missing until
+  `~/.setup.sh` ran again. If `godot` is "not found", link `/work/godot/bin/Godot_v4.7.2-stable_linux.arm64` to
+  `/usr/local/bin/godot` and `apt-get install -y xvfb libgl1-mesa-dri`.
+SHIPLINE
+- Next (PLAN.md): 5 = character polish (decimate, faces, blink, children), 6–7 = music.
+
 ## Session art03 — ART loop iteration 3, "People" (4 Dec 09:21–10:30, developer run)
 Loop files: `/work/pale-atlas-ops/loop/iter_03/{plan,dev}.md`, web shots in `iter_03/shots/`, native look shots in
 `iter_03/native/pp_*.png`. Order of work follows Parvez (msg 36502: characters first, then music): PLAN.md re-priority.

@@ -171,13 +171,8 @@ func _make_npc(npc_name: String, pos: Vector3, c: Color) -> void:
 			body.use_collision = true
 			body.material = _mat(c.lightened(k * 0.15))
 			n.add_child(body)
-	var tag := Label3D.new()
-	tag.text = npc_name
-	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	tag.position = Vector3(0.45 if npc_name == "Children" else 0.0, 2.05 if npc_name != "Children" else 1.6, 0)
-	tag.font_size = 30
-	tag.outline_size = 6
-	tag.modulate = Color(0.15, 0.15, 0.17, 0.7)
+	var tag := NameTag.make(npc_name, 2.05 if npc_name != "Children" else 1.6)
+	tag.position.x = 0.45 if npc_name == "Children" else 0.0
 	n.add_child(tag)
 	npcs[npc_name] = n
 

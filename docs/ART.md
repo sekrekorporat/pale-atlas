@@ -26,7 +26,8 @@ quiet; where a waystone burns, colour comes back warm. Two lights only matter: *
 - Clothes are generated shells over the body (`tools/assets/build_character.py`): layered, practical travelling
   clothes, late-pre-industrial countryside. Cloth is matte (roughness ≥ 0.85), leather semi-gloss (≈ 0.5), metal
   only on tools. No armour plates, no capes yet (no cloth sim on web).
-- Budget: target ≤ 15k triangles per character, textures ≤ 1K (skin albedo/normal/roughness), garments = one PBR
+- Budget: **≤ 20k triangles for the named cast** (Teo, Mirela, Oona, Pip, Wren: hair, brows and eyes included;
+  aim for 15k when a character is rebuilt), **≤ 15k for enemies and crowd people**; textures ≤ 1K (skin albedo/normal/roughness), garments = one PBR
   colour × an own tiling detail map (twill weave for cloth, grain for leather: `tools/assets/make_details.py`).
 - Props follow bones through `Humanoid.attach(bone)`: wickblade in `hand_r`, courier lantern on `pelvis`.
   The wickblade is 0.96 m long and lives in a leather scabbard slung steeply across the back (grip over the right
@@ -81,6 +82,30 @@ quiet; where a waystone burns, colour comes back warm. Two lights only matter: *
   the ground stays as the hit-area cue.
 - Secondary motion: Teo's scarf tail is a 7-point verlet chain (`scripts/actors/scarf.gd`). Use the same trick for
   other dangling cloth (Mirela's shawl ends, banners) instead of a cloth solver.
+
+## The Pale-born (iteration 4)
+Enemies are **drawings that stood up**: chalk-white bodies with a black ink line, pencil hatching where the form
+turns away from the light, and an outline that "boils" (re-drawn about 8 times a second, like hand animation).
+They carry no colour of their own, so the only colour on them is information: **pink = it is about to hit you**,
+white flash = you hit it, orange ember edge = it is burning away.
+- All three are our own models, built in code (`game/scripts/enemies/pale_mesh.gd`, class `PaleMesh`: tubes lofted
+  along curves, ellipsoids, wing membranes; vertex colour red = how much ink). No downloaded meshes or textures.
+- Shaders (unshaded, so they look the same in every light): `shaders/pale_chalk.gdshader` (body), `pale_hull`
+  (outline, an inverted hull as `next_pass`), `pale_wing` (veins, eye-spots, flap bend), shared noise in
+  `pale_noise.gdshaderinc`. Every one takes `tell`, `flash` and `dissolve` (0..1); `Enemy` drives them.
+- Parts sit on joints (MeshInstance3D at the pivot) and are posed in code from the AI state: no skeleton needed.
+
+| | Chalk Hare | Smudge | Choir Moth (boss) |
+|---|---|---|---|
+| Idea | a hare someone stopped drawing: **three legs**, the fourth only a scribbled outline | a blot of spilt ink with dry brush strokes orbiting it | a moth whose four wings carry **eight eye-spots** |
+| Size (measured) | ear tips at ≈ 1.1 m | ≈ 2 m across with its strokes, floats at 1.3 m | wingspan ≈ 7 m |
+| Triangles | 3,000 | 5,368 | 3,764 |
+| Tell | crouches, ears flat back, turns pink | core swells, strokes spin 2.4× faster, pink | wings and irises flush pink |
+| Reads its health | – | – | an eye-spot closes for every eighth of health lost and stays shut |
+| Death | burns away from noise with an ember edge in 0.55 s (all three) | | |
+
+Check them up close with `tools/assets/look.sh <out> enemies` (`game/dev/look_enemies.gd`); `tests/enemy_test.tscn`
+holds the counts and behaviours above.
 
 ## Scenery (iterations 4–6)
 - Real-world scale: doors 2.1 m, steps 0.18 m, a waystone 2.6 m. Poly Haven / ambientCG CC0 PBR sets at 1K, tiled
