@@ -33,6 +33,9 @@ const BEDS := {
 const LAYER_DB := {"a": 0.0, "b": -6.0}
 const STINGERS := {"bell": "sting_bell.ogg", "shimmer": "sting_shimmer.ogg"}
 const STINGER_DB := {"bell": 0.0, "shimmer": -2.0}
+## Stingers that must cut through the score dip the Music bus: id -> [seconds, dB] (Music.duck_for; round 13: the bell
+## sat ~4.6 LU under the boss cue at the phase change).
+const STINGER_DUCK := {"bell": [2.5, -6.0]}
 const SCENE_AREAS := {
 	"main": "downs", "field": "downs", "saltgrass": "downs",
 	"thistlecombe": "hub", "hub": "hub",
@@ -149,6 +152,11 @@ func set_area(a: String) -> void:
 				p.play(0.0 if first else randf() * maxf(0.0, s.get_length() - 1.0))
 			first = false
 			_fade(p, _target(l), FADE, false)
+	# one line per area change, so a web shot's log proves a bed really started (MEVAL 12 SHOULD 4)
+	var files := PackedStringArray()
+	for l in _set:
+		files.append(_set[l].stream.resource_path.get_file())
+	print("Ambience: %s (%s)" % [a if a != "" else "none", ", ".join(files) if files.size() > 0 else "no bed"])
 	bed_changed.emit(a)
 
 
@@ -185,6 +193,10 @@ func play_stinger(id: String) -> bool:
 		p.play()
 	else: # headless: no mixing, free it after its length so tests see the same life cycle
 		get_tree().create_timer(maxf(0.1, s.get_length())).timeout.connect(_drop_stinger.bind(p))
+	if STINGER_DUCK.has(id):
+		var m = get_node_or_null("/root/Music")
+		if m != null and m.has_method("duck_for"):
+			m.duck_for(float(STINGER_DUCK[id][0]), float(STINGER_DUCK[id][1]))
 	stinger_played.emit(id)
 	return true
 

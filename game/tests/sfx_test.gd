@@ -1,0 +1,180 @@
+## Headless test of the Sfx autoload (art loop 13, side b, spec 13 B2):
+##   1. bus "SFX" -> Master at BUS_DB, a pool of exactly POOL voices
+##   2. every listed file that ships loads as an AudioStream (and every id that ships has all its files)
+##   3. the pool never grows past POOL however many sounds are asked for at once
+##   4. a missing file / folder = silent: play() returns false, no error, nothing counted
+##   5. headless never calls AudioStreamPlayer.play() (play_calls stays 0)
+##   6. the real game (main.tscn, arena off): light / heavy / dodge / magic / a hit on an enemy / a hit on Teo / an enemy
+##      burning away / running on the floor each ask for their sound, only by listening (no game script calls Sfx);
+##      footsteps never come closer than STEP_MIN_GAP and not while standing still.
+## Ids whose files did not ship get a stand-in stream for part 3 and 6, so the wiring is tested either way.
+extends Node
+
+var fails := 0
+var heard: Array[String] = []
+
+func _ready() -> void:
+	await get_tree().process_frame
+	await run()
+	print("PASS" if fails == 0 else "FAIL (%d)" % fails)
+	get_tree().quit(0 if fails == 0 else 1)
+
+func check(cond: bool, what: String) -> void:
+	print(("ok   " if cond else "FAIL ") + what)
+	if not cond:
+		fails += 1
+
+func wait(sec: float) -> void:
+	var t := 0.0
+	var frames := 0
+	while t < sec and frames < 4000:
+		await get_tree().physics_frame
+		frames += 1
+		t += 1.0 / Engine.physics_ticks_per_second
+
+func stand_in() -> AudioStreamWAV:
+	var w := AudioStreamWAV.new()
+	w.format = AudioStreamWAV.FORMAT_16_BITS
+	w.mix_rate = 44100
+	var d := PackedByteArray()
+	d.resize(44100) # 0.5 s of silence
+	w.data = d
+	return w
+
+func run() -> void:
+	var sfx := get_node_or_null("/root/Sfx")
+	check(sfx != null, "autoload Sfx is there")
+	if sfx == null:
+		return
+	# 1
+	var bi := AudioServer.get_bus_index(sfx.BUS)
+	check(bi >= 0, "bus %s exists" % sfx.BUS)
+	check(bi >= 0 and AudioServer.get_bus_send(bi) == &"Master", "SFX bus sends to Master")
+	check(bi >= 0 and is_equal_approx(AudioServer.get_bus_volume_db(bi), sfx.BUS_DB), "SFX bus at %.1f dB" % sfx.BUS_DB)
+	check(sfx.voices() == sfx.POOL and sfx.POOL == 8, "pool of 8 voices (%d)" % sfx.voices())
+	# 2
+	var shipped := []
+	for id in sfx.SOUNDS:
+		var n_ok := 0
+		for f in sfx.SOUNDS[id]:
+			var path: String = sfx.dir + f
+			if ResourceLoader.exists(path):
+				var s = load(path)
+				check(s is AudioStream, "%s loads" % f)
+				if s is AudioStream:
+					n_ok += 1
+					check((s as AudioStream).get_length() <= 3.05, "%s is <= 3 s (%.2f)" % [f, (s as AudioStream).get_length()])
+		if n_ok > 0:
+			shipped.append(id)
+			check(n_ok == sfx.SOUNDS[id].size(), "%s: all %d files ship (%d)" % [id, sfx.SOUNDS[id].size(), n_ok])
+	print("shipped ids: ", shipped)
+	for id in sfx.SOUNDS:
+		check(sfx.has_sound(id) == shipped.has(id), "has_sound(%s) = %s" % [id, shipped.has(id)])
+	# 4: a missing folder is silent (before any stand-ins go into the cache)
+	var keep_dir: String = sfx.dir
+	var keep_cache: Dictionary = sfx._streams.duplicate()
+	sfx.dir = "res://audio/no_such_sfx/"
+	sfx._streams.clear()
+	var r0: int = sfx.requests
+	var ok_missing := true
+	for id in sfx.SOUNDS:
+		if sfx.play(id):
+			ok_missing = false
+	check(ok_missing and sfx.requests == r0, "missing files: every play() returns false, nothing counted")
+	check(not sfx.play("no_such_id"), "unknown id: play() returns false")
+	sfx.dir = keep_dir
+	sfx._streams = keep_cache
+	# stand-ins for ids that did not ship
+	var w := stand_in()
+	for id in sfx.SOUNDS:
+		if not shipped.has(id):
+			for f in sfx.SOUNDS[id]:
+				sfx._streams[f] = w
+	# 3: 40 sounds at once, the pool stays at 8
+	for k in 40:
+		sfx.play(sfx.SOUNDS.keys()[k % sfx.SOUNDS.size()])
+	var players := 0
+	for c in sfx.get_children():
+		if c is AudioStreamPlayer:
+			players += 1
+	check(players == sfx.POOL and sfx.voices() == sfx.POOL, "40 requests at once: still %d voices (%d players)" % [sfx.POOL, players])
+	# 5
+	check(DisplayServer.get_name() == "headless", "running headless")
+	check(sfx.play_calls == 0, "headless: AudioStreamPlayer.play() never called (%d requests, %d calls)" % [sfx.requests, sfx.play_calls])
+	# 6: the real game
+	sfx.requested.connect(func(id: String): heard.append(id))
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	main.get_node("Arena").autostart = false
+	add_child(main)
+	var player := main.get_node("Player") as Player
+	await wait(0.6)
+	heard.clear()
+	player.press("light")
+	await wait(0.5)
+	check(heard.has("swing_light"), "light attack -> swing_light (%s)" % [heard])
+	await wait(0.8)
+	heard.clear()
+	player.press("heavy")
+	await wait(0.8)
+	check(heard.has("swing_heavy"), "heavy attack -> swing_heavy (%s)" % [heard])
+	await wait(0.8)
+	heard.clear()
+	player.press("dodge")
+	await wait(0.3)
+	check(heard.has("roll_cloth"), "dodge -> roll_cloth (%s)" % [heard])
+	await wait(0.8)
+	heard.clear()
+	player.press("magic")
+	await wait(0.2)
+	check(heard.has("flare"), "lantern flare (magic) -> flare (%s)" % [heard])
+	await wait(0.5)
+	# enemy hit + burn away
+	var e: Enemy = ChalkHare.new()
+	e.max_hp = 30.0
+	main.add_child(e)
+	e.global_position = player.global_position + Vector3(6, 0.2, 0)
+	e.set_physics_process(false)
+	await wait(0.2)
+	heard.clear()
+	e.health.hurt(10.0, player)
+	await wait(0.05)
+	check(heard.has("hit_pale"), "hit on a Pale-born -> hit_pale (%s)" % [heard])
+	heard.clear()
+	e.health.hurt(50.0, player)
+	await wait(2.5)
+	check(heard.has("burn_away"), "enemy defeated -> burn_away (%s)" % [heard])
+	heard.clear()
+	var ph: Health = player.get_node_or_null("Health")
+	if ph == null:
+		for c in player.get_children():
+			if c is Health:
+				ph = c
+	check(ph != null, "player has a Health")
+	if ph:
+		ph.invulnerable = false
+		ph.hurt(5.0, e if is_instance_valid(e) else null)
+		await wait(0.05)
+		check(heard.has("hurt_teo"), "hit on Teo -> hurt_teo (%s)" % [heard])
+	await wait(1.5)
+	# footsteps: none standing still, then a run
+	heard.clear()
+	await wait(1.0)
+	check(not heard.has("step_stone") and not heard.has("step_grass"), "standing still: no footsteps (%s)" % [heard])
+	var times: Array[float] = []
+	var t0 := Time.get_ticks_msec()
+	var clock := [0.0]
+	sfx.requested.connect(func(id: String):
+		if id.begins_with("step_"):
+			times.append(clock[0]))
+	Input.action_press("move_forward")
+	for k in 150: # 2.5 s of running
+		await get_tree().physics_frame
+		clock[0] += 1.0 / Engine.physics_ticks_per_second
+	Input.action_release("move_forward")
+	var min_gap := 99.0
+	for k in range(1, times.size()):
+		min_gap = minf(min_gap, times[k] - times[k - 1])
+	check(times.size() >= 4, "running 2.5 s -> footsteps (%d)" % times.size())
+	check(times.size() < 2 or min_gap >= sfx.STEP_MIN_GAP - 0.001, "footsteps >= %.2f s apart (min %.3f)" % [sfx.STEP_MIN_GAP, min_gap])
+	check(sfx.play_calls == 0, "headless after the game part: play() still never called (%d requests)" % sfx.requests)
+	var _unused := t0

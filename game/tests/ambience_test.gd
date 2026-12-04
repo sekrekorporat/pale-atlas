@@ -138,11 +138,38 @@ func _ready() -> void:
 	boss.queue_free()
 	way.queue_free()
 
-	# 7b. an area without a bed (the belfry this round): the current bed fades out, nothing new starts
+	# 7c. round 13: the bell dips the Music bus (Music.duck_for(2.5, -6)) so it cuts through the boss cue:
+	#     <= -5.5 dB within 0.2 s, back to 0 dB by 3 s; the shimmer leaves the music alone
+	if M != null:
+		check(M.has_method("duck_for"), "Music.duck_for exists")
+		var mb := AudioServer.get_bus_index("Music")
+		check(mb >= 0 and absf(AudioServer.get_bus_volume_db(mb)) < 0.01, "Music bus at 0 dB before the bell")
+		A.play_stinger("bell")
+		await frames(12) # 0.2 s at --fixed-fps 60
+		var dip := AudioServer.get_bus_volume_db(mb)
+		check(dip <= -5.5, "bell: Music bus at %.2f dB after 0.2 s (<= -5.5)" % dip)
+		await frames(168) # 3.0 s after the bell
+		var back := AudioServer.get_bus_volume_db(mb)
+		check(absf(back) < 0.05, "bell: Music bus back to %.2f dB by 3 s" % back)
+		A.play_stinger("shimmer")
+		await frames(12)
+		check(absf(AudioServer.get_bus_volume_db(mb)) < 0.01, "shimmer: no dip")
+		# a slider level is kept: the dip is relative to the level it found
+		AudioServer.set_bus_volume_db(mb, -10.0)
+		M.duck_for(0.5, -6.0)
+		await frames(9)
+		check(absf(AudioServer.get_bus_volume_db(mb) + 16.0) < 0.3, "dip relative to a -10 dB slider (%.2f)" % AudioServer.get_bus_volume_db(mb))
+		await frames(40)
+		check(absf(AudioServer.get_bus_volume_db(mb) + 10.0) < 0.05, "back to the slider level after the dip")
+		AudioServer.set_bus_volume_db(mb, 0.0)
+		var drained: bool = await wait_until(func(): return A.stingers_sounding() == 0, int(bell_len * 60) + 60)
+		check(drained, "round-13 stingers freed")
+
+	# 7b. an area without a bed: the current bed fades out, nothing new starts
 	A.set_area("hub")
 	await frames(2)
-	A.set_area("belfry")
-	check(A.area == "belfry" and A.players().is_empty() and A.fading_out() > 0, "area without a bed: no new layers, old bed fading out")
+	A.set_area("cellar")
+	check(A.area == "cellar" and A.players().is_empty() and A.fading_out() > 0, "area without a bed: no new layers, old bed fading out")
 	var bedless: bool = await wait_until(func(): return A.fading_out() == 0, int(A.FADE * 60) + 30)
 	check(bedless, "area without a bed: old bed gone after the fade")
 

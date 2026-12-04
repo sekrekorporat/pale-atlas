@@ -1,0 +1,250 @@
+## Autoload "Sfx": sound effects v1 (art loop 13, side b).
+##
+## The sounds are generated with Stable Audio Open Small by Stability AI (Stability AI Community License,
+## "Powered by Stability AI"; prompts, seeds, picks and build steps in music/gen/README.md).
+##
+## It only LISTENS. It never changes the player, enemy, dialogue or story scripts:
+##   - Health.damaged on an Enemy's Health   -> "hit_pale"      (sword or ember on a Pale-born)
+##   - Health.damaged on the Player's Health  -> "hurt_teo"
+##   - Enemy.defeated                         -> "burn_away"     (the Pale-born burns out like paper)
+##   - the Player (group "player") is polled every physics frame:
+##       a swing entering its active window    -> "swing_light" (light 1-2; light 3 a little lower) / "swing_heavy"
+##       state DODGE begins                     -> "roll_cloth"
+##       ember_cd jumps up (lantern flare, E)   -> "flare"
+##       on the floor above STEP_MIN_SPEED      -> a footstep, at most one per STEP_MIN_GAP s
+##                                                 ("step_grass" on the Downs, "step_stone" elsewhere)
+##   Sfx.play(id, pitch, db)   by hand; false when the id is unknown or none of its files is there.
+## Bus "SFX" -> Master at BUS_DB. A pool of POOL AudioStreamPlayers (the oldest voice is reused). Random pitch +-PITCH_VAR.
+## Silent headless (the dummy driver never mixes: requests are counted for tests, play() is never called) and silent,
+## without errors, when the files are missing. Ids whose files did not ship this round simply stay silent.
+extends Node
+
+signal requested(id: String)
+
+const BUS := "SFX"
+const BUS_DB := -4.0
+const POOL := 8
+const PITCH_VAR := 0.06
+const STEP_MIN_SPEED := 1.5   # m/s on the floor
+const STEP_MIN_GAP := 0.30    # s between footsteps at a full run
+## id -> variant files (a different variant than last time when there are several)
+const SOUNDS := {
+	"swing_light": ["swing_light_1.ogg", "swing_light_2.ogg"],
+	"swing_heavy": ["swing_heavy.ogg"],
+	"hit_pale": ["hit_pale.ogg"],
+	"hurt_teo": ["hurt_teo.ogg"],
+	"roll_cloth": ["roll_cloth.ogg"],
+	"flare": ["flare.ogg"],
+	"burn_away": ["burn_away.ogg"],
+	"step_stone": ["step_stone_1.ogg", "step_stone_2.ogg", "step_stone_3.ogg"],
+	"step_grass": ["step_grass_1.ogg", "step_grass_2.ogg", "step_grass_3.ogg"],
+}
+## Per-id trim in dB on top of the file's own level (files are mastered: swings/steps -26, hits/hurt/flare/burn -20
+## LUFS short-term max).
+const SOUND_DB := {}
+
+var dir := "res://audio/sfx/"   # var, not const: the test points it at a missing folder
+var enabled := true
+var requests := 0               # play() requests that found a file (headless too)
+var play_calls := 0             # real AudioStreamPlayer.play() calls (always 0 headless)
+var last_id := ""
+
+var _streams := {}              # file -> AudioStream or null
+var _last_variant := {}         # id -> index
+var _pool: Array[AudioStreamPlayer] = []
+var _busy_until: Array[float] = []
+var _audio := true
+var _clock := 0.0
+var _player: Node = null
+var _p := {}                    # last polled player state
+var _step_t := 0.0
+var _hooked := {}               # instance ids already connected
+
+
+func _ready() -> void:
+	_audio = DisplayServer.get_name() != "headless"
+	if AudioServer.get_bus_index(BUS) < 0:
+		AudioServer.add_bus()
+		var i := AudioServer.bus_count - 1
+		AudioServer.set_bus_name(i, BUS)
+		AudioServer.set_bus_send(i, "Master")
+		AudioServer.set_bus_volume_db(i, BUS_DB)
+	for k in POOL:
+		var p := AudioStreamPlayer.new()
+		p.name = "voice%d" % k
+		p.bus = BUS
+		add_child(p)
+		_pool.append(p)
+		_busy_until.append(0.0)
+	get_tree().node_added.connect(_on_node_added)
+	_scan.call_deferred()
+
+
+func voices() -> int:
+	return _pool.size()
+
+
+func stream(file: String) -> AudioStream:
+	if _streams.has(file):
+		return _streams[file]
+	var path := dir + file
+	var s: AudioStream = null
+	if ResourceLoader.exists(path):
+		s = load(path) as AudioStream
+	var ogg := s as AudioStreamOggVorbis
+	if ogg != null:
+		ogg.loop = false
+	_streams[file] = s
+	return s
+
+
+## Files of an id that are really there.
+func available(id: String) -> Array:
+	var out := []
+	for f in SOUNDS.get(id, []):
+		if stream(f) != null:
+			out.append(f)
+	return out
+
+
+func has_sound(id: String) -> bool:
+	return not available(id).is_empty()
+
+
+func play(id: String, pitch: float = 1.0, db: float = 0.0) -> bool:
+	if not enabled or not SOUNDS.has(id):
+		return false
+	var files := available(id)
+	if files.is_empty():
+		return false # a build without this sound: silent
+	var k := 0
+	if files.size() > 1:
+		k = randi() % files.size()
+		if k == int(_last_variant.get(id, -1)):
+			k = (k + 1) % files.size()
+	_last_variant[id] = k
+	var s: AudioStream = stream(files[k])
+	# voice: a free one, else the one that frees up first (the oldest sound)
+	var v := 0
+	for i in _pool.size():
+		if _busy_until[i] <= _clock:
+			v = i
+			break
+		if _busy_until[i] < _busy_until[v]:
+			v = i
+	var p := _pool[v]
+	var ps := pitch * (1.0 + randf_range(-PITCH_VAR, PITCH_VAR))
+	_busy_until[v] = _clock + s.get_length() / maxf(0.1, ps)
+	requests += 1
+	last_id = id
+	requested.emit(id)
+	if _audio:
+		p.stop()
+		p.stream = s
+		p.pitch_scale = ps
+		p.volume_db = float(SOUND_DB.get(id, 0.0)) + db
+		p.play()
+		play_calls += 1
+	return true
+
+
+# --- listening -------------------------------------------------------------------------------------------------------
+
+func _scan() -> void:
+	for n in get_tree().root.find_children("*", "Health", true, false):
+		_on_node_added(n)
+	for n in get_tree().root.find_children("*", "Enemy", true, false):
+		_on_node_added(n)
+
+
+func _on_node_added(n: Node) -> void:
+	if n is Health:
+		_hook_health.call_deferred(n) # the parent is set, but the owner may still be in its own _ready
+	elif n is Enemy:
+		_hook_enemy(n)
+
+
+func _hook_health(h) -> void:
+	if not is_instance_valid(h) or _hooked.has(h.get_instance_id()):
+		return
+	var owner_node: Node = h.get_parent()
+	if owner_node is Enemy:
+		_hooked[h.get_instance_id()] = true
+		h.damaged.connect(_on_enemy_damaged)
+	elif owner_node is Player:
+		_hooked[h.get_instance_id()] = true
+		h.damaged.connect(_on_player_damaged)
+
+
+func _hook_enemy(e: Enemy) -> void:
+	if _hooked.has(e.get_instance_id()):
+		return
+	_hooked[e.get_instance_id()] = true
+	e.defeated.connect(_on_enemy_defeated)
+
+
+func _on_enemy_damaged(amount: float, _source: Node) -> void:
+	# a big blow (heavy, light 3, ember) lands lower and a little louder
+	play("hit_pale", 0.9 if amount >= 20.0 else 1.0, 1.5 if amount >= 20.0 else 0.0)
+
+
+func _on_player_damaged(_amount: float, _source: Node) -> void:
+	play("hurt_teo")
+
+
+func _on_enemy_defeated(_e: Enemy) -> void:
+	play("burn_away")
+
+
+func _physics_process(delta: float) -> void:
+	_clock += delta
+	if not is_instance_valid(_player):
+		_player = get_tree().get_first_node_in_group("player")
+		_p = {}
+		if _player == null:
+			return
+	_poll_player(_player, delta)
+
+
+## Reads the player's own state (never writes it). Public so a test can drive it with a stand-in.
+func _poll_player(pl: Node, delta: float) -> void:
+	var st: int = int(pl.get("state")) if pl.get("state") != null else -1
+	var ph: int = int(pl.get("phase")) if pl.get("phase") != null else -1
+	var combo: int = int(pl.get("combo_step")) if pl.get("combo_step") != null else 0
+	var kind := str(pl.get("attack_kind")) if pl.get("attack_kind") != null else ""
+	var ember: float = float(pl.get("ember_cd")) if pl.get("ember_cd") != null else 0.0
+	if not _p.is_empty():
+		# swing: the blade enters its active window (a new attack, or the next hit of the combo)
+		if st == Player.State.ATTACK and ph == 1 and (int(_p.st) != st or int(_p.ph) != 1 or int(_p.combo) != combo or str(_p.kind) != kind):
+			if kind == "heavy":
+				play("swing_heavy")
+			elif combo >= 3:
+				play("swing_light", 0.88, 1.5)
+			else:
+				play("swing_light")
+		if st == Player.State.DODGE and int(_p.st) != st:
+			play("roll_cloth")
+		if ember > float(_p.ember) + 0.05:
+			play("flare")
+	_p = {"st": st, "ph": ph, "combo": combo, "kind": kind, "ember": ember}
+	# footsteps
+	var body := pl as CharacterBody3D
+	if body == null:
+		return
+	var v := body.velocity
+	var speed := Vector2(v.x, v.z).length()
+	var gap := clampf(0.62 - 0.045 * speed, STEP_MIN_GAP, 0.55)
+	if st == Player.State.MOVE and body.is_on_floor() and speed > STEP_MIN_SPEED:
+		_step_t += delta
+		if _step_t >= gap:
+			_step_t = 0.0
+			play(step_id(), 1.0, -1.5 if speed < 3.0 else 0.0)
+	else:
+		_step_t = gap * 0.6 # the first step lands soon after he starts moving
+
+
+## Footstep surface: grass on the Downs, stone in the village and the Belfry.
+func step_id() -> String:
+	var amb = get_node_or_null("/root/Ambience")
+	var area := str(amb.area) if amb != null else ""
+	return "step_grass" if area == "downs" else "step_stone"

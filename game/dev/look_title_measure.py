@@ -10,6 +10,12 @@ Crops are WxH+X+Y as in the spec. Luma = Rec.709 on sRGB values 0..1 (the same s
   title box  470x70+115+185   <= 0.62, its surround (20 px frame round the box) >= 0.80
   paper      380x720+0+0      >= 0.80
   sky gap    px of sky between the lantern's right edge and the crown's left edge on the lantern's row (>= 60)
+art13b (spec 13 B3, title lantern; with --b3):
+  flame16    16x16 crop centred on (760,211) (or --flame): luma 0.80-0.93, mean R - B >= 0.12 (amber, not white)
+  embers     crop 200x200+660+20: >= 6 separate ember spots (R - B >= 0.25, luma >= their 11x11 surround + 0.06) of
+             >= 3 px; spots within 40 px of the flame centre (flame, glass glow, cage) are not counted
+  hills      crop 300x40+950+310 = sky - 0.08 +- 0.03
+  crown      crop 200x150+900+60 <= sky - 0.10 and mean G >= mean R + 0.015
 """
 import json
 import sys
@@ -78,6 +84,71 @@ def sky_gap(a, cy, x0=780, x1=1000):
     return int(np.median(gaps)) if gaps else 0
 
 
+def blobs(a, flame, spec="200x200+660+20", min_px=3, keep_out=40):
+    wh, x0, y0 = spec.split("+")
+    x0, y0 = int(x0), int(y0)
+    c = crop(a, spec)
+    lu = 0.2126 * c[..., 0] + 0.7152 * c[..., 1] + 0.0722 * c[..., 2]
+    # local background = 11x11 box mean (an ember is a small spot brighter than what is round it, not the glass glow)
+    k = 5
+    p = np.pad(lu, k, mode="edge")
+    cs = p.cumsum(0).cumsum(1)
+    cs = np.pad(cs, ((1, 0), (1, 0)))
+    n = 2 * k + 1
+    bg = (cs[n:, n:] - cs[:-n, n:] - cs[n:, :-n] + cs[:-n, :-n]) / (n * n)
+    m = ((c[..., 0] - c[..., 2]) >= 0.25) & (lu >= bg + 0.06)
+    h, w = m.shape
+    seen = np.zeros_like(m)
+    out = []
+    for yy in range(h):
+        for xx in range(w):
+            if not m[yy, xx] or seen[yy, xx]:
+                continue
+            st = [(yy, xx)]
+            seen[yy, xx] = True
+            pts = []
+            while st:
+                py, px = st.pop()
+                pts.append((py, px))
+                for dy in (-1, 0, 1):
+                    for dx in (-1, 0, 1):
+                        qy, qx = py + dy, px + dx
+                        if 0 <= qy < h and 0 <= qx < w and m[qy, qx] and not seen[qy, qx]:
+                            seen[qy, qx] = True
+                            st.append((qy, qx))
+            if len(pts) < min_px:
+                continue
+            cy = sum(p[0] for p in pts) / len(pts) + y0
+            cx = sum(p[1] for p in pts) / len(pts) + x0
+            if np.hypot(cx - flame[0], cy - flame[1]) < keep_out:
+                continue
+            out.append((round(cx), round(cy), len(pts)))
+    return out
+
+
+def b3(a, r, flame):
+    fx, fy = flame
+    f = a[fy - 8:fy + 8, fx - 8:fx + 8]
+    r["flame16_luma"] = luma(f)
+    r["flame16_r_minus_b"] = float((f[..., 0] - f[..., 2]).mean())
+    bl = blobs(a, flame)
+    r["ember_blobs"] = len(bl)
+    r["hills_luma"] = luma(crop(a, "300x40+950+310"))
+    r["hills_minus_sky"] = r["hills_luma"] - r["sky_luma"]
+    cr = crop(a, "200x150+900+60")
+    r["crown_luma"] = luma(cr)
+    r["crown_minus_sky"] = r["crown_luma"] - r["sky_luma"]
+    r["crown_g_minus_r"] = float((cr[..., 1] - cr[..., 0]).mean())
+    return {
+        "B3 flame16 luma 0.80-0.93": 0.80 <= r["flame16_luma"] <= 0.93,
+        "B3 flame16 R-B >= 0.12": r["flame16_r_minus_b"] >= 0.12,
+        "B3 embers >= 6 blobs": r["ember_blobs"] >= 6,
+        "B3 hills = sky - 0.08 +- 0.03": -0.11 <= r["hills_minus_sky"] <= -0.05,
+        "B3 crown <= sky - 0.10": r["crown_minus_sky"] <= -0.10,
+        "B3 crown G >= R + 0.015": r["crown_g_minus_r"] >= 0.015,
+    }
+
+
 def main():
     path = sys.argv[1]
     a = np.asarray(Image.open(path).convert("RGB")).astype(np.float64) / 255.0
@@ -121,6 +192,9 @@ def main():
         "paper >= 0.80": r["paper_luma"] >= 0.80,
         "sky gap >= 60 px": r["sky_gap_px"] >= 60,
     }
+    if "--b3" in sys.argv:
+        fl = flame if "--flame" in sys.argv else (760, 211)
+        checks.update(b3(a, r, fl))
     if "--json" in sys.argv:
         print(json.dumps({"values": r, "checks": checks}, indent=1))
         return

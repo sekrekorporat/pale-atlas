@@ -88,6 +88,40 @@ func _ready() -> void:
 	_init_pack()
 
 
+## Short dip of the whole Music bus so a stinger can cut through (art loop 13, side b: the boss bell sat ~4.6 LU under
+## the boss cue). Music.duck_for(2.5, -6.0): attack 0.1 s, hold, release 1.5 s, back where it was after `seconds`.
+## Relative to the bus level found when the dip starts (the title's music slider), so it never overrides the player's
+## volume; a new call during a dip restarts it from the current depth.
+var duck_db := 0.0: set = _set_duck_db
+var _duck_base_db := 0.0
+var _duck_tw: Tween = null
+
+
+func duck_for(seconds: float = 2.5, db: float = -6.0) -> void:
+	var i := AudioServer.get_bus_index(_bus)
+	if i < 0:
+		return
+	if _duck_tw != null and _duck_tw.is_valid():
+		_duck_tw.kill()
+	else:
+		_duck_base_db = AudioServer.get_bus_volume_db(i)
+	var attack := minf(0.1, seconds * 0.25)
+	var release := minf(1.5, maxf(0.0, seconds - attack))
+	var hold := maxf(0.0, seconds - attack - release)
+	_duck_tw = create_tween()
+	_duck_tw.tween_property(self, "duck_db", db, attack)
+	if hold > 0.0:
+		_duck_tw.tween_interval(hold)
+	_duck_tw.tween_property(self, "duck_db", 0.0, release).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+
+
+func _set_duck_db(v: float) -> void:
+	duck_db = v
+	var i := AudioServer.get_bus_index(_bus)
+	if i >= 0:
+		AudioServer.set_bus_volume_db(i, _duck_base_db + v)
+
+
 func _init_pack() -> void:
 	if ResourceLoader.exists(DIR + "title_quiet.ogg"):
 		pack_state = "local"

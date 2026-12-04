@@ -9,6 +9,10 @@ This script only cuts, crossfades, levels and encodes them:
                                                           seam (the last 1.5 s crossfaded into the start), -28 LUFS
   build_amb.py sting <out.ogg> take.wav [tail_s]          trim lead-in, natural tail fade, -20 LUFS short-term max
   build_amb.py measure <out.json> file.ogg [...]          LUFS-I, short-term max, true peak, clicks/min, seam jump
+  build_amb.py eq    <out.ogg> <in> <downs|hub|belfry> [lufs]  per-bed EQ (BED_EQ, round 13 de-hiss) on a finished loop,
+                                                          filtered with wrap-around padding so the loop seam stays exact,
+                                                          then re-levelled (default -28 LUFS-I, TP <= -3)
+  build_amb.py bed   ... takes the EQ too when env BED=<name> is set (applied before loudness)
 
 Loudness targets (music_eval 11 section 6): bed -28 +-2 LUFS-I and TP <= -3 dBTP; stinger -20 +-2 LUFS short-term
 max and TP <= -2 dBTP. Encoding: Ogg Vorbis q5, 44.1 kHz stereo (ffmpeg libvorbis).
@@ -25,6 +29,13 @@ from scipy import signal
 
 SR = 44100
 XF = 1.5  # crossfade seconds
+# Round 13 de-hiss (MUSIC EVALUATOR 12 section 2c/6): the SAO beds carry a flat broadband floor up to 16 kHz that real
+# wind lacks. ffmpeg filter chains, applied before loudness. Downs: 0.57 % / 0.11 % energy >= 6 kHz after (was 10.3 / 2.2).
+BED_EQ = {
+    'downs': 'highshelf=f=2500:g=-10,lowpass=f=7000:p=2',
+    'hub': 'highshelf=f=4000:g=-4,lowpass=f=9000',
+    'belfry': 'highshelf=f=3000:g=-8,lowpass=f=7000:p=2',
+}
 
 
 def ebur(path):
@@ -178,6 +189,27 @@ def gain_to(x, target, key, tp_max, tmpdir):
     return y
 
 
+def apply_eq(x, chain, pad_s=2.0):
+    """Run an ffmpeg filter chain over a LOOP: wrap-pad both ends (end before, start after), filter, cut the middle,
+    so the IIR start-up never lands on the loop point."""
+    n = min(len(x) - 1, int(pad_s * SR))
+    z = np.concatenate([x[-n:], x, x[:n]])
+    with tempfile.TemporaryDirectory() as td:
+        a, b = f'{td}/a.wav', f'{td}/b.wav'
+        sf.write(a, z, SR, subtype='FLOAT')
+        subprocess.run(['ffmpeg', '-loglevel', 'error', '-y', '-i', a, '-af', chain, '-c:a', 'pcm_f32le', b], check=True)
+        y = load(b)
+    return y[n:n + len(x)]
+
+
+def decode(path):
+    with tempfile.TemporaryDirectory() as td:
+        w = f'{td}/d.wav'
+        subprocess.run(['ffmpeg', '-loglevel', 'error', '-y', '-i', path, '-ar', str(SR), '-ac', '2', '-c:a', 'pcm_f32le', w],
+                       check=True)
+        return load(w)
+
+
 def encode(y, out):
     with tempfile.TemporaryDirectory() as td:
         w = f'{td}/x.wav'
@@ -215,10 +247,21 @@ def main():
         if secs > 0:  # cut to length, then re-seam the cut (keeps the loop exact)
             y = y[: int((secs + XF) * SR)]
             y = loop_seam(y)
+        import os
+        if os.environ.get('BED') in BED_EQ:
+            y = apply_eq(y, BED_EQ[os.environ['BED']])
         with tempfile.TemporaryDirectory() as td:
-            y = gain_to(y, -28.0, 'lufs_i', -3.0, td)
+            y = gain_to(y, float(os.environ.get('BED_LUFS', -28.0)), 'lufs_i', -3.0, td)
         encode(y, out)
         print(out, round(len(y) / SR, 2), 's')
+    elif cmd == 'eq':
+        out, src, bed = sys.argv[2], sys.argv[3], sys.argv[4]
+        target = float(sys.argv[5]) if len(sys.argv) > 5 else -28.0
+        y = apply_eq(decode(src), BED_EQ[bed])
+        with tempfile.TemporaryDirectory() as td:
+            y = gain_to(y, target, 'lufs_i', -3.0, td)
+        encode(y, out)
+        print(out, round(len(y) / SR, 2), 's', bed, BED_EQ[bed])
     elif cmd == 'sting':
         out, take = sys.argv[2], sys.argv[3]
         tail = float(sys.argv[4]) if len(sys.argv) > 4 else 0.0
