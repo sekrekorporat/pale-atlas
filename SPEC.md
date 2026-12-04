@@ -122,7 +122,8 @@ Still open: by-eye tuning on a real GPU (SwiftShader runs ~2 fps). Skeletal anim
         sight, framing; pull-back when Teo moves) and the lock-on camera keeps the target on screen in narrow
         spaces (pitch follows the target, over-the-shoulder when squeezed); both under test.
         Second pass: inn, blacksmith and stable on the green, a windmill with turning sails on the north down,
-        cloth washing that sways; the boss intro locks the camera onto the Choir Moth by itself.
+        cloth washing that sways; the boss intro locks the camera onto the Choir Moth by itself. On the Downs the
+        white road wedges became worn cart tracks with wooden finger posts.
   - [ ] A5 World B (Saltgrass Downs + waystone). [ ] A6 World C (Drowned Belfry). [ ] A7 props/markers
         (waypoint wedge). [ ] A9 VFX + UI. [ ] A10 perf + polish + proof.
 - Music track (see docs/MUSIC.md): original, composed in code (MIDI via `mido`) and rendered with FluidSynth + a free

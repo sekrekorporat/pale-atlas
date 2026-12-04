@@ -122,7 +122,8 @@ holds the counts and behaviours above.
   pieces: `WorldKit.spawn(parent, "house_1", pos, yaw_deg, size, {"roof": "thatch", "lit": true})` replaces every
   material slot of the flat-colour kit (Plaster, Wood, RoofTiles, Stone, Windows ...) with a Poly Haven surface and
   adds a box collider; `WorldKit.tree()` / `bush()` add bark and a crown of swaying leaf cards scattered on the kit's
-  crown blob; `lantern_post()`, `washing_line()`, `stone_wall()`, `box()` are our own small pieces.
+  crown blob; `lantern_post()`, `washing_line()`, `stone_wall()`, `box()`, `signpost()` (finger post with a
+  painted board) and `track()` (worn cart track over any ground, shader `world_track`) are our own small pieces.
 - Surfaces need **no UVs**: `shaders/world_surface.gdshader` maps by world position along the face's main axis
   (face normal from screen derivatives), with roughness in the albedo alpha, grime rising from the ground, large-scale
   colour variation and moss on up-facing parts. Kit scale: houses x2.6, props x2.4-3.6, trees x2.6-4.2

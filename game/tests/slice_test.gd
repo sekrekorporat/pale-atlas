@@ -76,6 +76,15 @@ func _ready() -> void:
 	await get_tree().process_frame
 	var pro := main.get_node("Prologue")
 	check("field starts washed out", pro.saturation() < 0.5)
+	# art05: the roads are worn tracks with finger posts, no flat white wedge and no floating road text
+	var roads := main.get_node_or_null("Roads")
+	check("field roads: two tracks and two finger posts", roads != null and roads.find_children("Track*", "MeshInstance3D", true, false).size() == 2 and roads.find_children("SignPost*", "Node3D", true, false).size() == 2)
+	var flat := 0
+	for c in main.find_children("*", "CSGBox3D", true, false):
+		var b := c as CSGBox3D
+		if b.size.y < 0.05 and b.size.z >= 30.0 and b.size.x < 6.0:
+			flat += 1
+	check("no flat road slab left on the Downs", flat == 0)
 	pro.beat("waystone")
 	check("lit flag saved", Save.flag("saltgrass_lit"))
 	for i in 240:

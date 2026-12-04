@@ -465,3 +465,45 @@ static func washing_line(parent: Node3D, a: Vector3, b: Vector3, sheets := 4) ->
 			_mats[key] = cm
 		_mesh(root, q, _mats[key], Vector3(x, 2.22 - h / 2.0, 0)).name = "Sheet"
 	return root
+
+## A worn cart track over any ground: soft broken edges, wheel ruts (shader world_track). `size` = width x length
+## along Z, centred on `center`.
+static func track(parent: Node3D, center: Vector3, size: Vector2, strength := 0.62) -> MeshInstance3D:
+	var pm := PlaneMesh.new()
+	pm.size = size
+	pm.subdivide_depth = 8
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/world_track.gdshader")
+	m.set_shader_parameter("dirt", tex("dirt_ar"))
+	m.set_shader_parameter("strength", strength)
+	var mi := MeshInstance3D.new()
+	mi.name = "Track"
+	mi.mesh = pm
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi, true)
+	mi.position = center
+	return mi
+
+## A wooden finger post with a painted board, text on both faces (the board faces +Z / -Z at yaw 0).
+static func signpost(parent: Node3D, pos: Vector3, yaw_deg: float, text: String) -> Node3D:
+	var s := Node3D.new()
+	s.name = "SignPost"
+	parent.add_child(s, true)
+	s.position = pos
+	s.rotation.y = deg_to_rad(yaw_deg)
+	var w := 0.35 + 0.118 * text.length()
+	var wood := surface("beam", 0.7, Color(0.8, 0.74, 0.68), {"grime": 0.3})
+	post(s, 0.08, 2.5, wood, Vector3.ZERO)
+	box(s, Vector3(w, 0.46, 0.05), surface("planks", 0.9, Color(1.15, 1.08, 0.92), {"grime": 0.1}), Vector3(w * 0.5 - 0.15, 2.1, 0))
+	for side: float in [-1.0, 1.0]:
+		var l := Label3D.new()
+		l.text = text
+		l.font_size = 44
+		l.pixel_size = 0.005
+		l.modulate = Color(0.2, 0.14, 0.1)
+		l.outline_size = 0
+		l.position = Vector3(w * 0.5 - 0.15, 2.1, 0.03 * side)
+		l.rotation.y = 0.0 if side > 0.0 else PI
+		s.add_child(l)
+	return s

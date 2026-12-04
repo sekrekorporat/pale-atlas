@@ -207,29 +207,13 @@ const BELFRY_Z := -56.0
 var travel_home := true
 
 func _road_home() -> void:
-	var road := CSGBox3D.new()
-	road.size = Vector3(3, 0.02, 50)
-	road.position = Vector3(0, 0.01, 34)
-	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(0.72, 0.7, 0.64)
-	road.material = m
-	get_parent().add_child.call_deferred(road)
-	var sign := Label3D.new()
-	sign.text = "Thistlecombe ↓"
-	sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	sign.font_size = 56
-	sign.modulate = Color(0.15, 0.15, 0.17, 0.85)
-	sign.position = Vector3(2.2, 1.6, 46)
-	get_parent().add_child.call_deferred(sign)
-	var north := CSGBox3D.new()
-	north.size = Vector3(3, 0.02, 30)
-	north.position = Vector3(0, 0.011, -44)
-	north.material = m
-	get_parent().add_child.call_deferred(north)
-	var sign2 := Label3D.new()
-	sign2.text = "Drowned Belfry ↑"
-	sign2.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	sign2.font_size = 56
-	sign2.modulate = Color(0.15, 0.15, 0.17, 0.85)
-	sign2.position = Vector3(2.2, 1.6, -34)
-	get_parent().add_child.call_deferred(sign2)
+	# art05 (eval 03/04 SHOULD 3): worn cart tracks and wooden finger posts instead of flat white road wedges and
+	# floating text. The Downs have no Pale edge of their own, so the kit's west fade is switched off here.
+	WorldKit.pale_x = -100000.0
+	var set_root := Node3D.new()
+	set_root.name = "Roads"
+	get_parent().add_child.call_deferred(set_root)
+	WorldKit.track(set_root, Vector3(0, 0.03, 34), Vector2(4.2, 50))
+	WorldKit.track(set_root, Vector3(0, 0.03, -44), Vector2(4.2, 30))
+	WorldKit.signpost(set_root, Vector3(2.6, 0, 44), 0.0, "Thistlecombe")
+	WorldKit.signpost(set_root, Vector3(2.6, 0, -32), 0.0, "Drowned Belfry")

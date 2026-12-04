@@ -33,12 +33,15 @@ world") + eval 04 (32/50) MUST 1 and 2.
   north down** (`MILL_POS`, sails turned by `scripts/world/spinner.gd`, no collider, trees keep a sight line to it).
   Washing is cloth now (`shaders/world_cloth.gdshader`, sways from the line). **Boss intro locks onto the Choir Moth
   by itself** (`belfry.gd::_auto_lock`, once; Tab still unlocks); `tools/shot_web.py` skips Tab in `?qa=moth`.
+- **Downs roads (eval 03/04 SHOULD 3)**: the flat white road wedges and floating "Drowned Belfry ↑" text are gone;
+  `prologue.gd::_road_home()` lays `WorldKit.track()` (shader `world_track`: soft broken edges, wheel ruts) and
+  `WorldKit.signpost()` finger posts. Look check: `tools/assets/look.sh <out> field` (`dev/look_field.gd`).
 - Tests: new `tests/world_test.tscn` (set pieces present, nothing flat-coloured, grass off the cobbles, sky/sun/
   haze on, talk spots free, walk legs start -> Mirela -> west road clear, walls solid). npc_test's wall test no
   longer starts on the well.
 - HUD and quest log text in the hub are light with a dark outline (the sky is no longer white).
 - Not done / next: Saltgrass Downs and the Belfry still have their old look (World B and C: reuse `WorldKit`,
-  `world_terrain`, the grass MultiMesh and `_light`); the waypoint wedge; flat VFX; no chimney smoke or birds; grass does not bend around Teo; the hub's first-load share (see iter_05/dev.md).
+  `world_terrain`, the grass MultiMesh and `_light`); flat VFX; no chimney smoke or birds; grass does not bend around Teo; the hub's first-load share (see iter_05/dev.md).
 
 ## Session art04 — ART loop iteration 4, "The Pale-born" (4 Dec 10:33–11:30, developer run)
 Loop files: `/work/pale-atlas-ops/loop/iter_04/{plan,dev}.md`, web shots in `iter_04/shots/`, native close-ups in
