@@ -4,6 +4,19 @@
 Loop files: `/work/pale-atlas-ops/loop/iter_07/{plan,dev,incident_dev07}.md`, shots in `iter_07/shots/<view>/`,
 music QA in `iter_07/music/`. The first dev07 job (15:23) did nothing: it and its three automatic retries all hit
 an account usage limit within 90 s (incident_dev07.md); a loop watchdog now reports a silent step (see below).
+- **THE WEB BUILD HAD NO MUSIC since the stems moved to `music.pck` (art06) — fixed 18:45.** In the 4.7.2 web
+  build `HTTPRequest.download_file` reports success (result 0, http 200, all bytes counted) but the file never
+  appears, neither under `/tmp` nor `user://`, so `load_resource_pack` failed: console line "Music: music.pck did
+  not load (result 0, http 200)". `Music._on_pack` now takes the body in memory and writes the file itself, then
+  mounts it. Proof tool: `python3 tools/pack_proof.py <url>` = open the TITLE page at
+  320×180 (fast under SwiftShader, ~30 s) and wait for the console line; the big `?qa=hub` shot is too slow for it
+  (one fetch chunk per frame at ~1 fps). Lesson: a "should work" web path is not proven until its console line
+  is seen on the live site.
+- **Parvez on the Belfry cue (4 Dec 18:37, msg 36898): "more choirs/solo opera".** Done for that cue in this run:
+  the choir sings the Belfry tune through the whole full stem, men's and tutti choir louder, a solo soprano takes
+  the second half of the tune (full + voice stems). The same direction for the other five cues and the songs is
+  open (written into `/work/pale-atlas-ops/loop/MUSIC_BRIEF.md` by another run). Do not lower the solo in the songs
+  for the Audiobox score (tried: −5 dB gives CE +0.13 at best; reverted after his message).
 - **check.sh is race-proof (eval 06 MUST 1)**: every Godot process of a check runs with its own
   `XDG_DATA_HOME=$(mktemp -d)`, so `user://` (the save file) is never shared with a game, a shot run or another
   check. Proven by running it green while a loop rewrote the real save every 0.2 s.

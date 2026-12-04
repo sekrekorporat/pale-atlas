@@ -27,11 +27,11 @@ pad = S.track("pad", 1, 89, {"quiet", "full", "voice"}, vol=58, pan=78, vel_scal
 bl = S.track("bells", 2, 14, {"quiet", "full", "voice"}, vol=70, pan=84)
 pz = S.track("pizz_drips", 3, 45, {"quiet", "full", "voice"}, vol=72, pan=40)
 ce = S.track("celesta", 4, 8, {"quiet", "full"}, vol=88, pan=66, vel_scale={"full": .85})
-lc = S.track("low_choir", 5, 52, {"full"}, vol=84, pan=60)
+lc = S.track("low_choir", 5, 52, {"full"}, vol=100, pan=60, gain=3.0)
 tr = S.track("tremolo", 6, 44, {"full"}, vol=66, pan=74)
 vc = S.track("cello_mel", 7, 42, {"full"}, vol=80, pan=36)
 tp = S.track("timpani", 8, 47, {"full"}, vol=74, pan=60)
-ch = S.track("choir_mel", 10, 52, {"voice"}, vol=84, pan=64)
+ch = S.track("choir_mel", 10, 52, {"voice", "full"}, vol=100, pan=64, gain=3.5, vel_scale={"full": .9})
 pc = S.track("perc", 9, 0, {"full"}, vol=70)
 
 rng = random.Random(41)
@@ -76,7 +76,18 @@ pale_motif(pl, 22 * B, n("C#3"), vel=60, scale=2.0)
 
 # Music A (art loop 6): the Belfry's full stem gets horns + low brass under the low men's choir; the mixed choir
 # takes the theme in its second half (no extra timpani: the C# timpani is already there).
-orchestrate(S, B, bars, VO, MEL, t0, timp=False, violins=False, level=-1.0)
+T = orchestrate(S, B, bars, VO, MEL, t0, timp=False, violins=False, level=-1.0)
+
+# Parvez, 4 Dec 18:37 (msg 36898, on this cue): "more choirs/solo opera". The choir now sings the Belfry tune through
+# the whole full stem (choir_mel was voice-stem only), the men's drone choir and the tutti choir are louder, and a
+# solo soprano takes the second half of the tune over the choir (full + voice stems): at pitch for five bars
+# (A4-E5), then an octave above the falling close, so the line climbs to F#5 instead of sinking.
+T["choir"].gain += 4.0
+so = S.track("solo_voice", 18, 53, {"full", "voice"}, vol=100, pan=64, inst="solo", gain=3.0)
+for b, seq in enumerate(MEL):
+    if b >= 8:
+        up = 12 if b >= 13 else 0
+        so.line(t0 + b * B, [(p and n(p) + up, d) for p, d in seq], vel=88, legato=1.0)
 
 
 S.eq = "equalizer=f=170:t=o:w=1.5:g=-4.5"  # Music A mix: drone basses + men's choir + timpani pile up at 100-250 Hz

@@ -101,6 +101,12 @@ Parvez (msg 36502 / MUSIC_BRIEF): "orchestra heavy and choirs", real instruments
     (voice) throw it over the last four bars; "Belfry Lament" opens and closes with it.
 - **Rhythm section**: Downs = plucked basses, a soft bass drum every other bar and a tambourine on 2 and 4 from
   bar 9; boss = bass drum on every downbeat from bar 5, tambourine on the accents, a snare push every fourth bar.
+- **Belfry cue, "more choirs/solo opera" (Parvez, 4 Dec 18:37)**: `choir_mel` now also plays in the full stem (the
+  choir carries the Belfry tune through the whole loop), the men's drone choir and the tutti choir are louder, and
+  a solo soprano sings the second half of the tune over the choir in the full and voice stems (at pitch, then an
+  octave above the falling close). Same treatment for the other cues: open.
+- **Web**: `Music._on_pack` writes the downloaded pack itself (`HTTPRequest.download_file` never produced a file in
+  the 4.7.2 web build, so the web build was silent from art06 until this fix).
 - **Vocal songs** (`music/src/song_<id>.py` -> `game/audio/music/song_<id>.ogg` + `.json`, one mix, no stems, no
   loop; `palelib.render_song()`; `music/build.sh song_<id>`). Sung on a vowel: no lyrics and no voice model
   (the brief's invented-language words would need one, which the project rules exclude). The solo voice is built
