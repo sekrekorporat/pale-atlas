@@ -32,6 +32,8 @@ func _ready() -> void:
 			Save.data["flags"] = {"has_lantern": true, "intro_seen": true}
 		"belfry", "moth", "shaft", "cantor5", "dodgecam":
 			Save.data["flags"] = {"has_lantern": true, "intro_seen": true, "saltgrass_lit": true}
+		"hudwalk":
+			Save.data["flags"] = {"has_lantern": true, "intro_seen": true, "talked_mirela": true, "talked_oona": true}
 	_run.call_deferred()
 
 func _process(delta: float) -> void:
@@ -270,6 +272,8 @@ func _run() -> void:
 			await _cantor5()
 		"dodgecam":
 			await _dodgecam()
+		"hudwalk":
+			await _hudwalk()
 		_:
 			push_warning("unknown demo " + demo)
 	await finish()
@@ -295,6 +299,36 @@ func _title_hub() -> void:
 	cam_to(1.4, 2.0, -0.25)
 	await walk_to(Vector3(-9, 0, 0), 1.0, 4.0)
 	await wait(0.6)
+
+## art14 (spec 14 end of run 6, clip hud_walk.mp4; record with `tools/record_clip.sh hudwalk <dir> qa=hub`): the hub with
+## the lantern taken: the HUD as the real games lay it out (minimap bottom-right, quest toast), then Oona by the well,
+## her repeat line, the choice list held on screen, "Where should I go?" and her answer; then a few steps west.
+func _hudwalk() -> void:
+	await find_player()
+	note("hub")
+	await wait(2.5) # the quest toast slides in
+	cam_to(0.8, 2.0, -0.3)
+	await walk_to(Vector3(2.2, 0, 3.4), 0.9, 6.0)
+	await wait(0.4)
+	await tap("interact")
+	note("talk Oona")
+	var box := get_tree().get_first_node_in_group("dialogue_box") as DialogueBox
+	var t := 0.0
+	while is_instance_valid(box) and not box.choosing and dialogue_busy() and t < 10.0:
+		await wait(2.2)
+		t += 2.2
+		if is_instance_valid(box) and not box.choosing and dialogue_busy():
+			await tap("interact")
+			await wait(0.4)
+			t += 0.4
+	note("choices shown: %s" % str(is_instance_valid(box) and box.choosing))
+	await wait(1.8)
+	await tap("interact") # the first option is "Where should I go?"
+	note("asked where")
+	await read_dialogue(2.6, 12.0)
+	cam_to(1.4, 2.0, -0.25)
+	await walk_to(Vector3(-6, 0, 1), 1.0, 3.5)
+	await wait(0.8)
 
 func _combat() -> void:
 	await find_player()
