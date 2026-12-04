@@ -70,7 +70,7 @@ AMBIENCE, STINGERS AND SOUND EFFECTS
 Generated with Stable Audio Open Small by Stability AI
 Stability AI Community License — Powered by Stability AI
 Sound effects: Gravity Sound (CC BY 4.0)
-Sword swings and the dodge roll: synthesised for this game
+Sword swings, the dodge roll and the burn-away: synthesised for this game
 
 Full list with links: CREDITS.md in the project repository."""
 

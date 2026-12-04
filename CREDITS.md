@@ -56,7 +56,8 @@
   The short noise "dust" layer in the hits and hurts is our own (band-passed noise, `build_hits.py`).
 - Sword swings and the dodge roll (art loop 14, `game/audio/sfx/swing_light_1.ogg`, `swing_light_2.ogg`, `swing_heavy.ogg`,
   `roll_cloth.ogg`): our own,
-  synthesised from filtered noise by `music/gen/whoosh.py` (no samples, no model).
+  synthesised from filtered noise by `music/gen/whoosh.py` (no samples, no model). The burn-away of a defeated
+  Pale-born (art loop 15, `game/audio/sfx/burn_away.ogg`): our own, filtered noise and crackle by `music/gen/burn_away.py`.
 - External assets (add each one here: what, author, URL, licence; CC0, CC-BY or our own; each one also goes into the in-game credits, `game/scripts/ui/title_screen.gd` CREDITS_TEXT):
   - **Universal Base Characters [Standard]** by Quaternius, https://quaternius.com/packs/universalbasecharacters.html
     (download: https://quaternius.itch.io/universal-base-characters), licence **CC0 1.0**. Used: male and female base bodies
