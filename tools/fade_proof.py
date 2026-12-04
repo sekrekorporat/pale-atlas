@@ -16,10 +16,17 @@ for name, r in rects.items():
     x0, y0, x1, y1 = r
     try:
         hid = Image.open(f"{d}/fp_{name}_hidden.png").convert("RGB")
-        cover = ImageChops.difference(a.convert("L"), hid.convert("L")).point(lambda v: 255 if v > 6 else 0)
-        bb = cover.getbbox()
-        if bb:
-            x0, y0, x1, y1 = bb
+        cover = ImageChops.difference(a.convert("L"), hid.convert("L")).point(lambda v: 1 if v > 12 else 0)
+        # robust box: columns/rows holding >= 5 % of the busiest column/row (shadow-edge flicker and single pixels
+        # elsewhere do not stretch it)
+        w0, h0 = cover.size
+        px = cover.load()
+        cols = [sum(px[x, y] for y in range(0, h0, 2)) for x in range(w0)]
+        rws = [sum(px[x, y] for x in range(0, w0, 2)) for y in range(h0)]
+        if max(cols) > 0:
+            cx = [i for i, c in enumerate(cols) if c >= 0.05 * max(cols)]
+            ry = [i for i, c in enumerate(rws) if c >= 0.05 * max(rws)]
+            x0, x1, y0, y1 = cx[0], cx[-1] + 1, ry[0], ry[-1] + 1
             r = [x0, y0, x1, y1]
     except FileNotFoundError:
         pass

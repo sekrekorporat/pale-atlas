@@ -41,6 +41,9 @@ func _find_subjects() -> void:
 	subjects = [
 		["pier1", pier, Vector3(-12.49, 3.46, -32.5), C + Vector3(0, 2.0, 0)],
 		["stairwall", wall, Vector3(3.0, 1.6, -14.0), Vector3(4.75, 2.0, -20.3)],
+		# the same wall from low down, so the open sky over the chamber is what shows through it (at eye level the
+		# chamber's grey stone behind it has nearly the wall's own luma)
+		["stairwall_up", wall, Vector3(4.75, 0.4, -17.8), Vector3(4.75, 3.0, -20.3)],
 		["roofpost", post, C + Vector3(-10.0, 3.5, 0.0), C + Vector3(0, 3.0, 0)],
 	]
 	# QA11-10: the camera 0.25 m behind Teo's head (spring arm squeezed against a wall); "fade" = Player's own near hide.
