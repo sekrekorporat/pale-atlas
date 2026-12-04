@@ -180,3 +180,22 @@ CC0 / CC-BY, no voice models; (2) nylon / acoustic guitar (FreePats "Spanish Cla
 (3) a recorded hall impulse response instead of our synthesised one, bus compression; (4) re-arrange hub / field /
 Belfry / end on the core once Parvez has picked A or B. When a cue ships with VCSL sounds, add VCSL to CREDITS.md and
 the in-game credits (nothing of it is in the game yet).
+
+## Status (art loop 9, side run art09m, 4 Dec 20:57–21:05): ACE-Step 1.5 title takes — blocked on HF quota
+- Tool: `music/gen/acestep_take.py <name> <seed> "<caption>"` → official Space **ACE-Music/Ace-Step-v1.5**
+  (gradio_client 2.7.2), endpoint **`/generation_wrapper`** (99 named endpoints; full dump of `view_api()` in
+  /work/pale-atlas-assets-src/music/gen/iter09/view_api.txt). Its parameters are anonymous; mapping used:
+  `selected_model` (acestep-v15-xl-turbo | acestep-v15-turbo), `generation_mode`="custom", param_4 caption,
+  param_5 lyrics ("[instrumental]"), param_6 bpm, param_7 key ("D minor"), param_8 time sig ('' auto), param_9 vocal
+  language, param_10 steps (8), param_11 guidance (7.0), param_12 random-seed checkbox (False), param_13 seed (str),
+  param_14 reference audio (None), param_15 duration s, param_16 batch size, param_17 source audio (None),
+  param_23 task "text2music", param_30 format (mp3|flac), param_32 LM "think" (True). Output 0 = first audio file,
+  9 = details, 10 = status, 11 = seed, 12 = quality score. The mapping is inferred from the ACE-Step 1.5 UI order:
+  check the returned `generation_details` on the first successful call.
+- Result: **every call refused** — `You have exceeded your ZeroGPU quota (180s requested vs. 170s left) …
+  Authenticate with a Hugging Face token for more quota`. The Space asks a fixed 180 s GPU slot whatever the
+  duration/model (95 s + turbo model refused the same way); anonymous quota from our IP is below that, reset ~24 h.
+- **Needs a free HF token: William/Parvez send `/secret HF_TOKEN <token>`** (huggingface.co/settings/tokens, "read"
+  is enough). The script picks up `$HF_TOKEN` by itself. No third-party Space was used as a workaround.
+- Licence (for when a take ships): ACE-Step 1.5 = MIT; credit line "Title music generated with ACE-Step 1.5
+  (ACE Studio & StepFun, MIT licence), arranged by the PALE ATLAS team" in CREDITS.md + in-game CREDITS_TEXT.
