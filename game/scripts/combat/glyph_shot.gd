@@ -61,11 +61,7 @@ static func _mesh_for(k: int) -> Mesh:
 		hull.set_shader_parameter("width", 0.016)
 		hull.set_shader_parameter("wobble", 0.015)
 	else:
-		mat.set_shader_parameter("paper", Color(0.2, 0.05, 0.25))
-		mat.set_shader_parameter("ink", Color(0.05, 0.02, 0.08))
-		mat.set_shader_parameter("hatch", 0.0)
-		mat.set_shader_parameter("rim", 0.6)
-		mat.set_shader_parameter("wobble", 0.07)
+		mat.shader = preload("res://shaders/pale_blot.gdshader") # stays dark in the haze
 		# Dark shots keep a bright rim so they stay visible against the pale world.
 		hull.set_shader_parameter("ink", Color(0.95, 0.35, 0.55))
 		hull.set_shader_parameter("width", 0.05)

@@ -7,7 +7,8 @@ Loop files: `/work/pale-atlas-ops/loop/iter_04/{plan,dev}.md`, web shots in `ite
   `loft(rings, seg, sub)` = a tube along a Catmull-Rom curve (ring = `[centre, half-width, half-height, ink]`),
   `ellipsoid()`, `membrane(lead, trail)` for wings, `commit()` → ArrayMesh. Vertex colour red = ink amount.
 - **Shaders** (`game/shaders/pale_*.gdshader`, unshaded): `pale_chalk` body (hatching in shade, ink rim, dry-brush
-  `dry`, `bands`), `pale_hull` boiling outline (`next_pass`, inverted hull), `pale_wing` (veins, up to three
+  `dry`, `bands`), `pale_hull` boiling outline (`next_pass`, inverted hull; `fog_disabled` and never thinner than
+  `min_px` × distance, so the line survives the Pale haze and distance while the chalk body does take fog), `pale_wing` (veins, up to three
   eye-spots per wing with `eye_open`, flap `bend`). All share `tell` / `flash` / `dissolve` / `seed`.
 - **`Enemy`** (`enemy.gd`): `chalk(params, outline)` makes a tracked material, `track(m)` registers any other,
   `part(parent, mesh, pos, mat)` puts a mesh on a joint. `_physics_process` pushes `tell` and `flash` to every

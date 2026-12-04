@@ -96,6 +96,8 @@ white flash = you hit it, orange ember edge = it is burning away.
 - What they throw and where they will hit is drawn in the same hand: white glyph shot = chalk ball with an ink
   line, dark = ink blot in a boiling pink line; the hare's lunge lane is pink chalk scrawl with chevrons
   (`shaders/pale_lane.gdshader`).
+- The ink line ignores fog and keeps at least ~1.2 px at any distance; the chalk body takes the fog. So far away a
+  Pale-born is a line drawing in the haze, never a white blob on white ground.
 - Parts sit on joints (MeshInstance3D at the pivot) and are posed in code from the AI state: no skeleton needed.
 
 | | Chalk Hare | Smudge | Choir Moth (boss) |
