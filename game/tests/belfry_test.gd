@@ -218,7 +218,7 @@ func _ready() -> void:
 	var key := player.get_node_or_null("TeoKey") as OmniLight3D
 	check("fight: Teo carries the warm key light", key != null and not key.shadow_enabled and key.omni_range > 4.0)
 	var tl: Dictionary = bel.teo_look_info()
-	check("fight: Teo's jacket lifted x%.1f (%d surfaces), rim light on the camera yaw, key %.1f (QA13-05)" % [bel.TEO_JACKET_MULT, tl["jackets"], tl["key"]], tl["jackets"] >= 1 and tl["rim"] and is_equal_approx(tl["key"], bel.TEO_KEY_ENERGY))
+	check("fight: Teo's jacket lifted x%.1f (%d surfaces), key %.1f (QA13-05 variant l)" % [bel.TEO_JACKET_MULT, tl["jackets"], tl["key"]], tl["jackets"] >= 1 and is_equal_approx(tl["key"], bel.TEO_KEY_ENERGY))
 	# art14 P2 (QA13-02): stair-head side walls off the arm + hidden, arena sealed for Teo's body only, ember seal line
 	var si: Dictionary = bel.seal_info()
 	check("fight: arena seal + ember line on, stair-head side walls hidden", si["seal"] and si["line"] and si["side_hidden"])
@@ -346,7 +346,7 @@ func _ready() -> void:
 	await frames(3)
 	check("moth down flag", Save.flag("belfry_moth_down") and Save.flag("mirela_joined"))
 	check("fight over: the camera arm no longer sees CameraWalls, the key light is gone", player.arm.collision_mask & Layers.bit(Layers.CAMERA_WALL) == 0 and not is_instance_valid(bel._teo_key))
-	check("fight over: jacket back on its own material, rim gone", bel.teo_look_info()["jackets"] == 0 and not bel.teo_look_info()["rim"])
+	check("fight over: jacket back on its own material", bel.teo_look_info()["jackets"] == 0)
 	check("fight over: seal gone, stair-head side walls back on WORLD and visible", not bel.seal_info()["seal"] and bel._stair_side.all(func(w): return w.visible and w.collision_layer == Layers.bit(Layers.WORLD)) and player.collision_mask & Layers.bit(Layers.STAIR_SIDE_LAYER) == 0)
 	check("Mirela's line plays", (get_tree().get_first_node_in_group("dialogue_box") as DialogueBox).panel.visible)
 	# art13 (QA12-13): the card waits for the closing lines ("No. Don't." is read with no card), then F waits for the card

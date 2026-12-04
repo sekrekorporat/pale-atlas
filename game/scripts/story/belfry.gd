@@ -76,12 +76,10 @@ const TEO_KEY_ENERGY := 2.0 # art14 P3a = QA13-05 (was 1.3: body 0.16–0.19 on 
 ## x2.5 in the boss fight only (a copy of the material, the original comes back after). QA's native frames: jacket x2 +
 ## key 2.0 = body 0.207–0.234 on a 0.33–0.35 deck ring; x2.5 aims at 0.22–0.25 (separation >= 0.10).
 const TEO_JACKET_MULT := 2.5
-## Rim from behind-above on the lens' far side (spec 14 P3a), riding the camera yaw so it always outlines Teo against
-## the deck: cam_yaw local (-0.6, 2.2, -1.4) (-Z = away from the lens), cool, no shadow.
-const TEO_RIM_POS := Vector3(-0.6, 2.2, -1.4)
-const TEO_RIM_ENERGY := 0.9
-const TEO_RIM_RANGE := 3.5
-var _teo_rim: OmniLight3D
+## No extra rim light: QA 13 v3.2 (QA13-05, rendered native frames) measured the spec's camera-yaw rim at
+## (-0.6, 2.2, -1.4) as reaching nothing (CamYaw is already 1.6 m up, so it hung 3.3 m from Teo with range 3.5;
+## frames identical to the third decimal) and the boss sun already rims his shoulders. Key 2.0 + jacket x2.5 = QA's
+## variant l, the one rig that passed P3a: body 0.255 / 0.240 / 0.219.
 var _jacket_mats: Array = [] # [MeshInstance3D, surface, original material]
 
 func _ready() -> void:
@@ -391,29 +389,16 @@ func _fight_camera(on: bool) -> void:
 		_teo_key = null
 	_teo_fight_look(on)
 
-## art14 P3a: Teo's jacket x TEO_JACKET_MULT + a rim light on the camera yaw while the fight runs; all undone after.
+## art14 P3a: Teo's jacket x TEO_JACKET_MULT while the fight runs (the key goes to TEO_KEY_ENERGY in _fight_camera); undone after.
 func _teo_fight_look(on: bool) -> void:
 	if on and player and is_instance_valid(player):
 		if _jacket_mats.is_empty():
 			_lift_jacket(player)
-		var yaw = player.get("cam_yaw")
-		if not is_instance_valid(_teo_rim) and yaw is Node3D:
-			_teo_rim = OmniLight3D.new()
-			_teo_rim.name = "TeoRim"
-			_teo_rim.position = TEO_RIM_POS
-			_teo_rim.light_color = Color("#cfe0ff")
-			_teo_rim.light_energy = TEO_RIM_ENERGY
-			_teo_rim.omni_range = TEO_RIM_RANGE
-			_teo_rim.shadow_enabled = false
-			(yaw as Node3D).add_child(_teo_rim)
 	elif not on:
 		for j in _jacket_mats:
 			if is_instance_valid(j[0]):
 				(j[0] as MeshInstance3D).set_surface_override_material(j[1], j[2])
 		_jacket_mats.clear()
-		if is_instance_valid(_teo_rim):
-			_teo_rim.queue_free()
-		_teo_rim = null
 
 func _lift_jacket(n: Node) -> void:
 	if n is MeshInstance3D and (n as MeshInstance3D).mesh:
@@ -430,7 +415,7 @@ func _lift_jacket(n: Node) -> void:
 		_lift_jacket(ch)
 
 func teo_look_info() -> Dictionary:
-	return {"jackets": _jacket_mats.size(), "rim": is_instance_valid(_teo_rim),
+	return {"jackets": _jacket_mats.size(),
 		"key": _teo_key.light_energy if is_instance_valid(_teo_key) else 0.0}
 
 ## Ember line of the arena seal: steady at SEAL_ENERGY, flares to SEAL_FLARE_ENERGY for SEAL_FLARE_TIME s whenever
