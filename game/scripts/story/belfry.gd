@@ -478,6 +478,13 @@ func use(what: String) -> void:
 		pick_up_satchel()
 
 var _dlg_frame := -10 # last frame a dialogue line was on screen (QA12-09)
+## art13 (QA12-13): >= 0 while Mirela's closing lines play (seconds); the end card comes END_AFTER_LINES s after the
+## box shut (cap END_WAIT_MAX), and F on the card only travels once it is opaque + 1.5 s (_card_ready).
+const END_AFTER_LINES := 1.0
+const END_WAIT_MAX := 30.0
+var _end_wait := -1.0
+var _end_quiet := 0.0
+var _card_ready := false
 
 func _dialogue_busy() -> bool:
 	var box := get_tree().get_first_node_in_group("dialogue_box") as DialogueBox
@@ -488,7 +495,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if end_card != null:
 		get_viewport().set_input_as_handled()
-		if travel_enabled:
+		if travel_enabled and _card_ready:
 			if has_node("/root/Music"):
 				get_node("/root/Music").auto = true # the hub's music follows the game again (the song stops by itself)
 			Save.travel(Save.HUB)
@@ -585,9 +592,8 @@ func _on_moth_down(_e: Enemy) -> void:
 		m.auto = false
 		m.play("end")
 	say("down")
-	var t := create_tween()
-	t.tween_interval(6.0)
-	t.tween_callback(chapter_end)
+	_end_wait = 0.0 # art13 (QA12-13): the end card follows the last line, not a fixed 6 s
+
 
 ## The drawn lines don't vanish: they drift up and away, like seeds.
 func _drift_lines(at: Vector3) -> void:
@@ -625,8 +631,10 @@ func chapter_end() -> void:
 		["Where the grey figure stood on the horizon, it is white now, all the way to the ground.", 22, 366],
 		["[F]  return to Thistlecombe", 18, 520],
 	]
+	var hint: Label
 	for l in lines:
 		var lab := Label.new()
+		hint = lab
 		lab.text = l[0]
 		lab.position = Vector2(0, l[2])
 		lab.size = Vector2(1280, 50)
@@ -634,7 +642,13 @@ func chapter_end() -> void:
 		lab.add_theme_font_size_override("font_size", l[1])
 		lab.add_theme_color_override("font_color", Color(0.14, 0.14, 0.16))
 		bg.add_child(lab)
-	create_tween().tween_property(bg, "modulate:a", 1.0, 2.0)
+	_card_ready = false
+	hint.modulate.a = 0.0 # "[F] return" shows only once F works
+	var tw := create_tween()
+	tw.tween_property(bg, "modulate:a", 1.0, 2.0)
+	tw.tween_interval(1.5)
+	tw.tween_callback(func(): _card_ready = true)
+	tw.tween_property(hint, "modulate:a", 1.0, 0.6)
 	if has_node("/root/Music"):
 		get_node("/root/Music").play_song("kindled", true) # the credits song; the end cue comes back after it
 	chapter_ended.emit()
@@ -642,6 +656,12 @@ func chapter_end() -> void:
 func _process(_delta: float) -> void:
 	if _dialogue_busy():
 		_dlg_frame = Engine.get_process_frames()
+	if _end_wait >= 0.0:
+		_end_wait += _delta
+		_end_quiet = 0.0 if _dialogue_busy() else _end_quiet + _delta
+		if _end_quiet >= END_AFTER_LINES or _end_wait > END_WAIT_MAX:
+			_end_wait = -1.0
+			chapter_end()
 	if player == null:
 		return
 	update_pier_fade(_delta)

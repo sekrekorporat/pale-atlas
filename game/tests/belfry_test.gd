@@ -1,3 +1,4 @@
+## check-frames: 6000
 ## P3 part 2 checks (SPEC S3, S4): Drowned Belfry top-down camera, brazier order puzzle (wrong order resets, right
 ## order drains the water and drops the gate), satchel gated by the water, Cantor (ex Choir Moth) wake-up, phase 1 immunity +
 ## ember stun, phase 2 bell shockwave (hits on the floor, jump clears it), phase 3 floor collapse into the side-view
@@ -325,13 +326,33 @@ func _ready() -> void:
 	# kill it
 	var ended := []
 	bel.chapter_ended.connect(func(): ended.append(true))
+	var db0 := get_tree().get_first_node_in_group("dialogue_box") as DialogueBox
+	if db0 != null and db0.panel.visible: # the test rushes the fight: drop the lines a player would have read by now
+		db0.queue.clear()
+		db0._next()
 	moth.health.hurt(moth.health.hp + 1.0, player)
 	await frames(3)
 	check("moth down flag", Save.flag("belfry_moth_down") and Save.flag("mirela_joined"))
 	check("fight over: the camera arm no longer sees CameraWalls, the key light is gone", player.arm.collision_mask & Layers.bit(Layers.CAMERA_WALL) == 0 and not is_instance_valid(bel._teo_key))
 	check("Mirela's line plays", (get_tree().get_first_node_in_group("dialogue_box") as DialogueBox).panel.visible)
-	await frames(400)
+	# art13 (QA12-13): the card waits for the closing lines ("No. Don't." is read with no card), then F waits for the card
+	var dbox := get_tree().get_first_node_in_group("dialogue_box") as DialogueBox
+	var last_read := false
+	var card_over_box := false
+	var n := 0
+	while n < 1500 and bel.end_card == null:
+		if dbox.panel.visible and dbox.text_label.text == "No. Don't." and (dbox.text_label.visible_characters == -1 or dbox.text_label.visible_characters >= dbox.text_label.text.length()):
+			last_read = true
+		await get_tree().process_frame
+		n += 1
+	if bel.end_card != null and dbox.panel.visible:
+		card_over_box = true
+	check("QA12-13: 'No. Don't.' read in full before the end card (%d frames)" % n, last_read and not card_over_box and n > 600)
+	await frames(10)
 	check("chapter-end card", ended.size() == 1 and bel.end_card != null and Save.flag("chapter1_done"))
+	check("QA12-13: F does not leave while the card fades in", not bel._card_ready)
+	await frames(220)
+	check("QA12-13: F works once the card is up", bel._card_ready)
 	var ql: PackedStringArray
 	Save.set_flag("has_lantern")
 	Save.set_flag("saltgrass_lit")
