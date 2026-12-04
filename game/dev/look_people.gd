@@ -2,6 +2,7 @@ extends Node
 # Close-ups of the cast without the web export (art pass iteration 3). Same recipe as dev/look.gd:
 # LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s "-screen 0 1280x720x24" godot --path game --rendering-driver opengl3 \
 #   --resolution 1280x720 --fixed-fps 30 res://dev/look_people.tscn -- <out_dir>     (tools/assets/look.sh <out> people)
+const EXTRA := 40 # frames of eye close-ups before the older shots
 var out_dir := "/tmp"
 var f := 0
 var cam: Camera3D
@@ -42,7 +43,32 @@ func _physics_process(_d: float) -> void:
 		var oona: Npc = hub.people["Oona"][0]
 		var pip: Npc = hub.people["Children"][0]
 		var wren: Npc = hub.people["Children"][1]
-		match f:
+		match f: # eye close-ups first (pchr): open, shut, turned; then the children's eyes
+			4:
+				p.global_position = Vector3(30, 1, 30)
+				cam.fov = 16
+				_front(mirela, 0.9, mirela.eye_height() + 0.02, 0.25)
+			12: _shot("eyes_open")
+			13:
+				mirela.set_process(false)
+				mirela.human.face.shut = true
+			16:
+				_shot("eyes_shut")
+				mirela.human.face.shut = false
+				mirela.human.face.frozen = true
+				mirela.human.face.look_at_angles(0.45, 0.0)
+			22:
+				_shot("eyes_left")
+				mirela.human.face.frozen = false
+				mirela.set_process(true)
+				_front(pip, 0.9, pip.eye_height() - 0.05, -0.3)
+			30:
+				_shot("pip_eyes")
+				_front(wren, 0.9, wren.eye_height() - 0.05, -0.3)
+			38:
+				_shot("wren_eyes")
+				cam.fov = 38
+		match f - EXTRA:
 			4:
 				p.global_position = Vector3(30, 1, 30) # Teo far away: nobody looks at him
 				_front(mirela, 1.25, 1.5)
@@ -94,36 +120,36 @@ func _physics_process(_d: float) -> void:
 					box._next()
 				hub_scene.queue_free()
 				hub = null
-	if f == 216:
+	if f - EXTRA == 216:
 		field = load("res://scenes/main.tscn").instantiate()
 		field.get_node("Arena").process_mode = Node.PROCESS_MODE_DISABLED
 		add_child(field)
 		p = field.get_node("Player")
-	if f == 222:
+	if f - EXTRA == 222:
 		var m: Node3D = field.get_node("Mirela")
 		p.global_position = m.global_position + Vector3(1.2, 0.95, 2.4)
-	if f == 290:
+	if f - EXTRA == 290:
 		var m2: Node3D = field.get_node("Mirela")
 		cam.fov = 45
 		cam.make_current()
 		cam.global_position = (m2.global_position + p.global_position) * 0.5 + Vector3(-3.6, 1.5, 3.4)
 		cam.look_at((m2.global_position + p.global_position) * 0.5 + Vector3(0, 1.0, 0))
-	if f == 300:
+	if f - EXTRA == 300:
 		_shot("waystone_mirela_teo")
-	if f == 301: # Teo's face, for the "does he read 17" question
+	if f - EXTRA == 301: # Teo's face, for the "does he read 17" question
 		cam.fov = 30
 		var yaw2: float = p.body.global_rotation.y + 0.45
 		cam.global_position = p.global_position + Vector3(sin(yaw2), 0, cos(yaw2)) * 1.25 + Vector3(0, 0.62, 0)
 		cam.look_at(p.global_position + Vector3(0, 0.6, 0))
-	if f == 310:
+	if f - EXTRA == 310:
 		_shot("teo_face")
-	if f == 311:
+	if f - EXTRA == 311:
 		var yaw3: float = p.body.global_rotation.y + 1.5
 		cam.global_position = p.global_position + Vector3(sin(yaw3), 0, cos(yaw3)) * 1.25 + Vector3(0, 0.62, 0)
 		cam.look_at(p.global_position + Vector3(0, 0.6, 0))
-	if f == 320:
+	if f - EXTRA == 320:
 		_shot("teo_face_side")
 		_shot("end")
-	if f > 322:
+	if f - EXTRA > 322:
 		Save.delete()
 		get_tree().quit()

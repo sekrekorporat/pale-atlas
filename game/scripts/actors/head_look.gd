@@ -17,6 +17,11 @@ var pitch := 0.0
 ## Frames in which the head was actually turned (the modified pose is reverted after skinning, so outside code
 ## cannot read it back from the skeleton; tests count this instead).
 var applied_frames := 0
+## What is left for the eyes once the head has turned as far as it has (rad, + = the model's +X / up), valid while
+## `eye_valid`. The eyes get there first and the head follows (FaceLife.look_at_angles takes these).
+var eye_yaw := 0.0
+var eye_pitch := 0.0
+var eye_valid := false
 
 func _process_modification_with_delta(delta: float) -> void:
 	var sk := get_skeleton()
@@ -28,6 +33,7 @@ func _process_modification_with_delta(delta: float) -> void:
 		return
 	var want_yaw := 0.0
 	var want_pitch := 0.0
+	eye_valid = false
 	if looking:
 		var head_pos: Vector3 = sk.get_bone_global_pose(head).origin
 		var local: Vector3 = sk.global_transform.affine_inverse() * target - head_pos
@@ -40,6 +46,9 @@ func _process_modification_with_delta(delta: float) -> void:
 			else:
 				want_yaw = clampf(want_yaw, -MAX_YAW, MAX_YAW)
 				want_pitch = clampf(-atan2(local.y, flat), -MAX_PITCH, MAX_PITCH)
+				eye_valid = true
+				eye_yaw = atan2(local.x, local.z) - yaw
+				eye_pitch = atan2(local.y, flat) + pitch
 	var k := clampf(speed * delta, 0.0, 1.0)
 	yaw = lerpf(yaw, want_yaw, k)
 	pitch = lerpf(pitch, want_pitch, k)

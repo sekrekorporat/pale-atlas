@@ -203,6 +203,12 @@ func _build_model() -> void:
 	model = Humanoid.create(MODEL, MODEL_SCALE)
 	model.set_proportions(PROPORTIONS)
 	model.position.y = -0.9
+	if model.face:
+		model.face.set_iris(Color(0.27, 0.17, 0.07), 0.09)
+	head_look = HeadLook.new()
+	head_look.name = "HeadLook"
+	head_look.speed = 4.0
+	model.skeleton.add_child(head_look)
 	body.add_child(model)
 	sword_pivot.visible = false
 	sword = Wickblade.build()
@@ -221,6 +227,8 @@ func _build_model() -> void:
 	_back_slot.add_child(sword)
 	sword.transform = _back_xf
 	scarf = Scarf.create(model, body, MODEL_SCALE)
+	scarf.blocker = scabbard # the tail hangs over the scabbard, not through it
+	scarf.blocker_to = Wickblade.TIP
 	add_child(scarf)
 	afterimages = Afterimage.create(MODEL)
 	add_child(afterimages)
@@ -316,6 +324,29 @@ func press(action: String) -> void:
 ## Dialogue two-shot (art04, eval 03 SHOULD 2): while an Npc talks with Teo, the orbit camera swings to an
 ## over-the-shoulder angle and moves in, so Teo no longer hides the speaker; it goes back when the talk ends.
 var talk_focus: Node3D
+## Teo's own head and eyes: on the person he talks to, or on the locked enemy while he is not mid-swing.
+var head_look: HeadLook
+
+## Called every frame from _animate. Returns what he looks at (null = nothing), for tests.
+func _update_gaze() -> Node3D:
+	if head_look == null:
+		return null
+	var at: Node3D = null
+	var h := 0.6
+	if is_instance_valid(talk_focus):
+		at = talk_focus
+		h = (at as Npc).eye_height() if at is Npc else TALK_HEAD
+	elif is_instance_valid(lock_target) and (state == State.MOVE or state == State.AIR):
+		at = lock_target
+	head_look.looking = at != null
+	if at:
+		head_look.target = at.global_position + Vector3(0, h, 0)
+	if model.face:
+		if at and head_look.eye_valid:
+			model.face.look_at_angles(head_look.eye_yaw, head_look.eye_pitch)
+		else:
+			model.face.release()
+	return at
 var _talk_side := 0.0
 var _talk_return := 0.0
 var _talk_check := 0.0
@@ -627,9 +658,16 @@ func _state_attack(delta: float) -> void:
 			# A lone light cut: the chain window has opened and nothing is buffered, so bring the blade down now
 			# instead of holding the clip's follow-through (it read as a heavy wind-up, eval 02). A late press
 			# inside the window still chains: the next swing blends in from wherever the arm is.
-			if chain_open and buffered == "" and attack_kind == "light" and model and not _early_recover:
+			var big := attack_kind == "heavy" or combo_step >= LIGHT.size()
+			if chain_open and buffered == "" and attack_kind == "light" and model and not _early_recover and not big:
 				_early_recover = true
 				model.play("Sword_Idle", 0.14)
+			# The finisher and the heavy cut have no recovery clip of their own (evals 02-05: they held the
+			# follow-through and then popped to idle). Let the follow-through hang for the first part of the
+			# recovery, then bring the blade back to guard slowly, so the weight comes down before control returns.
+			if big and model and not _early_recover and phase_t < float(attack[3]) * BIG_SETTLE_AT:
+				_early_recover = true
+				model.play("Sword_Idle", BIG_SETTLE_BLEND)
 			if chain_open and buffered == "light" and attack_kind == "light" and combo_step < LIGHT.size():
 				combo_timer = COMBO_RESET
 				_start_attack("light")
@@ -836,6 +874,7 @@ func _animate(delta: float) -> void:
 		return
 	var flat_speed := Vector2(velocity.x, velocity.z).length()
 	if model:
+		_update_gaze()
 		if sword_out_t > 0.0 and state != State.ATTACK:
 			sword_out_t -= delta
 			if sword_out_t <= 0.0:
@@ -898,6 +937,9 @@ func _animate_model(flat_speed: float) -> void:
 			model.play("Jump", 0.2)
 
 var _was_air := false
+## Heavy cut / combo finisher: the blade starts back to guard when this fraction of the recovery is left, over this blend.
+const BIG_SETTLE_AT := 0.62
+const BIG_SETTLE_BLEND := 0.26
 ## True once a light attack's recovery has started blending back to the guard (see _state_attack, phase 2).
 var _early_recover := false
 

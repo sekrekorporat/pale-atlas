@@ -13,6 +13,10 @@ var model: Node3D
 var skeleton: Skeleton3D
 var anim: AnimationPlayer
 var current := ""
+## Blinking and eye movement (null on a model without an eye surface).
+var face: FaceLife
+## How far (model metres) set_proportions lowered the model so that shortened legs still stand on the ground.
+var foot_drop := 0.0
 
 static func create(model_path: String, height_scale := 1.0) -> Humanoid:
 	var h := Humanoid.new()
@@ -33,6 +37,7 @@ func setup(model_path: String, height_scale := 1.0) -> void:
 	anim.root_node = anim.get_path_to(skeleton.get_parent())
 	anim.add_animation_library(LIB, library(String(skeleton.name)))
 	anim.playback_default_blend_time = 0.15
+	face = FaceLife.attach(model, model_path)
 	play("Idle", 0.0)
 
 static func _find_skeleton(n: Node) -> Skeleton3D:
@@ -65,11 +70,17 @@ static func library(skeleton_name := "Skeleton3D") -> AnimationLibrary:
 ## Bone scales that reshape the shared body, e.g. {"Head": 1.07, "clavicle_l": 0.88, "upperarm_l": 1.0 / 0.88} =
 ## a bigger head and narrower shoulders with arms of the same length. The clips only key rotations (and the pelvis
 ## position), so these scales stay through every animation.
+## Scaling "thigh_l"/"thigh_r" (a child's shorter legs) shrinks everything below the hip joint, so the model is
+## lowered by what the legs lost (`foot_drop`) and the feet stay on the ground in every clip.
+## "iris" = iris radius for the eye shader (children's irises fill more of the eye).
 func set_proportions(p: Dictionary) -> void:
 	for bone in p:
 		var i := skeleton.find_bone(bone)
 		if i >= 0:
 			skeleton.set_bone_pose_scale(i, Vector3.ONE * float(p[bone]))
+	if p.has("thigh_l"):
+		foot_drop = bone_rest_pos("thigh_l").y * (1.0 - float(p["thigh_l"]))
+		model.position.y = -foot_drop * model.scale.y
 
 func has_clip(clip: String) -> bool:
 	return anim.has_animation(LIB + "/" + clip)

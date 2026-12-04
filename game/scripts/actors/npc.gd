@@ -6,14 +6,18 @@ class_name Npc
 extends Node3D
 
 ## model, height scale (model metres × scale), idle + talk clips, bone scales (age), props, body radius.
+## A child is not a small adult: a big head on a thin neck, narrow shoulders, short thin legs and arms, small hands.
+## (Thigh scale shortens the whole leg; Humanoid.set_proportions lowers the model so the feet stay down.)
+const CHILD := {"Head": 1.36, "neck_01": 0.9, "clavicle_l": 0.86, "clavicle_r": 0.86, "upperarm_l": 1.03, "upperarm_r": 1.03,
+	"hand_l": 0.94, "hand_r": 0.94, "thigh_l": 0.87, "thigh_r": 0.87, "foot_l": 1.08, "foot_r": 1.08}
 const CAST := {
 	"Mirela": {"model": "res://assets/characters/mirela/mirela.gltf", "scale": 0.94, "idle": "Idle_FoldArms", "talk": "Idle_Talking",
-		"props": ["patch", "satchel"], "radius": 0.3},
-	"Oona": {"model": "res://assets/characters/oona/oona.gltf", "scale": 0.92, "idle": "Idle", "talk": "Idle_Talking", "radius": 0.34},
-	"Pip": {"model": "res://assets/characters/pip/pip.gltf", "scale": 0.66, "idle": "Idle_Talking", "talk": "Idle_Talking",
-		"proportions": {"Head": 1.4, "neck_01": 0.92, "clavicle_l": 0.9, "clavicle_r": 0.9, "hand_l": 0.86, "hand_r": 0.86}, "radius": 0.2, "idle_speed": 1.25},
-	"Wren": {"model": "res://assets/characters/wren/wren.gltf", "scale": 0.63, "idle": "Idle", "talk": "Idle_No",
-		"proportions": {"Head": 1.4, "neck_01": 0.92, "clavicle_l": 0.9, "clavicle_r": 0.9, "hand_l": 0.88, "hand_r": 0.88}, "radius": 0.2},
+		"props": ["patch", "satchel"], "iris": [Color(0.2, 0.27, 0.24), 0.086], "radius": 0.3},
+	"Oona": {"model": "res://assets/characters/oona/oona.gltf", "scale": 0.92, "idle": "Idle", "talk": "Idle_Talking", "props": ["baker"], "iris": [Color(0.34, 0.19, 0.08), 0.088], "radius": 0.34},
+	"Pip": {"model": "res://assets/characters/pip/pip.gltf", "scale": 0.7, "idle": "Idle_Talking", "talk": "Idle_Talking",
+		"proportions": CHILD, "iris": [Color(0.3, 0.24, 0.1), 0.098], "radius": 0.2, "idle_speed": 1.25},
+	"Wren": {"model": "res://assets/characters/wren/wren.gltf", "scale": 0.67, "idle": "Idle", "talk": "Idle_No",
+		"proportions": CHILD, "iris": [Color(0.2, 0.11, 0.05), 0.098], "radius": 0.2},
 }
 const TURN_SPEED := 5.0
 ## Teo closer than this gets a look; closer than FACE_RANGE while this NPC's conversation runs gets the whole body.
@@ -45,6 +49,8 @@ func _build() -> void:
 	var c: Dictionary = CAST[who]
 	human = Humanoid.create(c["model"], c["scale"])
 	human.set_proportions(c.get("proportions", {}))
+	if human.face and c.has("iris"):
+		human.face.set_iris(c["iris"][0], c["iris"][1])
 	add_child(human)
 	human.play(c["idle"], 0.0, c.get("idle_speed", 1.0))
 	# Start each person at a different point of the loop so a group doesn't breathe in unison.
@@ -72,7 +78,7 @@ func _build() -> void:
 func height() -> float:
 	var c: Dictionary = CAST[who]
 	var top: float = human.bone_rest_pos("Head").y + 0.21 * float(c.get("proportions", {}).get("Head", 1.0))
-	return top * float(c["scale"])
+	return (top - human.foot_drop) * float(c["scale"])
 
 func eye_height() -> float:
 	return height() - 0.11
@@ -141,6 +147,12 @@ func _process(delta: float) -> void:
 	look.looking = _player != null and near < LOOK_RANGE
 	if look.looking:
 		look.target = _player.global_position + Vector3(0, 0.62, 0)
+	# the eyes go first, the head follows (HeadLook leaves the eyes what it has not turned yet)
+	if human.face:
+		if look.looking and look.eye_valid:
+			human.face.look_at_angles(look.eye_yaw, look.eye_pitch)
+		else:
+			human.face.release()
 
 # ---------- props (bone attachments, built from primitives like the wickblade) ----------
 static func _mat(c: Color, rough := 0.8) -> StandardMaterial3D:
@@ -179,6 +191,38 @@ func _prop_patch() -> void:
 	strap.material = leather
 	# Tilted so it crosses the brow over the patch and sits low at the back of the skull.
 	_mesh_on("Head", strap, Transform3D(Basis.from_euler(Vector3(0.0, 0.0, -0.36)) * Basis.from_scale(Vector3(0.79, 1.0, 1.02)), head + Vector3(0.0, 0.125, -0.008))).name = "PatchStrap"
+
+## What says "baker" at a glance: a rolling pin pushed through the sash at her right hip and a linen cloth
+## tucked in beside it (evals 03-05: nothing about Oona said what she does).
+func _prop_baker() -> void:
+	var hip := human.bone_rest_pos("pelvis")
+	var wood := _mat(Color(0.62, 0.45, 0.27), 0.55)
+	var lean := Basis.from_euler(Vector3(deg_to_rad(-8.0), 0, deg_to_rad(24.0)))
+	var at := hip + Vector3(-0.115, 0.075, 0.15)
+	var barrel := CylinderMesh.new()
+	barrel.top_radius = 0.026
+	barrel.bottom_radius = 0.026
+	barrel.height = 0.24
+	barrel.radial_segments = 10
+	barrel.material = wood
+	_mesh_on("pelvis", barrel, Transform3D(lean, at)).name = "RollingPin"
+	for side in [1.0, -1.0]:
+		var grip := CylinderMesh.new()
+		grip.top_radius = 0.011
+		grip.bottom_radius = 0.013
+		grip.height = 0.075
+		grip.radial_segments = 8
+		grip.material = wood
+		_mesh_on("pelvis", grip, Transform3D(lean if side > 0.0 else lean * Basis(Vector3.RIGHT, PI), at + lean.y * 0.155 * side))
+	var linen := _mat(Color(0.85, 0.82, 0.74), 0.95)
+	var cloth := BoxMesh.new()
+	cloth.size = Vector3(0.1, 0.2, 0.012)
+	cloth.material = linen
+	_mesh_on("pelvis", cloth, Transform3D(Basis.from_euler(Vector3(deg_to_rad(6.0), deg_to_rad(-38.0), deg_to_rad(4.0))), hip + Vector3(0.13, -0.055, 0.125))).name = "BakerCloth"
+	var stripe := BoxMesh.new()
+	stripe.size = Vector3(0.102, 0.016, 0.014)
+	stripe.material = _mat(Color(0.29, 0.34, 0.41), 0.9)
+	_mesh_on("pelvis", stripe, Transform3D(Basis.from_euler(Vector3(deg_to_rad(6.0), deg_to_rad(-38.0), deg_to_rad(4.0))), hip + Vector3(0.13, -0.125, 0.127)))
 
 ## Her paper satchel: canvas bag on the right hip with a flap, map rolls sticking out, a strap across the chest.
 func _prop_satchel() -> void:

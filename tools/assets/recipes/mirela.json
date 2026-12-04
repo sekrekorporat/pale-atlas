@@ -420,5 +420,8 @@
   "leg": 0.95,
   "chest": 0.7
  },
- "_note": "Eye patch and paper satchel are bone props (game/scripts/actors/npc.gd)."
+ "_note": "Eye patch and paper satchel are bone props (game/scripts/actors/npc.gd).",
+ "decimate": {
+  "garments": 0.6
+ }
 }

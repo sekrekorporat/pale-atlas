@@ -167,6 +167,95 @@ def tube(gd, env, wP, reg, gp, jn):
     return GP, GN.astype(np.float32), np.array(GUV, np.float32), np.array(GJ, np.uint16), np.array(GW, np.float32), tris
 
 
+EYE_R_UV = 0.187   # the eyeball's radius in the eye mesh's UV units (game/scripts/actors/face_life.gd EYE_R_UV)
+
+
+def eye_front(bp, bn, tris):
+    """The eye mesh for game/shaders/eye.gdshader: only the front of each eyeball (the back half is never seen), with
+    UVs projected from the front: (0.5, 0.5) = straight ahead, +u = +X, +v = down, radius = EYE_R_UV.
+    Returns (kept vertex ids, new tris, uv)."""
+    uv = np.zeros((len(bp), 2), np.float32)
+    keep_t = np.zeros(len(tris), bool)
+    for sgn in (1, -1):
+        m = bp[:, 0] * sgn > 0
+        if not m.any():
+            continue
+        c = (bp[m].min(axis=0) + bp[m].max(axis=0)) / 2
+        r = float((bp[m].max(axis=0) - bp[m].min(axis=0)).max()) / 2
+        k = EYE_R_UV / r
+        uv[m, 0] = 0.5 + k * (bp[m, 0] - c[0])
+        uv[m, 1] = 0.5 - k * (bp[m, 1] - c[1])
+        front = m & (bp[:, 2] > c[2] - 0.12 * r)
+        keep_t |= front[tris].any(axis=1) & m[tris].all(axis=1)
+    t2 = tris[keep_t]
+    used = np.unique(t2)
+    rm = -np.ones(len(bp), np.int64); rm[used] = np.arange(len(used))
+    return used, rm[t2].astype(np.uint32), uv[used]
+
+
+def child_face(P, wgt, c, eye_c, eye_front_z):
+    """A child's face on the adult head ("child" recipe key): a softer brow ridge, a smaller nose and smaller ears.
+    P = positions (changed in place), wgt = how much each vertex follows the head (0..1), eye_c = mean eye centre
+    (x is 0), eye_front_z = the front of the eyeballs (nothing is pushed behind it)."""
+    def band(v, a, b, c_, d):   # 0 below a, 1 between b and c_, 0 above d
+        return np.clip((v - a) / (b - a), 0, 1) * np.clip((d - v) / (d - c_), 0, 1)
+    dy = P[:, 1] - eye_c[1]
+    ax = np.abs(P[:, 0])
+    z0 = eye_front_z + 0.002
+    over = np.clip(P[:, 2] - z0, 0, None)
+    # brow ridge: the shelf over the eyes
+    kb = c.get("brow", 0) * band(dy, 0.006, 0.018, 0.034, 0.06) * np.clip((0.075 - ax) / 0.02, 0, 1) * wgt
+    P[:, 2] -= over * kb
+    # nose: everything that sticks out in the middle of the face, from between the eyes to above the lip
+    over = np.clip(P[:, 2] - z0, 0, None)
+    kn = c.get("nose", 0) * band(dy, -0.062, -0.045, -0.004, 0.012) * np.clip((0.026 - ax) / 0.012, 0, 1) * wgt
+    P[:, 2] -= over * kn
+    P[:, 0] *= 1 - 0.5 * kn
+    # ears: pulled toward the side of the head
+    xe = c.get("ear_x", 0.068)
+    ke = c.get("ears", 0) * np.clip((ax - xe) / 0.008, 0, 1) * band(dy, -0.07, -0.05, 0.03, 0.05) * (P[:, 2] < eye_c[2] - 0.03) * wgt
+    P[:, 0] -= np.sign(P[:, 0]) * (ax - xe) * ke
+    P[:, 1] -= dy * ke * 0.3
+    return P
+
+
+def decimate(Pp, Nn, UVv, Jj, Ww, tris, ratio):
+    """Fewer triangles for a part that is over budget ("decimate" recipe key). Quadric simplification (pyfqmr) with
+    open borders kept; every new vertex takes normal, UV, joints and weights from the nearest old vertex. At a UV
+    seam two old vertices share one position: each triangle corner then takes the one whose UV is nearest to the
+    rest of its triangle, so seams stay seams."""
+    if ratio >= 0.999 or len(tris) < 200:
+        return Pp, Nn, UVv, Jj, Ww, tris
+    import pyfqmr
+    from scipy.spatial import cKDTree
+    tris = tris.reshape(-1, 3)
+    sm = pyfqmr.Simplify()
+    sm.setMesh(Pp.astype(np.float64), tris.astype(np.int32))
+    sm.simplify_mesh(target_count=int(len(tris) * ratio), aggressiveness=4, preserve_border=True, verbose=False)
+    V, F, _ = sm.getMesh()
+    F = np.asarray(F, np.int64)
+    tree = cKDTree(Pp)
+    d, near = tree.query(V, k=1)
+    # corners first take the nearest old vertex; ambiguous ones (several old vertices at that spot) are fixed per face
+    groups = tree.query_ball_point(Pp[near], 2e-5)
+    corner = near[F]                                   # (nf, 3) old vertex per corner
+    amb = np.array([len(gq) > 1 for gq in groups])
+    for fi in np.nonzero(amb[F].any(axis=1))[0]:
+        f = F[fi]
+        sure = [k for k in range(3) if not amb[f[k]]]
+        ref = UVv[corner[fi, sure]].mean(axis=0) if sure else UVv[corner[fi, 0]]
+        for k in range(3):
+            if amb[f[k]]:
+                cand = groups[f[k]]
+                corner[fi, k] = cand[int(np.argmin(((UVv[cand] - ref) ** 2).sum(axis=1)))]
+                if not sure:
+                    ref = UVv[corner[fi, k]]
+    pair = np.stack([F.reshape(-1), corner.reshape(-1)], axis=1)
+    uq, inv_ = np.unique(pair, axis=0, return_inverse=True)
+    src = uq[:, 1]
+    return (V[uq[:, 0]].astype(np.float32), Nn[src], UVv[src], Jj[src], Ww[src], inv_.reshape(-1, 3).astype(np.uint32))
+
+
 def main():
     recipe = json.load(open(sys.argv[1]))
     out_dir = sys.argv[2]
@@ -227,6 +316,15 @@ def main():
         bump = np.exp(-((t - 0.38) / 0.22) ** 2) * np.clip(np.abs(P[:, 0]) / 0.045, 0, 1) * wh
         P += N * (fc.get("cheek", 0) * bump)[:, None]
         print("face", fc, "y_eye", round(y_eye, 3), "y_chin", round(y_chin, 3))
+    ch = recipe.get("child")
+    eye_ref = None
+    if ch and "MI_Eyes" in prims:
+        hid = jn.index("Head")
+        wh = sum(np.where(J[:, k] == hid, W[:, k], 0) for k in range(4))
+        ep = g.acc(prims["MI_Eyes"]["attributes"]["POSITION"])
+        eye_ref = (np.array([0.0, float((ep[:, 1].min() + ep[:, 1].max()) / 2), float((ep[:, 2].min() + ep[:, 2].max()) / 2)]), float(ep[:, 2].max()))
+        child_face(P, wh, ch, *eye_ref)
+        print("child face", ch)
 
     # --- weld coincident vertices (UV seams) so shells don't crack
     key = np.round(P * 20000).astype(np.int64)
@@ -455,14 +553,35 @@ def main():
 
     primsout = []
 
-    def prim(Pp, Nn, UVv, Jj, Ww, Tt, mat):
-        primsout.append({"attributes": {"POSITION": w.add(Pp, "VEC3", 34962, True), "NORMAL": w.add(Nn, "VEC3", 34962),
-                                        "TEXCOORD_0": w.add(UVv, "VEC2", 34962), "JOINTS_0": w.add(Jj, "VEC4", 34962),
-                                        "WEIGHTS_0": w.add(Ww, "VEC4", 34962)},
-                         "indices": w.add(Tt.reshape(-1), "SCALAR", 34963), "material": mat})
+    tri_report = {}
+
+    def prim(Pp, Nn, UVv, Jj, Ww, Tt, mat, col=None):
+        at = {"POSITION": w.add(Pp, "VEC3", 34962, True), "NORMAL": w.add(Nn, "VEC3", 34962),
+              "TEXCOORD_0": w.add(UVv, "VEC2", 34962), "JOINTS_0": w.add(Jj, "VEC4", 34962),
+              "WEIGHTS_0": w.add(Ww, "VEC4", 34962)}
+        if col is not None:
+            at["COLOR_0"] = w.add(np.ascontiguousarray(col, np.float32), "VEC3", 34962)
+        tri_report[j["materials"][mat]["name"]] = Tt.size // 3
+        primsout.append({"attributes": at, "indices": w.add(Tt.reshape(-1), "SCALAR", 34963), "material": mat})
+
+    dec = recipe.get("decimate", {})
 
     M = recipe["materials"]
-    prim(P[usedb], N[usedb], UV[usedb], J[usedb], W[usedb], rb[Tk].astype(np.uint32), material(M["skin"]))
+    sP, sN, sUV, sJ, sW, sT = P[usedb], N[usedb], UV[usedb], J[usedb], W[usedb], rb[Tk].astype(np.uint32)
+    if dec.get("skin", 1.0) < 0.999:
+        # only the limbs and trunk: head, neck, hands and feet keep every vertex (faces and fingers do not survive it)
+        fine = np.array([any(k in n.lower() for k in ("head", "neck", "hand", "thumb", "index", "middle", "ring", "pinky", "ball", "toe")) for n in jn])
+        wf = sum(np.where(fine[sJ[:, k].astype(np.int64)], sW[:, k], 0) for k in range(4))
+        body_t = (wf[sT] < 0.02).all(axis=1)
+        bt = sT[body_t]; bu = np.unique(bt)
+        rm2 = -np.ones(len(sP), np.int64); rm2[bu] = np.arange(len(bu))
+        dP, dN, dUV, dJ, dW, dT = decimate(sP[bu], sN[bu], sUV[bu], sJ[bu], sW[bu], rm2[bt].astype(np.uint32), dec["skin"])
+        print("skin body tris", int(body_t.sum()), "->", len(dT))
+        sT = np.vstack([sT[~body_t], dT.astype(np.int64) + len(sP)]).astype(np.uint32)
+        sP, sN, sUV, sJ, sW = np.vstack([sP, dP]), np.vstack([sN, dN]), np.vstack([sUV, dUV]), np.vstack([sJ, dJ]), np.vstack([sW, dW])
+        us = np.unique(sT); rm3 = -np.ones(len(sP), np.int64); rm3[us] = np.arange(len(us))
+        sP, sN, sUV, sJ, sW, sT = sP[us], sN[us], sUV[us], sJ[us], sW[us], rm3[sT].astype(np.uint32)
+    prim(sP, sN, sUV, sJ, sW, sT, material(M["skin"]))
     for mname, key2 in (("MI_Eyes", "eyes"), ("MI_Hair_1", "brows"), ("MI_Hair_2", "brows")):
         if mname in prims and key2 in M:
             p = prims[mname]; a = p["attributes"]
@@ -476,9 +595,29 @@ def main():
                         b_, a_ = np.polyfit(ax_, yy, 1)
                         line = a_ + b_ * ax_
                         bpz[mm, 1] = line + (yy - line) * bw.get("thin", 1.0) - bw.get("level", 0.0) * b_ * (ax_ - ax_.mean()) + bw.get("lift", 0.0)
-            prim(bpz, g.acc(a["NORMAL"]).astype(np.float32), g.acc(a["TEXCOORD_0"]).astype(np.float32),
-                 g.acc(a["JOINTS_0"]).astype(np.uint16), g.acc(a["WEIGHTS_0"]).astype(np.float32),
-                 g.acc(p["indices"]).astype(np.uint32), material(dict(M[key2], name=M[key2]["name"])))
+            bn_ = g.acc(a["NORMAL"]).astype(np.float32); buv = g.acc(a["TEXCOORD_0"]).astype(np.float32)
+            bj_ = g.acc(a["JOINTS_0"]).astype(np.uint16); bw_ = g.acc(a["WEIGHTS_0"]).astype(np.float32)
+            bt_ = g.acc(p["indices"]).astype(np.uint32).reshape(-1, 3)
+            if key2 == "brows" and ch and eye_ref:
+                child_face(bpz, np.ones(len(bpz), np.float32), ch, *eye_ref)
+            if key2 == "eyes":
+                # front half only, UVs for the eye shader, and the lid's skin colour (linear) in the vertex colour:
+                # the skin albedo around the eye, times the skin's colour factor
+                used_e, bt_, buv = eye_front(bpz, bn_, bt_)
+                bpz, bn_, bj_, bw_ = bpz[used_e], bn_[used_e], bj_[used_e], bw_[used_e]
+                from PIL import Image
+                sm_ = j["materials"][0]["pbrMetallicRoughness"]
+                im = np.asarray(Image.open(os.path.normpath(os.path.join(out_dir, j["images"][j["textures"][sm_["baseColorTexture"]["index"]]["source"]]["uri"]))).convert("RGB"), np.float32) / 255.0
+                ec = (bpz.min(axis=0) + bpz.max(axis=0)) / 2
+                nearlid = (np.abs(np.abs(P[usedb, 0]) - np.abs(bpz[:, 0]).mean()) < 0.014) & (np.abs(P[usedb, 1] - (ec[1] - 0.026)) < 0.007) & (P[usedb, 2] > ec[2] - 0.012)   # the cheek under the eye: the lid itself is painted darker (lashes, liner)
+                luv = UV[usedb][nearlid]
+                px = im[np.clip((luv[:, 1] % 1.0 * im.shape[0]).astype(int), 0, im.shape[0] - 1), np.clip((luv[:, 0] % 1.0 * im.shape[1]).astype(int), 0, im.shape[1] - 1)]
+                lidc = np.median(np.where(px > 0.04045, ((px + 0.055) / 1.055) ** 2.4, px / 12.92), axis=0) if len(px) else np.array([0.5, 0.33, 0.26])
+                lidc = lidc * np.array(sm_.get("baseColorFactor", [1, 1, 1, 1])[:3])
+                print("eyes: front tris", len(bt_), "lid colour (linear)", np.round(lidc, 3), "from", int(nearlid.sum()), "skin verts")
+                prim(bpz, bn_, buv, bj_, bw_, bt_, material(dict(M[key2], name=M[key2]["name"])), np.tile(lidc, (len(bpz), 1)))
+                continue
+            prim(bpz, bn_, buv, bj_, bw_, bt_, material(dict(M[key2], name=M[key2]["name"])))
     for hd in recipe.get("hair", []):
         h = Gltf(os.path.join(src_root, hd["file"]))
         hjn = [h.j["nodes"][i]["name"] for i in h.j["skins"][0]["joints"]]
@@ -488,11 +627,12 @@ def main():
         hgp = global_positions(h)   # hair files are modelled on the male head; move/scale them onto this body's head
         if "Head" in hgp and hd.get("fit", True):
             hp = gp["Head"] + (hp - hgp["Head"]) * np.array(hd.get("scale", [1, 1, 1]), np.float32) + np.array(hd.get("offset", [0, 0, 0]), np.float32)
-        prim(hp.astype(np.float32), h.acc(a["NORMAL"]).astype(np.float32), h.acc(a["TEXCOORD_0"]).astype(np.float32),
-             mp[h.acc(a["JOINTS_0"]).astype(np.int64)], h.acc(a["WEIGHTS_0"]).astype(np.float32),
-             h.acc(p["indices"]).astype(np.uint32), material(M[hd["material"]]))
+        prim(*decimate(hp.astype(np.float32), h.acc(a["NORMAL"]).astype(np.float32), h.acc(a["TEXCOORD_0"]).astype(np.float32),
+                       mp[h.acc(a["JOINTS_0"]).astype(np.int64)], h.acc(a["WEIGHTS_0"]).astype(np.float32),
+                       h.acc(p["indices"]).astype(np.uint32), dec.get("hair", 1.0)), material(M[hd["material"]]))
     for gd, GP, GN, GUV, GJ, GW, tris in garments:
-        prim(GP, GN, GUV, GJ, GW, tris, material(dict(gd.get("material", {}), name=name + "_" + gd["name"], double=True)))
+        prim(*decimate(GP, GN, GUV, GJ, GW, tris, dec.get(gd["name"], dec.get("garments", 1.0))),
+             material(dict(gd.get("material", {}), name=name + "_" + gd["name"], double=True)))
 
     j["meshes"] = [{"name": name, "primitives": primsout}]
     nodes.append({"name": name, "mesh": 0, "skin": 0})
@@ -502,8 +642,9 @@ def main():
     j["scenes"] = [{"name": "Scene", "nodes": [root]}]
     j["scene"] = 0
     w.save(os.path.join(out_dir, name))
-    total = sum(len(g_[6]) for g_ in garments) + len(Tk)
-    print("wrote", os.path.join(out_dir, name + ".gltf"), "approx tris", total, "bin", len(w.blob) // 1024, "KB")
+    total = sum(tri_report.values())
+    print("tris", tri_report)
+    print("wrote", os.path.join(out_dir, name + ".gltf"), "tris", total, "bin", len(w.blob) // 1024, "KB")
 
 
 if __name__ == "__main__":

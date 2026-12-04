@@ -108,6 +108,26 @@ func reset() -> void:
 func tail_end() -> Vector3:
 	return _pts[SEGMENTS]
 
+## Something long and stiff the tail must hang over, not through: a node whose local +Z runs along it from
+## `blocker_from` to `blocker_to` (Teo's scabbard; Player sets it).
+var blocker: Node3D
+var blocker_from := 0.1
+var blocker_to := 0.96
+const BLOCKER_RADIUS := 0.05
+
+## `p` moved out of the capsule a-b with radius r (unchanged when it is outside already).
+static func push_out(p: Vector3, a: Vector3, b: Vector3, r: float) -> Vector3:
+	var ab := b - a
+	var c := a + ab * clampf((p - a).dot(ab) / maxf(ab.length_squared(), 0.000001), 0.0, 1.0)
+	var off := p - c
+	var l := off.length()
+	if l >= r:
+		return p
+	if l < 0.0001: # dead centre: any way out will do
+		off = ab.cross(Vector3.UP) if absf(ab.normalized().dot(Vector3.UP)) < 0.95 else ab.cross(Vector3.RIGHT)
+		l = off.length()
+	return c + off / l * r
+
 func _physics_process(delta: float) -> void:
 	if not _anchor.is_inside_tree():
 		return
@@ -147,6 +167,10 @@ func _physics_process(delta: float) -> void:
 			var off := _pts[i] - c
 			if off.length() < r and off.length() > 0.0001:
 				_pts[i] = c + off.normalized() * r
+			# and off the scabbard on his back (evals 04-05: the tail hung through it)
+			if is_instance_valid(blocker) and blocker.is_inside_tree():
+				var bx := blocker.global_transform
+				_pts[i] = push_out(_pts[i], bx * Vector3(0, 0, blocker_from), bx * Vector3(0, 0, blocker_to), BLOCKER_RADIUS * _scale)
 	_rebuild()
 
 func _rebuild() -> void:

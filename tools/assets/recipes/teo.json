@@ -280,5 +280,8 @@
   "thin": 0.62,
   "level": 0.55,
   "lift": 0.002
+ },
+ "decimate": {
+  "garments": 0.72
  }
 }

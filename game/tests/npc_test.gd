@@ -66,7 +66,7 @@ func _ready() -> void:
 		check("%s: idle clip playing" % h.who, h.human.anim.is_playing() and h.human.current == Npc.CAST[h.who]["idle"])
 		var t := _tris(h.human)
 		print("     %s: %d triangles, %.2f m tall" % [h.who, t, h.height()])
-		check("%s: at most 20k triangles (hair, brows and eyes included)" % h.who, t > 5000 and t <= 20000)
+		check("%s: at most ~15k triangles (hair, brows and eyes included)" % h.who, t > 5000 and t <= 15200)
 		check("%s: stands on the ground" % h.who, absf(h.global_position.y) < 0.05)
 	check("adults are adult height", mirela.height() > 1.55 and mirela.height() < 1.8 and oona.height() > 1.5)
 	check("children are clearly shorter", pip.height() < mirela.height() * 0.82 and wren.height() < oona.height() * 0.82)

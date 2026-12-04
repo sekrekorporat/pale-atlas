@@ -238,5 +238,13 @@
   "thin": 0.6,
   "level": 0.7,
   "lift": 0.003
+ },
+ "decimate": {
+  "garments": 0.7
+ },
+ "child": {
+  "brow": 0.55,
+  "nose": 0.4,
+  "ears": 0.3
  }
 }

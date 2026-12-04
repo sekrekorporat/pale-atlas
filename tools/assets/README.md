@@ -43,6 +43,12 @@ The free tier only has the two "Superhero" bodies (in underwear) and the hairsty
   `hide`), materials with `"shared": true, "tex": "<name>"` (textures written once into `characters/shared/`),
   `"toe_cap": {"p": 2.6}` on boots (toes pushed out onto one rounded cap per foot), `"normal_scale"`, and `"fx"` lists for the skin albedo (`heal`, `tone`, `line`; UV coordinates 0..1). Hair files
   are authored on one of the two heads; `"fit"` moves them by the difference between the Head joints.
+- Recipe keys added in the 4 Dec character sprint (pchr): `"decimate": {"garments": 0.6, "<garment name>": 0.5,
+  "hair": 0.8, "skin": 0.6}` (fraction of triangles kept; needs `pip install pyfqmr`; open borders and UV seams are
+  kept, `skin` only touches limbs and trunk, hair made of cards does not reduce), `"child": {"brow", "nose",
+  "ears"}` (0..1: how much of the brow ridge / nose / ear size is taken away; also moves the brow mesh). The eye
+  mesh is always rebuilt for `game/shaders/eye.gdshader`: front half only, UV (0.5, 0.5) = straight ahead with the
+  eyeball radius = 0.187 (`EYE_R_UV`, same constant in `face_life.gd`), vertex colour = the lid's skin colour.
 - After a build that adds texture files: `godot --headless --path game --import`, then
   `python3 tools/assets/fix_imports.py game/assets/characters`, then import again.
 - Clip specs in `build_all.sh`: `Clip` (as is), `Clip=NewName`, `Clip^Other@time@weight` (arm chains blended towards

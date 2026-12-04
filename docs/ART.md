@@ -26,8 +26,8 @@ quiet; where a waystone burns, colour comes back warm. Two lights only matter: *
 - Clothes are generated shells over the body (`tools/assets/build_character.py`): layered, practical travelling
   clothes, late-pre-industrial countryside. Cloth is matte (roughness ≥ 0.85), leather semi-gloss (≈ 0.5), metal
   only on tools. No armour plates, no capes yet (no cloth sim on web).
-- Budget: **≤ 20k triangles for the named cast** (Teo, Mirela, Oona, Pip, Wren: hair, brows and eyes included;
-  aim for 15k when a character is rebuilt), **≤ 15k for enemies and crowd people**; textures ≤ 1K (skin albedo/normal/roughness), garments = one PBR
+- Budget: **≤ ~15k triangles for the named cast** (Teo, Mirela, Oona, Pip, Wren: hair, brows and eyes included;
+  reached 4 Dec with the recipe key `"decimate"`, tests cap at 15.2k), **≤ 15k for enemies and crowd people**; textures ≤ 1K (skin albedo/normal/roughness), garments = one PBR
   colour × an own tiling detail map (twill weave for cloth, grain for leather: `tools/assets/make_details.py`).
 - Props follow bones through `Humanoid.attach(bone)`: wickblade in `hand_r`, courier lantern on `pelvis`.
   The wickblade is 0.96 m long and lives in a leather scabbard slung steeply across the back (grip over the right
@@ -35,18 +35,33 @@ quiet; where a waystone burns, colour comes back warm. Two lights only matter: *
 - Age and build are bone scales on the shared rig (`Humanoid.set_proportions`): Teo = head 1.07, clavicles 0.88
   (arms counter-scaled so they keep their length). A recipe's `slim` handles girth; proportions handle age.
 
-### The cast (iteration 3)
+### Faces: eyes, blinking, gaze (parallel sprint "pchr", 4 Dec)
+- **Eyes are drawn, not textured**: `game/shaders/eye.gdshader` paints sclera, iris, pupil, catch light and the
+  upper lid on the front half of each eyeball (the build writes front-projected UVs and the lid's skin colour as
+  vertex colour). Per person: `iris_color`, `iris_r` (`Npc.CAST[..]["iris"]`; children 0.098, adults ~0.088).
+- **`FaceLife`** (`game/scripts/actors/face_life.gd`, one per `Humanoid`, `human.face`): blinks every 2.2–6 s
+  (0.06 s down, 0.04 s shut, 0.12 s up, 18 % double blinks, and at once on a gaze jump over 20°), eyes move in
+  jumps (±28° / ±16°), small darts when nobody is near. `shut` / `frozen` hold the lids for story beats.
+- **Eyes first, head after**: `HeadLook` reports what it has not turned yet (`eye_yaw`, `eye_pitch`) and the eyes
+  take that, so a glance starts in the eyes and they re-centre as the head arrives. Teo has a `HeadLook` too: on
+  the person he talks to (at their eye height, so down to a child), or on the locked enemy while not swinging.
+- **Children are not small adults** (`Npc.CHILD`): head 1.36, neck 0.9, clavicles 0.86, thighs 0.87 (the whole
+  leg is shorter and thinner; `Humanoid.set_proportions` lowers the model by `foot_drop` so the feet stay down),
+  slightly bigger feet, and a `"child"` face in the recipe (softer brow ridge, smaller nose, smaller ears).
+- Not done: lip movement, brow/mouth expressions (needs blend shapes or face bones the base body lacks).
+
+### The cast (iteration 3; triangles after the 4 Dec decimation)
 | Who | Body | Height | Look | Triangles (all meshes) |
 |---|---|---|---|---|
-| Teo, 17, courier | male, slim | 1.68 m | slate jacket, madder scarf, wickblade on the back; no stubble, narrower jaw | 17.2k |
-| Mirela, 54, mapmaker | female | 1.65 m | cropped grey hair, eye patch (left), oak-brown long coat open at the front, ink-dark shawl, satchel with map rolls; folds her arms | 18.9k |
-| Oona, baker | female | 1.62 m | long hair, slate-blue ankle-length dress, undyed apron, sash | 18.1k |
-| Pip, child | male, slim | 1.24 m | ochre tunic, knee breeches; talks with his hands | 16.8k |
-| Wren, child | female, slim | 1.16 m | hair in buns, madder knee-length dress; shakes her head | 18.6k |
+| Teo, 17, courier | male, slim | 1.68 m | slate jacket, madder scarf, wickblade on the back; no stubble, narrower jaw | 14.8k (was 17.2k) |
+| Mirela, 54, mapmaker | female | 1.65 m | cropped grey hair, eye patch (left), oak-brown long coat open at the front, ink-dark shawl, satchel with map rolls; folds her arms | 14.9k (was 18.9k) |
+| Oona, baker | female | 1.62 m | long hair, slate-blue ankle-length dress, undyed apron, sash | 15.0k (was 18.1k) |
+| Pip, child | male, slim | 1.23 m | ochre tunic, knee breeches; talks with his hands | 14.9k (was 16.8k) |
+| Wren, child | female, slim | 1.15 m | hair in buns, madder knee-length dress; shakes her head | 14.7k (was 18.6k) |
 
-- **Measured triangle counts are above the 15k target** (the base body's hands, head, brows and the hairstyles are
-  dense, and each shell garment repeats the body triangles under it). Fine for five humans on screen; decimation is
-  a job for the character-polish iteration (candidate: `gltfpack -si`, keeps skinning). `npc_test` caps at 20k.
+- **Triangle budget met on 4 Dec** (`"decimate"` in each recipe: quadric simplification of garments, for Wren and
+  Oona also the limbs' skin; heads, hands, hair cards and brows are untouched; the back half of the eyeballs is
+  dropped). `npc_test` and `face_test` cap at 15.2k.
 - Palette for people: undyed linen, oak brown, slate blue, ochre, madder red, ink. One accent per person, no pure
   hues; the Pale drains them like everything else.
 - **Skirts and coat skirts** are lofted tubes (`"kind": "tube"` in a recipe) skinned to pelvis + both thighs, with
@@ -65,6 +80,8 @@ quiet; where a waystone burns, colour comes back warm. Two lights only matter: *
 - State drives animation (`Player._animate_model`, one-shots started where the state starts). Blend 0.15–0.2 s for
   locomotion, 0.04–0.08 s into attacks/hits so input still feels instant.
 - Locomotion clips are in place (no root motion); speed scales with ground speed to limit foot sliding.
+- The heavy cut and the combo finisher have no recovery clip: with 62 % of the recovery left the blade starts back
+  to `Sword_Idle` over 0.26 s (`Player.BIG_SETTLE_AT/BLEND`), so the weight comes down before control returns.
 - Combat windows stay authored in code (`LIGHT`/`HEAVY` tables); clips are time-fitted to them, never the reverse.
   Rule (iteration 2): a swing clip's **contact moment** = the frame its blade tip moves fastest
   (`Humanoid.blade_contact`, dev tool `game/dev/contact_times.gd`). The clip is started late

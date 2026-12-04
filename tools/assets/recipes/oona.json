@@ -254,5 +254,9 @@
   "torso": 1.0,
   "leg": 0.97,
   "chest": 0.38
+ },
+ "decimate": {
+  "garments": 0.5,
+  "skin": 0.9
  }
 }

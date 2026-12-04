@@ -156,5 +156,14 @@
   "torso_depth": 0.88,
   "leg": 0.9,
   "chest": 0.25
+ },
+ "decimate": {
+  "garments": 0.42,
+  "skin": 0.5
+ },
+ "child": {
+  "brow": 0.45,
+  "nose": 0.4,
+  "ears": 0.3
  }
 }
