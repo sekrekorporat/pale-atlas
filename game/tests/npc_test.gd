@@ -242,6 +242,20 @@ func _ready() -> void:
 			fbox._next()
 			line += 1
 			await _wait(4)
+	if m and m.get_node_or_null("Mirela") is Npc:
+		# art05: a camera passing through a person must not show the inside of the body
+		var mir := m.get_node("Mirela") as Npc
+		var probe := Camera3D.new()
+		add_child(probe)
+		probe.global_position = mir.global_position + Vector3(0.2, 1.4, 0.2)
+		probe.make_current()
+		await _wait(3)
+		check("a camera inside Mirela hides her model", not mir.human.visible)
+		probe.global_position = mir.global_position + Vector3(0.0, 1.6, 3.0)
+		await _wait(3)
+		check("she is back when the camera leaves", mir.human.visible)
+		probe.queue_free()
+		await _wait(2)
 	main.queue_free()
 	Save.delete()
 	await _wait(2)

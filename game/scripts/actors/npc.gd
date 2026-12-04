@@ -20,6 +20,7 @@ const TURN_SPEED := 5.0
 const LOOK_RANGE := 7.0
 const FACE_RANGE := 4.5
 
+const LENS_R := 0.75 # the model hides while the camera is this close to the body's axis
 var who := ""
 var human: Humanoid
 var look: HeadLook
@@ -106,6 +107,12 @@ func set_talking(on: bool) -> void:
 		human.play(c["idle"], 0.35, c.get("idle_speed", 1.0))
 
 func _process(delta: float) -> void:
+	# art05: when the camera swings round Teo during a talk it can pass through a person, and the body would fill
+	# the screen for those frames. Hide the model while the lens is inside it.
+	var vcam := get_viewport().get_camera_3d()
+	if vcam and human:
+		var cd := vcam.global_position - global_position
+		human.visible = not (Vector2(cd.x, cd.z).length() < LENS_R and cd.y > -0.2 and cd.y < 2.3)
 	if _player == null or not is_instance_valid(_player):
 		_player = get_tree().get_first_node_in_group("player") as Node3D
 	var box := get_tree().get_first_node_in_group("dialogue_box") as DialogueBox
