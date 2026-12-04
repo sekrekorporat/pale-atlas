@@ -65,6 +65,7 @@ class Song:
         self.loop_beats = beats_per_bar * bars
         self.tracks = []
         self.rng = random.Random(seed)
+        self.eq = ""  # extra ffmpeg EQ for this cue's mix, after MIX_EQ_SAMPLES (e.g. a low-mid dip for low-string cues)
 
     @property
     def loop_seconds(self):
@@ -277,7 +278,7 @@ def render(song, outdir, workdir, target_lufs=-16.0, quality=4, verbose=False):
         # the EQ runs over two copies of the loop and the second is kept, so the filters are settled at the seam too
         sf.write(raw, np.concatenate([loop, loop]) * min(1.0, 0.7 / pk), sr, subtype="FLOAT")
         eq = os.path.join(workdir, f"{song.cue}_{stem}_eq.wav")
-        _run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", raw, "-af", MIX_EQ_SAMPLES, "-c:a", "pcm_f32le", eq])
+        _run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", raw, "-af", MIX_EQ_SAMPLES + ("," + song.eq if song.eq else ""), "-c:a", "pcm_f32le", eq])
         y, _sr = sf.read(eq, dtype="float32")
         sf.write(cut, y[L:2 * L], sr, subtype="FLOAT")
         wavs[stem] = (cut, min(1.0, 0.7 / pk))

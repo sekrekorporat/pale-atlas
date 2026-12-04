@@ -71,6 +71,8 @@ ce.line(21 * B, [("G#5", 2), ("A5", 1), ("G#5", 1), (None, 4), ("E5", 4)], vel=4
 orchestrate(S, B, bars, VO, MEL, t0, timp=False, violins=False, level=-1.0)
 
 
+S.eq = "equalizer=f=170:t=o:w=1.5:g=-4.5"  # Music A mix: drone basses + men's choir + timpani pile up at 100-250 Hz
+
 if __name__ == "__main__":
     import sys
     from palelib import render

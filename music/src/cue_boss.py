@@ -86,6 +86,8 @@ pm.line(20 * B, [(p and n(p) - 12, d) for p, d in fall], vel=60)
 orchestrate(S, B, bars, VO, MEL, t0, violins=False)
 
 
+S.eq = "equalizer=f=165:t=o:w=1.5:g=-5"  # Music A mix: the spiccato ostinato + contrabass + taiko pile up at 100-250 Hz
+
 if __name__ == "__main__":
     import sys
     from palelib import render
