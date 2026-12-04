@@ -33,7 +33,14 @@ Loop files: `/work/pale-atlas-ops/loop/iter_02/{plan,dev}.md`, web shots in `ite
   new 18-shot plan (swing contacts, roll, jump start/top/land, cast, front/back/side sheathed).
 - Tests: `tests/anim_test.tscn` grew from 34 to ~59 checks (contact in window for every swing, afterimage spawns
   and fades, trail segments, scabbard, arms, proportions, scarf trails and hangs, jump start/land, cast, hit).
-- Shipped: main `b7908ef` (+ this docs commit), gh-pages `e88d945`, `index.pck` 30.0 MB (unchanged size).
+- Shipped: game at main `846aa6d` (later commits are docs only), gh-pages `78fa146` (previous: `e88d945` = `b7908ef`,
+  and `daacede` = iteration 1), `index.pck` 30.0 MB (unchanged size). Report for the evaluator:
+  `/work/pale-atlas-ops/loop/iter_02/dev.md`; five-view shots + frame bursts in `iter_02/shots/`.
+- Note for reading stills: `Sword_Regular_A` is a rising cut from a deep lunge that ends with the blade up; B starts
+  from that pose and C follows, so a single light attack shows a low lunge with the blade overhead for ~0.3 s
+  (follow-through + `_Rec`). That is the clip, not a bug.
+- GitHub Pages took 8 minutes to publish `78fa146` (normally ~35 s; Actions was degraded). Check
+  `gh api repos/sekrekorporat/pale-atlas/pages/builds/latest --jq .status` before assuming a deploy failed.
 - **Not done / next**: turn-in-place; directional hit reactions; cast while moving; `Sword_Regular_C` and
   `Sword_Attack` have no recovery clip; scarf tail can clip the scabbard; Teo's face texture is still the pack's
   adult face (iteration 3 with Mirela + the folk); scenery/lighting are roadmap items 4–7.
