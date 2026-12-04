@@ -1,5 +1,29 @@
 # PALE ATLAS — handoff (newest session on top)
 
+## Session pchr — parallel sprint "par-chars", character polish (4 Dec 13:50–15:50, roadmap item 9 pulled forward)
+Report: `/work/pale-atlas-ops/loop/parallel/pchr.md` (done / not done / tri counts), shots in
+`/work/pale-atlas-ops/loop/parallel/pchr/shots/`. Later runs: do not redo what is marked done there.
+- **Eyes are a shader now** (`game/shaders/eye.gdshader`): `tools/assets/build_character.py` rebuilds every eyeball
+  as a front half with projected UVs ((0.5, 0.5) = straight ahead) and puts the lid's skin colour in the vertex
+  colour; iris colour + radius per person (`Npc.CAST[..]["iris"]`, Teo in `player.gd::_build_model`).
+- **`FaceLife`** (`scripts/actors/face_life.gd`, `human.face`): blink timer (2.2–6 s, 0.22 s per blink, double
+  blinks, blink on a big gaze shift), gaze limits 28° / 16°, resting darts. `HeadLook` leaves the eyes what the head
+  has not turned yet (`eye_yaw/eye_pitch/eye_valid`), so eyes arrive first. Teo has a `head_look` too
+  (`Player._update_gaze`: talk partner, or the locked enemy while moving).
+  FaceLife takes its material off the mesh in `_exit_tree`/before delete: a model freed with a surface-override
+  material logs "material is null" in the headless renderer and fails `check.sh`. Vertex colours reach a spatial
+  shader already converted sRGB → linear in this renderer: write display (sRGB) values or undo it in the shader.
+- **Children**: `Npc.CHILD` proportions + `Humanoid.foot_drop` (short legs, model lowered so feet stay down), recipe
+  key `"child"` (softer brow ridge / nose / ears). **Cast ≤ ~15k triangles** each via recipe key `"decimate"`
+  (needs `pip install pyfqmr`, in `~/.setup.sh`); tubes (skirts, aprons) should stay at 1.0 or they open up.
+- **Combat**: heavy cut and combo finisher blend back to guard inside their recovery (`BIG_SETTLE_AT`,
+  `BIG_SETTLE_BLEND`). **Scarf** collides with the scabbard (`Scarf.blocker`). Finer cloth weave on all garments.
+  Oona carries a rolling pin + cloth (`_prop_baker`).
+- Tests: new `tests/face_test.tscn`; `npc_test` budget 15.2k. Look check: `tools/assets/look.sh <out> people` now
+  also writes `pp_eyes_open/shut/left`, `pp_pip_eyes`, `pp_wren_eyes`.
+- Not done (iteration 9): crowd villagers, lip/jaw motion on speech, more than two head shapes, cloth that is not a
+  body shell (collars, hems, folds), hit reactions by direction, turn-in-place, hair cards. See pchr.md.
+
 ## Session art06 — ART loop iteration 6, "Music A: sound" (4 Dec 13:25–15:25, developer run)
 Loop files: `/work/pale-atlas-ops/loop/iter_06/{plan,dev}.md`, shots in `iter_06/shots/`, music QA in `iter_06/music/`.
 - **All six cues are real instruments and voices now** (no GM soundfont): own sampler `music/src/palesampler.py`
