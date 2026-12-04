@@ -139,3 +139,6 @@ Commons; URLs in its `refs_info.tsv` / `cand_info.tsv` and in CREDITS.md) and th
   seed 5) = 40.5 s / 46.5 s after the loop seam, -30.1 / -30.0 LUFS-I, TP -13.4 / -12.9, seam jump 1.0 / 0.1.
   `gate_amb13.py belfry`: bell = tonal windows >= 12 of 20 (was: any onset); both pass (1/20 and 0/20 tonal, 1.5 / 2.6
   clicks/min). CLAP amb_p2 0.986 / 0.980.
+- `burn_away.py <out.ogg> [seed] [target]` → `sfx/burn_away.ogg` (seed 8, -15 LUFS momentary max, TP -4.2 dBTP, 0.85 s):
+  our own synthesis (a low-mid "fwump", a 1.4-6 kHz burn hiss with flutter, ~28 Hann-windowed 2-7 kHz crackle grains).
+  build_sfx gate pass (pitched 0, clicks 0, swirl 1.45 dB); bounce14 small-speaker margin median +3.2 (Downs) / +4.9 LU (boss).
