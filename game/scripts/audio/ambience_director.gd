@@ -25,10 +25,11 @@ const DUCK_FADE := 1.2
 const BEDS := {
 	"downs": {"a": "amb_downs_a.ogg", "b": "amb_downs_b.ogg"},
 	"hub": {"a": "amb_hub_a.ogg", "b": "amb_hub_b.ogg"},
+	"belfry": {"a": "amb_belfry_a.ogg", "b": "amb_belfry_b.ogg"},
 }
-# No "belfry" bed yet (art12b): all 8 generated belfry takes rang the bell (strikes/peals = notes), so none passed the bed
-# gate; art14b: 0 of 12 drip / wind takes passed either (low knocks = strike onsets, clicks > 5/min). The belfry scene still maps to area "belfry": entering it fades the outside bed out to silence. Add the entry
-# here when a bed passes.
+# "belfry" bed (art15b, MEVAL 14 package 4): no generated take ever passed (art12b: every belfry take rang the bell;
+# art14b: drip / wind takes knocked or clicked), so the bed is the Downs bed processed for the interior (stone-room
+# reflections, darker, quieter; music/gen/make_belfry.py), -30 LUFS-I. Fixed bed gate: gate_amb13.py belfry.
 ## Layer levels inside a bed (each file is mastered to the same loudness; layer b is the quieter second layer).
 const LAYER_DB := {"a": 0.0, "b": -6.0}
 ## Playback type of the beds (art14 P1): DEFAULT = streams natively, SAMPLES on the web (see Music.PLAYBACK: QA 13 v3

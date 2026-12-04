@@ -47,7 +47,7 @@ func _ready() -> void:
 		if f.ends_with(".ogg"):
 			total += FileAccess.open("res://audio/amb/" + f, FileAccess.READ).get_length()
 	check(total > 0 and total <= 4 * 1024 * 1024, "ambience OGG total %.2f MB <= 4 MB (in the main pack)" % (total / 1048576.0))
-	check(A.BEDS.has("downs") and A.BEDS.has("hub"), "beds shipped: downs and hub")
+	check(A.BEDS.has("downs") and A.BEDS.has("hub") and A.BEDS.has("belfry"), "beds shipped: downs, hub and belfry (art15b)")
 	for a in A.BEDS:
 		var la: AudioStream = A.stream(A.BEDS[a]["a"])
 		var lb: AudioStream = A.stream(A.BEDS[a]["b"])

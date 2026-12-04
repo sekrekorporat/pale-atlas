@@ -6,10 +6,13 @@
       level at 4.5-5.0 s >= 20 dB; strongest partial 150-1400 Hz and the shift (cents) to the nearest E (E4 = 329.63 Hz
       or an octave of it, so the bowl keeps its register)
   gate_amb13.py belfry <out.json> take.wav [...]
-      bell strike = an onset with a > 10 dB jump below 1 kHz (20 ms frames vs the minimum of the previous 200 ms),
-      outside the first 0.3 s; notes = melody proxy of round 12 (strongest tonal peak >= 12 dB over the local median per
-      0.5 s window, distinct pitches > 4 % apart; >= 3 distinct = notes); clicks/min (build_amb detector);
-      energy >= 6 kHz after the belfry EQ (BED_EQ['belfry']) as amb_measure.py computes it.
+      bell = TONAL: >= 60 % of the 0.5 s windows of the first 10 s hold a tonal peak (>= 12 dB over the local median,
+      100 Hz-4 kHz; 12 of 20 windows). Round 15 fix (MEVAL 14 2e, spec 15 B4a): the old test (an onset with a > 10 dB
+      jump below 1 kHz vs the previous 200 ms) fired on ordinary gusts: real wind 14-16 "strikes", our accepted Downs
+      bed 33, so 0 of 12 Belfry takes could pass. The onsets are still reported (bell_onsets_s) but no longer decide.
+      Validated on music_ref/eval14/gatecal: passes real wind x2, our Downs + hub beds, brown noise; fails a real
+      church bell (17/20) and bells + birds (20/20). distinct_pitches (> 4 % apart) is reported with it.
+      Also clicks/min (build_amb detector) <= 5 and energy >= 6 kHz after the belfry EQ (BED_EQ['belfry']) <= 1.0 %.
   CLAP amb_p2 comes from /work/pale-atlas-ops/music_ref/clapjs/clap_amb.mjs (48 kHz mono f32) and is merged by hand.
 """
 import json
@@ -22,6 +25,9 @@ from scipy import signal
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from build_amb import BED_EQ, SR, apply_eq, clicks_per_min, trim_take  # noqa: E402
+
+
+BELL_TONAL = 0.6  # share of tonal 0.5 s windows that makes a take a bell (12 of 20)
 
 
 def load(p):
@@ -103,8 +109,8 @@ def belfry(p):
     r = {'file': os.path.basename(p), 'bell_onsets_s': strikes, 'tonal_windows': f'{tw}/{nw}', 'distinct_pitches':
          distinct, 'clicks_per_min': round(clicks_per_min(x), 1), 'hi6k_after_eq_pct': round(100 * hi6k(y), 2),
          'len_trim_s': round(len(trim_take(x)) / SR, 2)}
-    r['pass_shape'] = bool(not strikes and len(distinct) < 3 and r['clicks_per_min'] <= 5 and
-                           r['hi6k_after_eq_pct'] <= 1.0)
+    r['bell'] = bool(tw >= BELL_TONAL * nw)
+    r['pass_shape'] = bool(not r['bell'] and r['clicks_per_min'] <= 5 and r['hi6k_after_eq_pct'] <= 1.0)
     return r
 
 
