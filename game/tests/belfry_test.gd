@@ -213,6 +213,12 @@ func _ready() -> void:
 	check("CameraWalls on the camera-wall layer only", walls != null and walls.collision_layer == Layers.bit(Layers.CAMERA_WALL) and walls.collision_mask == 0 and player.collision_mask & Layers.bit(Layers.CAMERA_WALL) == 0)
 	var key := player.get_node_or_null("TeoKey") as OmniLight3D
 	check("fight: Teo carries the warm key light", key != null and not key.shadow_enabled and key.omni_range > 4.0)
+	# art14 P2 (QA13-02): stair-head side walls off the arm + hidden, arena sealed for Teo's body only, ember seal line
+	var si: Dictionary = bel.seal_info()
+	check("fight: arena seal + ember line on, stair-head side walls hidden", si["seal"] and si["line"] and si["side_hidden"])
+	var seal := bel.get_node_or_null("ArenaSeal") as StaticBody3D
+	check("seal: Teo's body collides with it, the camera arm does not", seal != null and seal.collision_layer == Layers.bit(Layers.STAIR_SIDE_LAYER) and seal.collision_mask == 0 and player.collision_mask & Layers.bit(Layers.STAIR_SIDE_LAYER) != 0 and player.arm.collision_mask & Layers.bit(Layers.STAIR_SIDE_LAYER) == 0)
+	check("stair-head side walls on the seal layer during the fight", bel._stair_side.size() == 2 and bel._stair_side.all(func(w): return w.collision_layer == Layers.bit(Layers.STAIR_SIDE_LAYER)))
 	moth.hold = true
 	var mpos := moth.global_position
 	moth.global_position = bel.CHAMBER + Vector3(0, 3.2, 0)
@@ -334,6 +340,7 @@ func _ready() -> void:
 	await frames(3)
 	check("moth down flag", Save.flag("belfry_moth_down") and Save.flag("mirela_joined"))
 	check("fight over: the camera arm no longer sees CameraWalls, the key light is gone", player.arm.collision_mask & Layers.bit(Layers.CAMERA_WALL) == 0 and not is_instance_valid(bel._teo_key))
+	check("fight over: seal gone, stair-head side walls back on WORLD and visible", not bel.seal_info()["seal"] and bel._stair_side.all(func(w): return w.visible and w.collision_layer == Layers.bit(Layers.WORLD)) and player.collision_mask & Layers.bit(Layers.STAIR_SIDE_LAYER) == 0)
 	check("Mirela's line plays", (get_tree().get_first_node_in_group("dialogue_box") as DialogueBox).panel.visible)
 	# art13 (QA12-13): the card waits for the closing lines ("No. Don't." is read with no card), then F waits for the card
 	var dbox := get_tree().get_first_node_in_group("dialogue_box") as DialogueBox

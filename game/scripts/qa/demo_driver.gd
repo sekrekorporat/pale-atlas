@@ -548,8 +548,15 @@ func _cantor5() -> void:
 func _dodgecam() -> void:
 	await find_player()
 	await wait(0.6)
-	for z in [-23.0, -24.0, -25.0, -26.0, -27.5]:
-		await walk_to(Vector3(0, 0, z), 0.3)
+	# art14 P2: QA 13's spots + both chamber corners by the stair head (x +-10, z -24.6); summary line at the end
+	var spots := [Vector3(0, 0, -23.0), Vector3(0, 0, -24.0), Vector3(0, 0, -25.0), Vector3(0, 0, -26.0),
+		Vector3(0, 0, -27.5), Vector3(-10.0, 0, -24.6), Vector3(10.0, 0, -24.6)]
+	var worst := 99.0
+	var max_z := -99.0
+	var modes := {}
+	for sp in spots:
+		var z: float = sp.z
+		await walk_to(sp, 0.3)
 		stop()
 		await wait(1.2)
 		if not is_instance_valid(player.lock_target):
@@ -569,6 +576,15 @@ func _dodgecam() -> void:
 				hid += 1
 		note("z %.1f after 1.5 s: teo %s cam %s d %.2f (min %.2f) hit %.2f near_hidden frames %d/90 now %s" % [z, player.global_position, player.view_cam.global_position, player.view_cam.global_position.distance_to(player.head_point()), dmin, player.arm.get_hit_length(), hid, player.near_hidden])
 		_arm_blocker(z)
+		var scene := get_tree().current_scene.get_node_or_null("Belfry")
+		var fighting: bool = scene != null and scene.get("boss_started") == true and not Save.flag("belfry_moth_down")
+		if fighting: # z -23 is before the fight (normal exploration): not counted
+			worst = minf(worst, dmin)
+			max_z = maxf(max_z, player.global_position.z)
+			modes[str(player.cam_mode)] = true
+		if scene and scene.has_method("seal_info"):
+			note("seal %s" % str(scene.seal_info()))
+	note("DODGECAM SUMMARY min cam-head %.2f m (>= 1.5: %s) · max Teo z after backsteps %.2f (<= -23.9: %s) · cam modes %s" % [worst, str(worst >= 1.5), max_z, str(max_z <= -23.9), str(modes.keys())])
 
 ## Which collider shortens the camera arm right now (ray from the arm's origin along its length).
 func _arm_blocker(z: float) -> void:

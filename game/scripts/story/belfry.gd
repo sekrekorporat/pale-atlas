@@ -142,8 +142,10 @@ func _build_world() -> void:
 	gate = _box(self, Vector3(0, 1.5, -20.3), Vector3(3, 3, 0.4), Color(0.25, 0.22, 0.2))
 	# Stair passage up to the bell chamber.
 	_box(self, Vector3(0, -0.5, -22), Vector3(3, 1, 4), DARK_STONE)
-	_stair_wall(_box(self, Vector3(-1.8, 1.5, -22), Vector3(0.6, 3, 4), STONE))
-	_stair_wall(_box(self, Vector3(1.8, 1.5, -22), Vector3(0.6, 3, 4), STONE))
+	for sx in [-1.8, 1.8]: # art14 P2 (QA13-02): kept, so the fight can take them off the camera arm
+		var sw := _box(self, Vector3(sx, 1.5, -22), Vector3(0.6, 3, 4), STONE)
+		_stair_wall(sw)
+		_stair_side.append(sw)
 	# Water (knee height) + floating pews.
 	water = MeshInstance3D.new()
 	var pm := PlaneMesh.new()
@@ -298,7 +300,65 @@ func _build_camera_walls() -> void:
 	add_child(body)
 
 ## The fight's camera rules on/off: the arm sees CameraWalls, and Teo carries a warm key light (spec 12 P3b).
+## art14 P2 (QA13-02, QA 13's tested fix3): during the fight the two stair-head side walls move to
+## Layers.STAIR_SIDE_LAYER (Teo collides, the camera arm passes) and are hidden (they stand outside the sealed arena and
+## filled a third of the dodge frames); an ArenaSeal only Teo's body meets closes the stair mouth while the Cantor lives
+## (a backstep carried him down the corridor), shown as an ember line on the floor that flares when he comes close.
+var _stair_side: Array[CSGBox3D] = []
+var _seal: StaticBody3D = null
+var _seal_line: MeshInstance3D = null
+var _seal_flare := 0.0
+const SEAL_Z := CHAMBER_Z + 0.6   # QA fix3: clear of a 0.35 m capsule that has just crossed CHAMBER_Z
+const SEAL_LINE_Z := SEAL_Z - 0.2 # the arena-side face of the 0.4 m slab
+const SEAL_ENERGY := 1.5
+const SEAL_FLARE_ENERGY := 3.0
+const SEAL_NEAR := 0.5            # Teo's body (capsule edge) this close to the line -> flare
+const SEAL_FLARE_TIME := 0.3
+
 func _fight_camera(on: bool) -> void:
+	for sw in _stair_side:
+		if is_instance_valid(sw):
+			sw.collision_layer = Layers.bit(Layers.STAIR_SIDE_LAYER) if on else Layers.bit(Layers.WORLD)
+			sw.visible = not on
+	if player and is_instance_valid(player):
+		if on:
+			player.collision_mask |= Layers.bit(Layers.STAIR_SIDE_LAYER)
+		else:
+			player.collision_mask &= ~Layers.bit(Layers.STAIR_SIDE_LAYER)
+	if on and not is_instance_valid(_seal):
+		_seal = StaticBody3D.new()
+		_seal.name = "ArenaSeal"
+		_seal.collision_layer = Layers.bit(Layers.STAIR_SIDE_LAYER)
+		_seal.collision_mask = 0
+		var cs := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = Vector3(3.0, 4.0, 0.4)
+		cs.shape = bs
+		_seal.add_child(cs)
+		add_child(_seal)
+		_seal.global_position = Vector3(0, 2.0, SEAL_Z)
+		_seal_line = MeshInstance3D.new()
+		_seal_line.name = "SealLine"
+		var bm := BoxMesh.new()
+		bm.size = Vector3(3.0, 0.02, 0.12)
+		_seal_line.mesh = bm
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color("#f2a04a")
+		mat.emission_enabled = true
+		mat.emission = Color("#f2a04a")
+		mat.emission_energy_multiplier = SEAL_ENERGY
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.disable_fog = true
+		_seal_line.material_override = mat
+		_seal_line.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(_seal_line)
+		_seal_line.global_position = Vector3(0, 0.02, SEAL_LINE_Z)
+	elif not on and is_instance_valid(_seal):
+		_seal.queue_free()
+		_seal = null
+		if is_instance_valid(_seal_line):
+			_seal_line.queue_free()
+		_seal_line = null
 	if player and is_instance_valid(player) and player.arm:
 		if on:
 			player.arm.collision_mask |= Layers.bit(Layers.CAMERA_WALL)
@@ -317,6 +377,26 @@ func _fight_camera(on: bool) -> void:
 	elif not on and is_instance_valid(_teo_key):
 		_teo_key.queue_free()
 		_teo_key = null
+
+## Ember line of the arena seal: steady at SEAL_ENERGY, flares to SEAL_FLARE_ENERGY for SEAL_FLARE_TIME s whenever
+## Teo's body comes within SEAL_NEAR m of it (so the invisible slab is never an unexplained wall).
+func _update_seal(delta: float) -> void:
+	if not is_instance_valid(_seal_line) or player == null or not is_instance_valid(player):
+		return
+	var gap := absf(player.global_position.z - SEAL_LINE_Z) - 0.35
+	if gap <= SEAL_NEAR and absf(player.global_position.x) < 2.0:
+		_seal_flare = SEAL_FLARE_TIME
+	else:
+		_seal_flare = maxf(0.0, _seal_flare - delta)
+	var m := _seal_line.material_override as StandardMaterial3D
+	if m:
+		m.emission_energy_multiplier = SEAL_FLARE_ENERGY if _seal_flare > 0.0 else SEAL_ENERGY
+
+## Inspection for tests and the dodgecam demo.
+func seal_info() -> Dictionary:
+	return {"seal": is_instance_valid(_seal), "line": is_instance_valid(_seal_line),
+		"energy": (_seal_line.material_override as StandardMaterial3D).emission_energy_multiplier if is_instance_valid(_seal_line) else 0.0,
+		"side_hidden": _stair_side.size() == 2 and not _stair_side[0].visible and not _stair_side[1].visible}
 
 func _exit_tree() -> void:
 	_fight_camera(false)
@@ -654,6 +734,7 @@ func chapter_end() -> void:
 	chapter_ended.emit()
 
 func _process(_delta: float) -> void:
+	_update_seal(_delta)
 	if _dialogue_busy():
 		_dlg_frame = Engine.get_process_frames()
 	if _end_wait >= 0.0:

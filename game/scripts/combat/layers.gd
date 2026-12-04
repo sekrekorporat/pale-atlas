@@ -9,6 +9,9 @@ const PLAYER_HURT := 4
 const ENEMY_HURT := 5
 const SHOTS := 6
 const CAMERA_WALL := 7 # art12: collision-only slabs the boss-fight camera arm sees (no body masks this layer)
+## art14 (QA13-02): stair-head side walls + the arena seal during the boss fight: Teo's body collides with them, the
+## camera arm (mask WORLD | CAMERA_WALL) does not, so they can no longer squeeze the lock camera into his head.
+const STAIR_SIDE_LAYER := 8
 
 static func bit(layer: int) -> int:
 	return 1 << (layer - 1)
