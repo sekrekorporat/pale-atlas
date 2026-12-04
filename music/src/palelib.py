@@ -201,6 +201,14 @@ def _run(cmd):
     return r
 
 
+def encode_loop(wav, ogg, gain_db, L, quality=4):
+    """Gain + limiter + Ogg Vorbis. The limiter runs over two copies of the loop and the second is kept, so its
+    gain is the same on both sides of the loop point (a single pass left a level step there)."""
+    _run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-stream_loop", "1", "-i", wav,
+          "-af", f"volume={gain_db:.2f}dB,alimiter=limit=0.84:level=false,atrim=start_sample={L},asetpts=PTS-STARTPTS",
+          "-c:a", "libvorbis", "-q:a", str(quality), ogg])
+
+
 def measure_lufs(wav):
     r = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", wav, "-af", "loudnorm=print_format=json", "-f", "null", "-"],
                        capture_output=True, text=True)
@@ -287,9 +295,7 @@ def render(song, outdir, workdir, target_lufs=-16.0, quality=4, verbose=False):
             g = min(g, target_lufs + 0.5 - m)
             g = max(g, target_lufs - 7.0 - m)  # Music A: and none more than 7 LU under it (the full stem got heavier)
         info["stems"][stem] = {"gain_db": round(g, 2)}
-        _run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", w,
-              "-af", f"volume={g:.2f}dB,alimiter=limit=0.84:level=false",
-              "-c:a", "libvorbis", "-q:a", str(quality), ogg])
+        encode_loop(w, ogg, g, L, quality)
         info["stems"][stem].update({"file": os.path.basename(ogg), "lufs": round(measure_lufs(ogg), 1),
                                     "kb": os.path.getsize(ogg) // 1024})
     with open(os.path.join(outdir, f"{song.cue}.json"), "w") as f:

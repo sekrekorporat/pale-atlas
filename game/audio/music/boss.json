@@ -5,22 +5,22 @@
  "bars": 32,
  "loop_seconds": 48.0,
  "loop_samples": 2116800,
- "gain_db": 5.49,
+ "gain_db": 2.05,
  "stems": {
   "quiet": {
-   "gain_db": -2.14,
+   "gain_db": -2.22,
    "file": "boss_quiet.ogg",
-   "lufs": -22.1,
-   "kb": 664
+   "lufs": -21.9,
+   "kb": 665
   },
   "full": {
-   "gain_db": 5.49,
+   "gain_db": 2.05,
    "file": "boss_full.ogg",
    "lufs": -16.0,
-   "kb": 753
+   "kb": 751
   },
   "voice": {
-   "gain_db": 0.67,
+   "gain_db": 0.56,
    "file": "boss_voice.ogg",
    "lufs": -17.0,
    "kb": 716
