@@ -203,6 +203,11 @@ func _ready() -> void:
 	check("Belfry: story node found, goal = bell_stair", bwf.belfry_node() != null and bwf.target.get("id") == "bell_stair")
 	check("Belfry: quest line = light the braziers", bwf.lines().has("· Light the three braziers in order (I, II, III)"))
 	check("Belfry: brazier lit list has 3 entries, all dark", bwf.brazier_lit() == [false, false, false])
+	bwf._age = 10.0 # past CARD_TIME: only the Belfry's own card layer (belfry.gd _card_ui, no group) is left to hide it
+	await frames(2)
+	var card_up: bool = is_instance_valid(bwf.belfry_node().get("_card_ui"))
+	check("Belfry: its own area card layer counts as an area card (minimap hidden)", not card_up or (bwf.area_card_showing() and not bwf.shown))
+	print("     Belfry card up %s, hide_reason '%s'" % [card_up, bwf.hide_reason()])
 	bel.queue_free()
 	await frames(3)
 
