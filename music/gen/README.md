@@ -1,4 +1,4 @@
-# Generated ambience and stingers (art loop 12, side b)
+# Generated ambience and stingers (art loop 12 + 13, side b)
 
 **Generated with Stable Audio Open Small by Stability AI — Stability AI Community License — Powered by Stability AI.**
 Notice (licence section IV.a): "This Stability AI Model is licensed under the Stability AI Community License,
@@ -56,3 +56,26 @@ cuts (> 12 dB jump between 50 ms frames), clicks ≤ 5/min (isolated clicks repa
 Total 2.30 MB (limit 4 MB). Targets: beds −28 ±2 LUFS-I, TP ≤ −3; stingers −20 ±2 short-term max, TP ≤ −2.
 Ogg Vorbis q5, 44.1 kHz stereo. In game: bus "Ambience" → Master 0 dB, layer b at −6 dB, 2.0 s crossfades, −6 dB
 under a song (`scripts/audio/ambience_director.gd`).
+
+## Art loop 13 (side b, 5 Dec 2026)
+- **De-hiss** (music evaluator 12): the round-12 raw takes were gone, so the EQ was applied to the shipped Downs and hub
+  files (`build_amb.py eq`, `BED_EQ`: Downs `highshelf=f=2500:g=-10,lowpass=f=7000:p=2`, hub
+  `highshelf=f=4000:g=-4,lowpass=f=9000`, wrap-around padding so the loop seam stays exact), re-levelled to −28 LUFS-I.
+- **Bell trim**: `STINGER_DB` bell +4 dB in game (file unchanged) plus `Music.duck_for(2.5, −6)` on the bell, so the
+  bell clears the boss cue at every strike point (bounce in loop/iter_13/side_b.md).
+- Runner: `sao_gen.py --jobs jobs.json OUTDIR` runs many prompts/seeds/lengths in one process (models load once).
+- Gates: `gate_amb13.py` (shimmer: one onset in 0.3 s, ≥ 20 dB decay by 5 s; belfry: no bell strike, no notes),
+  `build_sfx.py gate` (one clean burst, no melody in the take, tonal share < 0.5, 0 clicks, no 6–14 kHz swirl) and
+  `build_sfx.py build` (5 ms fade in, 20 ms fade out, mono, level to the short-term max target, TP ≤ −2, Ogg q5).
+- Round-13 numbers of the de-hissed beds (`build_amb.py measure`):
+
+| file | LUFS-I | short-term max | true peak dBTP | clicks/min | s | KB |
+|---|---|---|---|---|---|---|
+| amb_downs_a | −28.5 | −23.6 | −3.4 | 0 | 43.5 | 711 |
+| amb_downs_b | −28.0 | −25.0 | −5.5 | 0 | 10.0 | 165 |
+| amb_hub_a | −28.1 | −25.7 | −14.7 | 0 | 42.0 | 738 |
+| amb_hub_b | −28.1 | −25.7 | −13.2 | 0 | 17.1 | 312 |
+
+- Not generated in round 13 (the shared heavy lock never came free in time): shimmer v2, the Belfry bed and the sound
+  effects. The `Sfx` autoload is in the game and stays silent until `game/audio/sfx/*.ogg` exist. Ready jobs and
+  prompts: `loop/iter_13/side_b_work/jobs_h1a.json`, `jobs_h1b.json` (outside git) and `loop/iter_13/side_b.md`.
