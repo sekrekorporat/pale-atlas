@@ -181,22 +181,10 @@ func _area_card(text: String) -> void:
 	t.tween_property(l, "modulate:a", 0.0, 1.2)
 	t.tween_callback(ui.queue_free)
 
-## Quest log lines from Save flags (shared with the field, which sets saltgrass_lit).
+## Quest log lines: they live in Wayfinder.quest_lines() since art13 (the HUD shows them on every scene); kept here
+## as a wrapper for older callers (belfry_test).
 static func quest_lines() -> PackedStringArray:
-	var out := PackedStringArray(["QUESTS"])
-	if not Save.flag("has_lantern"):
-		out.append("· Visit Mirela's map shop")
-	elif not Save.flag("saltgrass_lit"):
-		out.append("· Light the Saltgrass waystone (west gate)")
-	else:
-		out.append("· Saltgrass waystone lit ✓")
-		if Save.flag("chapter1_done"):
-			out.append("· Drowned Belfry cleared ✓")
-		else:
-			out.append("· Climb the Drowned Belfry (north road, past the waystone)")
-	if Save.flag("bell_quest"):
-		out.append("· Find Tamsin's boat bell (the marsh: a later chapter)")
-	return out
+	return Wayfinder.quest_lines()
 
 func _refresh_log() -> void:
 	if quest_log:

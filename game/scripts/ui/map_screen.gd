@@ -189,7 +189,7 @@ func _draw() -> void:
 		var line := wayfinder.target_line()
 		q = line if line != "" else ""
 	if q == "":
-		var lines: PackedStringArray = load("res://scripts/story/thistlecombe.gd").quest_lines()
+		var lines: PackedStringArray = Wayfinder.quest_lines()
 		q = lines[1] if lines.size() > 1 else ""
 	draw_string(_font, Vector2(90, 600), q, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, INK)
 	draw_circle(Vector2(96, 635), 6.0, EMBER)

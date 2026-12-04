@@ -79,6 +79,23 @@ static func target_for(key: String, flags: Dictionary) -> Dictionary:
 	return {}
 
 ## Compass bearing (degrees, 0 = north = -Z, 90 = east = +X, -90 = west) of a world direction on XZ.
+## Quest log lines from Save flags (moved here from thistlecombe.gd, art13 A4): the HUD's quest box on every scene.
+static func quest_lines() -> PackedStringArray:
+	var out := PackedStringArray(["QUESTS"])
+	if not Save.flag("has_lantern"):
+		out.append("· Visit Mirela's map shop")
+	elif not Save.flag("saltgrass_lit"):
+		out.append("· Light the Saltgrass waystone (west gate)")
+	else:
+		out.append("· Saltgrass waystone lit ✓")
+		if Save.flag("chapter1_done"):
+			out.append("· Drowned Belfry cleared ✓")
+		else:
+			out.append("· Climb the Drowned Belfry (north road, past the waystone)")
+	if Save.flag("bell_quest"):
+		out.append("· Find Tamsin's boat bell (the marsh: a later chapter)")
+	return out
+
 static func bearing_of(d: Vector3) -> float:
 	return rad_to_deg(atan2(d.x, -d.z))
 

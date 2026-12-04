@@ -42,6 +42,7 @@ func _ready() -> void:
 	check("hub, lit -> West gate · to the Belfry", T.call("hub", {"has_lantern": true, "saltgrass_lit": true}).get("label") == "West gate · to the Belfry")
 	check("belfry + chapter done -> none; hub done -> none", T.call("belfry", {"saltgrass_lit": true, "chapter1_done": true}).is_empty() and T.call("hub", {"has_lantern": true, "saltgrass_lit": true, "chapter1_done": true}).is_empty())
 	check("title -> none", T.call("title", {"has_lantern": true}).is_empty())
+	check("quest lines live in Wayfinder (thistlecombe.gd wraps them)", Wayfinder.quest_lines()[0] == "QUESTS" and load("res://scripts/story/thistlecombe.gd").quest_lines() == Wayfinder.quest_lines())
 	check("scene keys", Wayfinder.key_for_path(Save.HUB) == "hub" and Wayfinder.key_for_path(Save.FIELD) == "downs" and Wayfinder.key_for_path(Save.BELFRY) == "belfry" and Wayfinder.key_for_path(Save.TITLE) == "title")
 
 	# --- 2. pure bearing maths ---

@@ -24,7 +24,6 @@ var quest_box: VBoxContainer
 var quest_label: Label
 var target_label: Label
 var map_hint: Label
-var _quest_src: Script
 var _debug := false # ?qa=debug: fps, position, camera yaw and state on the controls card
 const INTRO := "Beyond the beam of the Lamp, the world is going white.\nRoads, rivers, whole towns — and then the words for them.\n\nThistlecombe still has its colours. For now."
 
@@ -82,7 +81,6 @@ func _ready() -> void:
 ## edge so long lines grow leftwards instead of off screen), the ember objective line, the "M  map" plate, and the
 ## Wayfinder layer itself.
 func _build_wayfinding() -> void:
-	_quest_src = load("res://scripts/story/thistlecombe.gd")
 	quest_box = VBoxContainer.new()
 	quest_box.name = "QuestBox"
 	quest_box.add_theme_constant_override("separation", 4)
@@ -149,7 +147,7 @@ static func _way_plate(l: Label) -> void:
 func _refresh_quests() -> void:
 	if quest_label == null:
 		return
-	var q := "\n".join(_quest_src.quest_lines()) if _quest_src else ""
+	var q := "\n".join(Wayfinder.quest_lines())
 	if quest_label.text != q:
 		quest_label.text = q
 	var line := wayfinder.target_line() if wayfinder else ""
