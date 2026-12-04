@@ -62,7 +62,7 @@ func _save(n: String) -> void:
 	var img := get_viewport().get_texture().get_image()
 	img.save_png("%s/%s.png" % [out_dir, n])
 	var wf: Wayfinder = _hud().wayfinder
-	print("look_wayfinder %s: shown %s (%s) heading %.1f strip_x %.1f clamped %s marker %s clamped %s alpha %.2f dist %d target %s" % [n, wf.shown, wf.hide_reason(), wf.heading, wf.strip_x, wf.strip_clamped, wf.marker_pos, wf.marker_clamped, wf.marker_alpha, wf.distance_m, wf.target.get("label", "-")])
+	print("look_wayfinder %s: shown %s (%s) heading %.1f goal %s inside %s target %s" % [n, wf.shown, wf.hide_reason(), wf.heading, wf.minimap.goal_local, wf.minimap.goal_inside, wf.target.get("id", "-")])
 
 func _process(_d: float) -> void:
 	_f += 1

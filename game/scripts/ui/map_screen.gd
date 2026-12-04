@@ -3,7 +3,11 @@
 ## dashed west road -> Saltgrass Downs (grass ticks + the waystone: hollow flame unlit, ember lit) -> dashed north road
 ## -> the Drowned Belfry (tower + bell). A place is inked once Teo has been there or holds its quest (hub always; Downs
 ## once he has the lantern; Belfry once the waystone is lit), else it is a 35 % pencil outline with no label.
-## You-are-here = ember dot with a pulsing ring (world XZ mapped into the area's patch); objective = ember diamond.
+## You-are-here = ember dot with a pulsing ring (world XZ mapped into the area's patch); current goal = ember ✕
+## (art14 side a: Replicant's map legend has a "Current Goal" cross, replicant_full/GUIDE §3; the shapes are ours).
+## Two pages (art14 side a, owner directive 3): MAP and QUESTS, tabs top-right at (1010, 62); A/D, ←/→, Q/E, pad LB/RB
+## or a click switch; M / Esc close (wayfinder.gd). QUESTS = open quests first (ember "›", name, one sentence of
+## where to go in words), done ones at 45 % ink with "✓" (Wayfinder.quest_details()).
 ## Layout at 1280x720 (canvas_items stretch keeps it there).
 class_name MapScreen
 extends Control
@@ -22,6 +26,11 @@ var _font: Font
 var _bold: FontVariation
 var _title_font: FontVariation
 var opened_at := 0
+## "map" or "quests"
+var page := "map"
+const PAGES := ["map", "quests"]
+const TAB_POS := Vector2(1010, 62)
+var _tab_rects := {}
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -36,10 +45,41 @@ func _ready() -> void:
 	_title_font.variation_embolden = 1.0
 	_title_font.spacing_glyph = 6
 
-func open() -> void:
+func open(p := "map") -> void:
 	opened_at = Time.get_ticks_msec()
 	visible = true
+	set_page(p)
+
+func set_page(p: String) -> void:
+	page = p if p in PAGES else "map"
 	queue_redraw()
+
+func next_page(step: int) -> void:
+	set_page(PAGES[posmod(PAGES.find(page) + step, PAGES.size())])
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not visible:
+		return
+	var step := 0
+	if event is InputEventKey and event.pressed and not event.echo:
+		match event.physical_keycode:
+			KEY_A, KEY_LEFT, KEY_Q: step = -1
+			KEY_D, KEY_RIGHT, KEY_E: step = 1
+	elif event is InputEventJoypadButton and event.pressed:
+		if event.button_index == JOY_BUTTON_LEFT_SHOULDER:
+			step = -1
+		elif event.button_index == JOY_BUTTON_RIGHT_SHOULDER:
+			step = 1
+	if step != 0:
+		next_page(step)
+		get_viewport().set_input_as_handled()
+
+func _gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		for k in _tab_rects:
+			if (_tab_rects[k] as Rect2).has_point(event.position):
+				set_page(k)
+				accept_event()
 
 func close() -> void:
 	visible = false
@@ -69,8 +109,8 @@ static func map_point(key: String, p: Vector3) -> Vector2:
 			return HUB_C + Vector2((p.x - 7.0) / 37.0 * 70.0, p.z / 34.0 * 70.0)
 		"downs": # x -40..40, z -56..44 -> +-60 x +-80 px round the waystone, north up
 			return STONE + Vector2(clampf(p.x / 40.0, -1.0, 1.0) * 60.0, clampf((p.z + 8.0) / 50.0, -1.0, 1.0) * 80.0)
-		"belfry":
-			return BELFRY_C
+		"belfry": # inside the tower glyph's box (24 x 56 px from BELFRY_C + (-12, -22)): x -11..14.5, z -43..2
+			return BELFRY_C + Vector2(lerpf(-10.0, 10.0, clampf((p.x + 11.0) / 25.5, 0.0, 1.0)), lerpf(-18.0, 30.0, clampf((p.z + 43.0) / 45.0, 0.0, 1.0)))
 	return HUB_C
 
 ## Where the objective diamond goes for a target id.
@@ -80,6 +120,7 @@ static func objective_point(id: String) -> Vector2:
 		"west_gate", "belfry_gate": return Vector2(HUB_C.x - 70.0, HUB_C.y)
 		"waystone": return STONE + Vector2(0, -46) # clear of the flame (tip at -33)
 		"north_road": return BELFRY_C + Vector2(0, 46)
+		"bell_stair": return map_point("belfry", Vector3(0, 0, -22))
 	return Vector2(-100, -100)
 
 func _flags() -> Dictionary:
@@ -111,6 +152,34 @@ func _house(c: Vector2, s: float, col: Color) -> void:
 	draw_polyline(PackedVector2Array([c + Vector2(-s * 1.3, 0.0), c + Vector2(0, -s * 1.1), c + Vector2(s * 1.3, 0.0)]), col, 2.0)
 	draw_rect(Rect2(c + Vector2(-s * 0.25, s * 0.55), Vector2(s * 0.5, s * 0.65)), col, false, 1.5)
 
+## The current goal as an ember cross (two 3 px strokes, 16 px).
+func _cross(c: Vector2, s := 16.0, w := 3.0) -> void:
+	var h := s * 0.5
+	draw_line(c + Vector2(-h, -h), c + Vector2(h, h), EMBER, w, true)
+	draw_line(c + Vector2(-h, h), c + Vector2(h, -h), EMBER, w, true)
+
+func _draw_tabs() -> void:
+	var x := TAB_POS.x
+	_tab_rects.clear()
+	for k in PAGES:
+		var label: String = k.to_upper()
+		var w := _tab_font().get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
+		var on: bool = k == page
+		draw_string(_tab_font(), Vector2(x, TAB_POS.y + 16), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, INK if on else Color(INK, 0.5))
+		if on:
+			draw_line(Vector2(x, TAB_POS.y + 24), Vector2(x + w, TAB_POS.y + 24), EMBER, 2.0)
+		_tab_rects[k] = Rect2(Vector2(x - 6, TAB_POS.y - 6), Vector2(w + 12, 36))
+		x += w + 34.0
+
+var _tabf: FontVariation
+func _tab_font() -> FontVariation:
+	if _tabf == null:
+		_tabf = FontVariation.new()
+		_tabf.base_font = ThemeDB.fallback_font
+		_tabf.variation_embolden = 0.9
+		_tabf.spacing_glyph = 3
+	return _tabf
+
 func _draw() -> void:
 	var size := get_viewport_rect().size
 	# paper + an 8 % darker edge
@@ -119,6 +188,30 @@ func _draw() -> void:
 		var t := 1.0 - float(i) / 16.0
 		var inset := i * 5.0
 		draw_rect(Rect2(Vector2(inset, inset), size - Vector2(inset, inset) * 2.0), PAPER.darkened(0.08 * t * t), false, 5.0)
+	_draw_tabs()
+	if page == "quests":
+		_draw_quests()
+	else:
+		_draw_map()
+
+func _draw_quests() -> void:
+	draw_string(_title_font, Vector2(90, 70 + 34), "QUESTS", HORIZONTAL_ALIGNMENT_LEFT, -1, 40, INK)
+	var list: Array = wayfinder.details() if wayfinder else Wayfinder.quest_details()
+	var y := 150.0
+	for q in list:
+		var done: bool = q["done"]
+		var col := Color(INK, 0.45) if done else INK
+		if done:
+			draw_string(_bold, Vector2(90, y + 20), "✓", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, col)
+		else:
+			draw_string(_bold, Vector2(92, y + 20), "›", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, EMBER)
+		draw_string(_bold, Vector2(118, y + 20), q["name"], HORIZONTAL_ALIGNMENT_LEFT, -1, 22, col)
+		if not done:
+			draw_string(_font, Vector2(118, y + 42), q["detail"], HORIZONTAL_ALIGNMENT_LEFT, 1080, 16, Color(INK, 0.7))
+		y += 54.0 if not done else 40.0
+	draw_string(_bold, Vector2(90, 640), "A / D  page    M / Esc  close", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, INK)
+
+func _draw_map() -> void:
 	var f := _flags()
 	var ink := inked(f)
 	draw_string(_title_font, Vector2(90, 70 + 34), "CHAPTER 1 — KINDLING", HORIZONTAL_ALIGNMENT_LEFT, -1, 40, INK)
@@ -179,7 +272,7 @@ func _draw() -> void:
 	# objective + you-are-here
 	var tgt: Dictionary = wayfinder.target if wayfinder else {}
 	if not tgt.is_empty():
-		draw_colored_polygon(Wayfinder.diamond_points(objective_point(tgt["id"]), 16, 18), EMBER)
+		_cross(objective_point(tgt["id"]))
 	var key := wayfinder.scene_key if wayfinder else ""
 	var pl: Node3D = wayfinder.player if wayfinder and is_instance_valid(wayfinder.player) else null
 	if pl:
@@ -187,17 +280,16 @@ func _draw() -> void:
 		var ph := fmod((Time.get_ticks_msec() - opened_at) / 1000.0, 1.2) / 1.2
 		draw_arc(you, lerpf(8.0, 16.0, ph), 0, TAU, 24, Color(EMBER, 1.0 - ph), 2.0)
 		draw_circle(you, 6.0, EMBER)
-	# quest line + legend
+	# the first open quest + legend: "● you   ✕ current goal   M / Esc close"
 	var q := ""
-	if wayfinder:
-		var line := wayfinder.target_line()
-		q = line if line != "" else ""
-	if q == "":
-		var lines: PackedStringArray = Wayfinder.quest_lines()
-		q = lines[1] if lines.size() > 1 else ""
+	var list: Array = wayfinder.details() if wayfinder else Wayfinder.quest_details()
+	for d in list:
+		if not d["done"]:
+			q = "› " + d["name"]
+			break
 	draw_string(_font, Vector2(90, 600), q, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, INK)
 	draw_circle(Vector2(96, 635), 6.0, EMBER)
 	draw_string(_font, Vector2(110, 640), "you", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, INK)
-	draw_colored_polygon(Wayfinder.diamond_points(Vector2(160, 635), 12, 14), EMBER)
-	draw_string(_font, Vector2(172, 640), "objective", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, INK)
-	draw_string(_bold, Vector2(260, 640), "M / Esc  close", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, INK)
+	_cross(Vector2(166, 635), 12.0, 3.0)
+	draw_string(_font, Vector2(180, 640), "current goal", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, INK)
+	draw_string(_bold, Vector2(290, 640), "M / Esc  close", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, INK)
