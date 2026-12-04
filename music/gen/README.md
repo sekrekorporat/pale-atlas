@@ -79,3 +79,29 @@ under a song (`scripts/audio/ambience_director.gd`).
 - Not generated in round 13 (the shared heavy lock never came free in time): shimmer v2, the Belfry bed and the sound
   effects. The `Sfx` autoload is in the game and stays silent until `game/audio/sfx/*.ogg` exist. Ready jobs and
   prompts: `loop/iter_13/side_b_work/jobs_h1a.json`, `jobs_h1b.json` (outside git) and `loop/iter_13/side_b.md`.
+
+## Art loop 14 (side b, 6 Dec 2026)
+
+Same runner (`sao_gen_run.py --jobs`, ONNX, CPU, steps 8), queued through heavyq. Takes, gates and logs:
+`/work/pale-atlas-ops/loop/iter_14/side_b_work/` (outside git).
+
+| file | take | prompt | build | measured |
+|---|---|---|---|---|
+| `amb/sting_shimmer.ogg` (v2) | shimmer seed 203, 8 s | "a single soft strike on a small brass singing bowl, natural ringing decay, close microphone, quiet room, no music" | pitched -316 cents (partial 395.7 Hz -> E4), alimiter 0.5, build_amb sting 5 s | ST max -20.0 LUFS, TP -4.1 dBTP, one onset 0.02 s, decay 29.8 dB, amb_p2 0.871 |
+| `sfx/hit_pale.ogg` | hit_pale seed 308, 3 s | "a single dull chalky thud, a wooden stick hitting a sack of chalk powder, short impact with a puff of dust, close, dry, no music" | alimiter 0.2, build_sfx -20 | ST max -34.6, TP -2.0, 0.15 s |
+| `sfx/hurt_teo.ogg` | hurt_teo seed 311, 3 s | "a single muffled punch to a padded leather coat, short body impact, close, dry, no voice, no music" | build_sfx -20 (limited copy failed the gate: pitched 0.8) | ST max -34.9, TP -2.2 |
+| `sfx/flare.ogg` | flare seed 315, 3 s | "a lantern flame flaring up with a soft fiery whoosh and a few crackles, close, no music" | alimiter 0.5, build_sfx -22.4 (keeps TP under -2 after Vorbis) | ST max -22.5, TP -2.8, 1.29 s |
+| `sfx/swing_light_1/2.ogg`, `sfx/swing_heavy.ogg` | NOT generated: `whoosh.py` seeds 903 / 901 / 953 | - | build_sfx -26 | ST max -26.2 / -26.3 / -26.3 |
+
+- Shimmer seeds 201 (no onset) and 202 (a train of onsets) failed the stinger gate.
+- Swings: all 7 SAO takes (seeds 301-307) failed the "pitched" test. Local-prominence analysis shows no real tone in
+  them (no bin 22 dB over its +-1/3-octave neighbours; centroid 200-400 Hz, > 90 % of the energy under 320 Hz): the
+  gate's band-median test reads a strong bass tilt as a pitch. Instead of loosening the gate, `whoosh.py` synthesises
+  a swish: a log-Gaussian band swept up and back over the STFT of white noise, plus an air band and (heavy) a body
+  band, shaped by an attack/decay envelope. All 6 synthesised takes pass the gate (pitched 0, swirl 2.2-2.7 dB).
+- hit / hurt are single 0.1-0.2 s transients: TP <= -2 dBTP caps them about 15 dB under the -20 LUFS short-term
+  target, and limiting does not raise a 0.15 s event's short-term loudness. They ship quiet; a longer, fuller take is
+  the fix (not a gain trim, which would clip).
+- burn_away: 0 of 2 takes passed (swirl 12-16 dB). roll_cloth and the footsteps: see side_b.md of iter 14.
+
+`whoosh.py <out.wav> <light|heavy> <seed>`: 44.1 kHz float WAV with 0.1 s of silence first (build_sfx cuts it).

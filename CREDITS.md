@@ -35,10 +35,13 @@
   run on our own CPU from the unchanged-weights ONNX export https://huggingface.co/atauser001/stable-audio-open-small-onnx
   (export by atauser001; tokenizer from google-t5/t5-base, Apache-2.0). The model itself is NOT shipped or re-hosted;
   only the generated audio is (`game/audio/amb/*.ogg`: area beds for the Saltgrass Downs and Thistlecombe, a bell
-  stinger and a shimmer stinger). Under the licence we own the outputs; this free, unpaid game
+  stinger and a shimmer stinger, the shimmer re-made in art loop 14; and, from art loop 14, the sound effects
+  `game/audio/sfx/hit_pale.ogg`, `hurt_teo.ogg` and `flare.ogg`). Under the licence we own the outputs; this free, unpaid game
   is a non-commercial use (licence section 2). If the game is ever sold or monetised, the licence requires a free
   registration at https://stability.ai/community-license first (section 3, revenue under US$1M). Prompts describe
   sound only (no names of games, composers or performers); prompts, seeds and build steps: `music/gen/README.md`.
+- Sword swings (art loop 14, `game/audio/sfx/swing_light_1.ogg`, `swing_light_2.ogg`, `swing_heavy.ogg`): our own,
+  synthesised from filtered noise by `music/gen/whoosh.py` (no samples, no model).
 - External assets (add each one here: what, author, URL, licence; CC0, CC-BY or our own; each one also goes into the in-game credits, `game/scripts/ui/title_screen.gd` CREDITS_TEXT):
   - **Universal Base Characters [Standard]** by Quaternius, https://quaternius.com/packs/universalbasecharacters.html
     (download: https://quaternius.itch.io/universal-base-characters), licence **CC0 1.0**. Used: male and female base bodies
