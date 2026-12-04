@@ -79,10 +79,12 @@ func _process(delta: float) -> void:
 
 func _ready() -> void:
 	super._ready()
-	# Float: the collision shape sits at body height; the shape helper centres it at radius.
+	# art14 P4 (QA12-10): the body sphere (r 0.7) sits ON the floor (centre y 0.7), so the origin stays at floor level
+	# and the warning ring, drips and shots hang off the right height. It was at 1.3, which settled the origin 0.6 m
+	# under the floor and buried the ring. The hurtbox stays at the ink core's height (1.3).
 	for c in get_children():
 		if c is CollisionShape3D:
-			c.position = Vector3(0, 1.3, 0)
+			c.position = Vector3(0, 0.7, 0)
 	for c in hurtbox.get_children():
 		if c is CollisionShape3D:
 			c.position = Vector3(0, 1.3, 0)

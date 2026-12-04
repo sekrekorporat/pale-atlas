@@ -57,6 +57,15 @@ func _ready() -> void:
 	for i in 30:
 		await get_tree().physics_frame
 	check("ring hidden after firing", not sm.warn_ring.visible)
+	# art14 P4 (QA12-10): the Smudge stands ON the floor (it settled 0.6 m inside it), so its warning ring is seen
+	for i in 30:
+		await get_tree().physics_frame
+	var q := PhysicsRayQueryParameters3D.create(sm.global_position + Vector3(0, 3, 0), sm.global_position + Vector3(0, -5, 0), 1)
+	q.exclude = [sm.get_rid()]
+	var hit := sm.get_world_3d().direct_space_state.intersect_ray(q)
+	var floor_y: float = hit["position"].y if hit else 0.0
+	var ring_y: float = sm.warn_ring.global_position.y
+	check("smudge origin on the floor (%.2f vs floor %.2f), ring above it (%.2f)" % [sm.global_position.y, floor_y, ring_y], absf(sm.global_position.y - floor_y) < 0.15 and ring_y >= floor_y)
 	# Pause menu
 	player.spawn_point = Vector3(0, 0, 0)
 	player.global_position = Vector3(20, 1, 20)

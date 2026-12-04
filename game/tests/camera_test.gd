@@ -152,7 +152,8 @@ func _ready() -> void:
 	player.view_cam.global_position = player.head_point() + Vector3(0.4, 0, 0)
 	for i in 18: # 0.3 s
 		player._update_near_fade(1.0 / 60.0)
-	var gis := (player.model if player.model else player).find_children("*", "GeometryInstance3D", true, false)
+	# art14 P4 (QA12-12): every mesh the Player owns (scarf strip, afterimages, carried things), not only the model
+	var gis := player.find_children("*", "GeometryInstance3D", true, false)
 	var on_layer := gis.size() > 0
 	for g in gis:
 		on_layer = on_layer and (g as GeometryInstance3D).layers == Player.TEO_VIS_LAYER

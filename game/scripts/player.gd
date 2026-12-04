@@ -1104,9 +1104,12 @@ func _update_near_fade(delta: float) -> void:
 func _set_near_hidden(h: bool) -> void:
 	if h == near_hidden and _near_cam == view_cam:
 		return
-	if h and _fade_meshes.is_empty():
-		var root: Node = model if model != null else self
-		for n in root.find_children("*", "GeometryInstance3D", true, false):
+	if h:
+		# art14 P4 (QA12-12): collect from the whole Player, not only `model`: the scarf strip (top_level), the extra body
+		# meshes, the dodge afterimages and anything carried (lantern, satchel) were left at the lens. Re-collected on
+		# every hide so things attached later are caught too.
+		_fade_meshes.clear()
+		for n in find_children("*", "GeometryInstance3D", true, false):
 			var gi := n as GeometryInstance3D
 			gi.layers = TEO_VIS_LAYER
 			_fade_meshes.append(gi)
