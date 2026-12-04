@@ -55,6 +55,13 @@ var _old: Array = []         # fading-out players of the previous cue
 var _clock := 0.0            # seconds into the current cue's loop
 var _pending := {}           # {"kind": "layer"|"cue", "value": String}
 var _bus := "Music"
+## Playback type of stems and songs (art14 P1). DEFAULT = the platform's own: streams natively, SAMPLES on the web
+## (no-threads build). QA 13 v3 proved on a local export that web samples follow the volume fades and reach the
+## speakers once the buses come from default_bus_layout.tres (title -25 dBFS, hub -18..-23 dBFS), so the spec's
+## "stream the long sounds" (Music package step 2) was NOT needed; streams are mixed on the main thread in the
+## no-threads web build and crackle when a frame drops (this build is main-thread bound). One-line switch if wanted:
+## AudioServer.PLAYBACK_TYPE_STREAM. Web rule: never play(x > 0) a looping sample (it loops [x, end], QA13-09).
+const PLAYBACK := AudioServer.PLAYBACK_TYPE_DEFAULT
 var _scene: Node = null
 var _scene_cue := ""
 var _combat_t := -1.0        # time since the last enemy was in range (<0 = no combat)
@@ -78,11 +85,11 @@ var _song_scene: Node
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS # keep playing under the pause menu
 	_audio_clock = DisplayServer.get_name() != "headless" # also: really play() the stems
+	# The buses come from res://default_bus_layout.tres (art14 P1, QA12-15/QA13-01): a bus made at runtime with
+	# AudioServer.add_bus() lands in front of Master in the web build and set_bus_send() then loops Master away from
+	# the speakers (the browser game was silent). Never add buses here; a missing layout is an error (check.sh fails).
 	if AudioServer.get_bus_index(_bus) < 0:
-		AudioServer.add_bus()
-		var i := AudioServer.bus_count - 1
-		AudioServer.set_bus_name(i, _bus)
-		AudioServer.set_bus_send(i, "Master")
+		push_error("bus %s missing from default_bus_layout.tres (QA12-15)" % _bus)
 	for c in CUES:
 		_load_meta(c)
 	_init_pack()
@@ -299,6 +306,7 @@ func _start_cue(c: String, fade_in: float) -> void:
 		p.name = "%s_%s" % [c, l]
 		p.stream = s
 		p.bus = _bus
+		p.playback_type = PLAYBACK # web: Godot's own mixer loops sample-exactly and keeps the stems aligned
 		p.volume_linear = 0.0
 		add_child(p)
 		_set[l] = p
@@ -346,6 +354,7 @@ func play_song(id: String, alone: bool = false) -> bool:
 	_song_player.name = "song_" + id
 	_song_player.stream = st
 	_song_player.bus = _bus
+	_song_player.playback_type = PLAYBACK
 	_song_player.volume_linear = master_volume
 	add_child(_song_player)
 	if _audio_clock:

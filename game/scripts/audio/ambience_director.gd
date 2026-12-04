@@ -31,6 +31,10 @@ const BEDS := {
 # here when a bed passes.
 ## Layer levels inside a bed (each file is mastered to the same loudness; layer b is the quieter second layer).
 const LAYER_DB := {"a": 0.0, "b": -6.0}
+## Playback type of the beds (art14 P1): DEFAULT = streams natively, SAMPLES on the web (see Music.PLAYBACK: QA 13 v3
+## proved web samples follow the fades once the bus layout is a file; streams crackle on a busy main thread).
+## Stingers are samples on the web too.
+const BED_PLAYBACK := AudioServer.PLAYBACK_TYPE_DEFAULT
 const STINGERS := {"bell": "sting_bell.ogg", "shimmer": "sting_shimmer.ogg"}
 ## Per-stinger trim (the files are mastered to -20 LUFS short-term max). Bell +4 dB (art13b): with the -6 dB Music dip
 ## alone the bell still lost to boss_full in 9 of 12 strike points (median -0.4 LU over the 3 s after the strike);
@@ -64,12 +68,9 @@ var _bosses := {}              # instance ids already connected
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS # keep breathing under the pause menu
 	_audio = DisplayServer.get_name() != "headless"
+	# Buses come from res://default_bus_layout.tres (art14 P1, QA12-15): never add_bus() at runtime (silent on web).
 	if AudioServer.get_bus_index(BUS) < 0:
-		AudioServer.add_bus()
-		var i := AudioServer.bus_count - 1
-		AudioServer.set_bus_name(i, BUS)
-		AudioServer.set_bus_send(i, "Master")
-		AudioServer.set_bus_volume_db(i, 0.0)
+		push_error("bus %s missing from default_bus_layout.tres (QA12-15)" % BUS)
 	_hook_music.call_deferred()
 
 
@@ -147,12 +148,18 @@ func set_area(a: String) -> void:
 			p.name = "%s_%s" % [a, l]
 			p.stream = s
 			p.bus = BUS
+			p.playback_type = BED_PLAYBACK
 			p.volume_linear = 0.0
 			add_child(p)
 			_set[l] = p
 			if _audio:
-				# layer a from the top of its loop, layer b from a random point: the pair never lines up the same way
-				p.play(0.0 if first else randf() * maxf(0.0, s.get_length() - 1.0))
+				# layer a from the top of its loop, layer b from a random point: the pair never lines up the same way.
+				# Only when it plays as a stream: a web SAMPLE started at x loops [x, end] forever (QA13-09: hub b
+				# repeated a 3.4 s tail), so on the web both start at 0 (their lengths differ, they still drift apart).
+				var streamed := BED_PLAYBACK == AudioServer.PLAYBACK_TYPE_STREAM \
+					or (BED_PLAYBACK == AudioServer.PLAYBACK_TYPE_DEFAULT and not OS.has_feature("web"))
+				var rnd := streamed and not first
+				p.play(randf() * maxf(0.0, s.get_length() - 1.0) if rnd else 0.0)
 			first = false
 			_fade(p, _target(l), FADE, false)
 	# one line per area change, so a web shot's log proves a bed really started (MEVAL 12 SHOULD 4)

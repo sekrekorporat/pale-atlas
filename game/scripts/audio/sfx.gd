@@ -63,12 +63,10 @@ var _hooked := {}               # instance ids already connected
 
 func _ready() -> void:
 	_audio = DisplayServer.get_name() != "headless"
+	# Buses come from res://default_bus_layout.tres (art14 P1, QA12-15; BUS_DB is set there): never add_bus() at
+	# runtime, it leaves the web build silent.
 	if AudioServer.get_bus_index(BUS) < 0:
-		AudioServer.add_bus()
-		var i := AudioServer.bus_count - 1
-		AudioServer.set_bus_name(i, BUS)
-		AudioServer.set_bus_send(i, "Master")
-		AudioServer.set_bus_volume_db(i, BUS_DB)
+		push_error("bus %s missing from default_bus_layout.tres (QA12-15)" % BUS)
 	for k in POOL:
 		var p := AudioStreamPlayer.new()
 		p.name = "voice%d" % k
