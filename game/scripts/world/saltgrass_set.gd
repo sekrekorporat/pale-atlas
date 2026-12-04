@@ -567,7 +567,7 @@ static func _grass(root: Node3D) -> void:
 			fcols.append(heads[int(patch * 37.0 + rng.randf() * 1.3) % heads.size()])
 	var box := AABB(Vector3(-50, -2, -80), Vector3(130, 14, 160))
 	var blade := WorldKit.foliage("grass_card", Color(0.7, 0.72, 0.52), 0.1, {"root_dark": 0.35, "cutoff": 0.35})
-	var low := WorldKit.foliage("grass_card", Color(0.78, 0.8, 0.58), 0.05, {"root_dark": 0.3, "cutoff": 0.32})
+	var low := WorldKit.foliage("grass_card", Color(0.68, 0.72, 0.53), 0.05, {"root_dark": 0.3, "cutoff": 0.32}) # close to the ground's own green: one cover, not lime dots
 	var grass := _cover(root, "Grass", _tuft_mesh(), tf, cols, blade, box)
 	_cover(root, "Turf", _tuft_mesh(3, 0.62, 0.5), turf, tcols, low, box)
 	_cover(root, "Rosettes", _rosette_mesh(), ros, rcols, low, box)
