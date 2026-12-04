@@ -158,6 +158,9 @@ Still open: by-eye tuning on a real GPU (SwiftShader runs ~2 fps). Skeletal anim
         parallel run pwb (commits 6aca2ef, 7f81714: `SaltgrassSet`, `BelfrySet`, water shader, `tests/worldb_test`; it
         left no handoff entry) and polished in iteration 8 (above). [ ] A7 props/markers
         (waypoint wedge). [ ] A9 VFX + UI. [ ] A10 perf + polish + proof.
+  - [x] (art10) Bell chamber stonework (piers, broken arch springers, fallen drums), lit horizon band + light puddles at
+        the Cantor's wake, Downs long grass as real pointed blades, softer arena scuffs, Cantor readable at fight
+        distance (wider stole, bigger eyes, fold lines, closed hem), piers between camera and boss fade.
 - Music track (see docs/MUSIC.md): original, composed in code and, since art loop 6 ("Music A"), played by our own
   sampler from real CC0 recordings (VSCO 2 CE orchestra, a recorded choir, a solo voice; no GM soundfont). Adaptive layers per area (quiet / full / vocal-like). Cues: title, Thistlecombe,
   Saltgrass Downs, Drowned Belfry, Choir Moth boss, chapter end.

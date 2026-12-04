@@ -1,5 +1,26 @@
 # PALE ATLAS — handoff (newest session on top)
 
+## Session art10 — ART loop iteration 10 (BUILDER, Opus, 4 Dec 21:43–~22:45): stonework, lit horizon, blade grass
+Brief: `/work/pale-atlas-ops/loop/iter_10/spec.md` + `visual/` (LEAD 09). Report: `iter_10/dev.md` ("Calls I made").
+Live: build 40854f4 = gh-pages 1c034bba (`last_good_pages`; before it 6e5ba7bd = build 0fb0283).
+- **Long grass = real blades** (`saltgrass_set.gd::_blade_tuft_mesh`, 12 pointed bowed blades, 36 tris a tuft, same
+  footprint + instance count 5,362): `world_foliage.gdshader` got `solid` (no card, no alpha test). Colour matched by
+  eye to the old olive cards: vec3(0.27, 0.30, 0.19) (the spec's 0.86/0.88/0.80 was straw-white). `_tuft_mesh` stays (Turf).
+- **Scuffs** dirt 0.6 → 0.35, soft edge 0.8 → 1.2 m.
+- **Bell chamber**: the 9 opening posts are `chamber/Piers/Pier0..8` (base, octagonal drums turned ±6°, capital +
+  abacus + 4-voussoir broken arch springer on the 5 tall ones, a tilted top drum + a fallen drum on the deck by the 4
+  short ones); meta `axis`/`top` on each. `BelfrySet.boss_light()` also tweens `fog_sky_affect` 0.5 → 0.15 and fades in
+  `HorizonGlow` (open cylinder r 180 m round the chamber, #c4ccd2, alpha 0.55/0.50/0 at y −10/+8/+45; freed in
+  `belfry.gd::_drop_into_shaft`). Puddles: unshaded #9aa5ad a0.6 (the spec's metallic mirror read as dark blotches in
+  the Compatibility renderer: no SSR, it only mirrors the dimmed panorama).
+- **Pier fade** (`belfry.gd::update_pier_fade`, called from `_process`): a pier between camera and Cantor (xz < 0.7 m)
+  goes to transparency 0.8 over 0.15 s. belfry_test checks fade + recover, 9 piers, HorizonGlow lifetime.
+- **Cantor** (`choir_moth.gd`): stole 0.15 → 0.26 m (tapers to 0.15 at the collar: a full-width band stood out flat at
+  the shoulders), stole eyes ×1.6 (0.109 → 0.22 m tall), book eyes ×1.5, 9 ink fold lines, a dark hem disc (hidden as
+  soon as the body burns away: `set_dissolve` override), `pale_chalk.gdshader` `hem_shade` (robe 0.18 from y −0.4 to −1.6).
+- `dev/look_belfry.gd` now also shoots `bf_chamber_lit*` after `boss_light()` (native check of horizon + puddles).
+- Music: ACE-Step call A (`music/gen/acestep_take.py --batch 4`, new) refused: ZeroGPU quota (no HF_TOKEN). Still blocked.
+
 ## Session art09 — ART loop iteration 9 (BUILDER, Opus, 4 Dec 20:55–~22:30): the Cantor replaces the moth
 Brief: `/work/pale-atlas-ops/loop/iter_09/spec.md` + `visual/` (LEAD 08). Report: `iter_09/dev.md`.
 - **The boss is the Cantor** (Parvez msg 36992): `enemies/choir_moth.gd` keeps its class/file name and every fight
