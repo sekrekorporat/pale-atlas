@@ -1,6 +1,7 @@
 // Ink outline (inverted hull) for the Pale-born; the width boils like a hand-drawn line.
 shader_type spatial;
-render_mode unshaded, cull_front;
+// fog_disabled: the line is ink on the picture, the Pale haze must not wash it out (the chalk body does take fog).
+render_mode unshaded, cull_front, fog_disabled;
 #include "res://shaders/pale_noise.gdshaderinc"
 
 uniform vec3 ink : source_color = vec3(0.10, 0.09, 0.12);
@@ -9,6 +10,7 @@ uniform float tell = 0.0;
 uniform float flash = 0.0;
 uniform float dissolve = 0.0;
 uniform float width = 0.013;
+uniform float min_px = 0.0022; // line never thinner than about 1.2 px at 720p: width grows with distance
 uniform float wobble = 0.0;
 uniform float seed = 0.0;
 
@@ -21,7 +23,9 @@ void vertex() {
 		VERTEX += NORMAL * w * wobble * 2.0;
 	}
 	float boil = floor(TIME * 8.0);
-	VERTEX += NORMAL * width * (0.55 + 0.9 * vnoise(opos * 9.0 + boil * 5.3));
+	float dist = -(MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).z;
+	float w_line = max(width, min(dist * min_px, 0.07));
+	VERTEX += NORMAL * w_line * (0.55 + 0.9 * vnoise(opos * 9.0 + boil * 5.3));
 }
 
 void fragment() {
