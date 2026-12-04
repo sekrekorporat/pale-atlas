@@ -1,5 +1,44 @@
 # PALE ATLAS — handoff (newest session on top)
 
+## Session art07 — ART loop iteration 7, "Music B: writing + songs" (4 Dec 17:46–19:46, developer run, restart)
+Loop files: `/work/pale-atlas-ops/loop/iter_07/{plan,dev,incident_dev07}.md`, shots in `iter_07/shots/<view>/`,
+music QA in `iter_07/music/`. The first dev07 job (15:23) did nothing: it and its three automatic retries all hit
+an account usage limit within 90 s (incident_dev07.md); a loop watchdog now reports a silent step (see below).
+- **check.sh is race-proof (eval 06 MUST 1)**: every Godot process of a check runs with its own
+  `XDG_DATA_HOME=$(mktemp -d)`, so `user://` (the save file) is never shared with a game, a shot run or another
+  check. Proven by running it green while a loop rewrote the real save every 0.2 s.
+- **Vocal songs**: `music/src/song_{lantern,lament,kindled}.py` -> `game/audio/music/song_<id>.ogg` + `.json`
+  (one mix, no stems, no loop; `palelib.render_song()`, `music/build.sh song_<id>`, ~35 s each). In the game:
+  `Music.play_song(id, alone := false)` (own player; the area cue ducks to `DUCK` 0.05, or 0 with `alone`; comes
+  back by itself; `song_started` / `song_finished`). Wired: Lantern Hymn in `prologue.gd::_kindle_waystone` and on
+  the title screen after 60 s without input; Belfry Lament in `belfry.gd::_drain`; Kindled (sung) in
+  `belfry.gd::chapter_end`. A song stops when a fight starts (full layer / boss cue) and on a scene change.
+  The [F] on the chapter-end card now sets `Music.auto = true` again (before, the hub kept the end cue).
+  Sung on a vowel: no lyrics, no voice model. Details and the form of each song: docs/MUSIC.md "Status (Music B)".
+- **Leitmotifs + rhythm**: `palelib.PALE` / `pale_motif()` (Belfry cue, boss cue, Belfry Lament); the Kindling
+  head quoted by a horn in `cue_hub.py` and `cue_field.py` (bar 29); bass drum / tambourine / plucked basses in
+  the Downs, bass drum + tambourine + snare push in the boss cue.
+- **Solo voice v2** (`build_voices.py`): two recorded notes of the same singer (Freesound 315942 G5 and 315856 E5,
+  both CC0) instead of one, formants kept when shifting. Lantern Hymn and Belfry Lament stay within 4 semitones of
+  a recorded note; Kindled dips to A4 (9 % of its notes are further away); the solo lines of the title and end
+  cues lie lower (E4–E5, C4–F5) and are still mostly shifted copies (about 70 % of their notes).
+  After changing the voice bank delete `$PALE_SAMPLES/voices/bank/bank_cache.json`.
+- **Web**: songs ship in `music.pck` (now ~26 MB, fetched after start; first load unchanged). `Music._init_pack`
+  downloads in 1 MB chunks (was 64 KB per frame: at the 1–2 fps of the software renderer the pack never arrived
+  inside a shot run); `tools/shot_web.py` waits up to 2 min for the console line that starts with "Music:".
+- **UI (eval 06 SHOULD 5)**: the dialogue box hugs the bottom edge (`DialogueBox.BOTTOM`), area cards sit in the
+  upper third.
+- **Loop watchdog** (ops, not in the repo): `/work/pale-atlas-ops/loop/watchdog.py` runs every 10 min as a script
+  schedule and posts one alert in 🤖 Sekre when the current loop step shows no sign of life for 40 min (files in
+  `iter_NN/`, `state.json`, commits on the step's worktree). Loop agents touch `iter_NN/heartbeat` with each commit.
+- Not done: invented-language lyrics (needs a singing-voice model: excluded by the rules); hub ↔ Downs grade
+  match and Downs ground cover (eval 06 SHOULD 3/4, iteration 8); PWA app mode; pwb voussoir patch.
+- Lessons: a mix needs its quiet colours lifted by hand: bells, tremolo strings, glockenspiel and single timpani
+  strokes came out 20–30 dB under the voices at "normal" velocities (`render_song(verbose=True)` prints the level
+  of every track: read it after each render). Audiobox on a 3-minute file runs out of memory under `jobq -m 3000`:
+  score songs in 60 s pieces. Two pieces in different keys at once (song over a "ducked" cue) only work when the
+  cue is nearly silent, hence DUCK 0.05.
+
 ## Parallel sprint par-hub (`phub`) — hub look tuning + draw-call pass (4 Dec 13:50–15:45, shipped as 8eff51a)
 Eval 05 SHOULD 4 + 5, Thistlecombe only. Full report: `/work/pale-atlas-ops/loop/parallel/phub.md`, shots in
 `/work/pale-atlas-ops/loop/parallel/phub/shots/`.
