@@ -74,6 +74,7 @@ var sword_pivot: Node3D
 var model: Humanoid
 var sword: Node3D
 var scabbard: Node3D
+var scarf: Scarf
 var afterimages: Afterimage
 var trail: BladeTrail
 var _oneshot_t := 0.0 # a short clip that plays over MOVE/AIR (landing, ember cast, the tail of the roll, jump start)
@@ -219,6 +220,8 @@ func _build_model() -> void:
 	scabbard.transform = _back_xf
 	_back_slot.add_child(sword)
 	sword.transform = _back_xf
+	scarf = Scarf.create(model, body, MODEL_SCALE)
+	add_child(scarf)
 	afterimages = Afterimage.create(MODEL)
 	add_child(afterimages)
 	trail = BladeTrail.new()
@@ -432,7 +435,7 @@ func _start_attack(kind: String) -> void:
 		_oneshot_t = 0.0
 		var key := "heavy" if kind == "heavy" else "light%d" % combo_step
 		var c: Array = ATTACK_CLIPS[key]
-		model.play(c[0], 0.06, c[1], attack_clip_start(key), true)
+		model.play(c[0], 0.06, c[1], attack_clip_start(key), true, String(c[0]) + "_Rec") # A and B have recovery clips
 		trail.color = Color(1.0, 0.62, 0.3) if kind == "heavy" else Color(1.0, 0.9, 0.7)
 
 ## Where in its clip an attack starts so that the clip's contact moment lands CONTACT_AT into the active window.
@@ -666,6 +669,7 @@ func respawn() -> void:
 	iframes = 1.0
 	if model:
 		_sheathe_sword()
+		scarf.reset.call_deferred()
 	state = State.MOVE
 	hp_changed.emit(health.hp, health.max_hp)
 

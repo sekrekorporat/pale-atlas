@@ -197,28 +197,6 @@
      "x_wrist - 0.02"
     ]
    ]
-  },
-  {
-   "name": "scarf",
-   "select": "((neck > 0.35) | ((torso > 0.4) & (y > y_neck - 0.075) & (ax < 0.13))) & (y < y_neck + 0.075) & (head < 0.75)",
-   "hide_skin": false,
-   "offset": 0.04,
-   "smooth": 14,
-   "slim": -0.03,
-   "clear": 0.034,
-   "material": {
-    "color": [
-     0.72,
-     0.3,
-     0.12
-    ],
-    "roughness": 0.95,
-    "detail": {
-     "name": "weave",
-     "scale": 7,
-     "strength": 1.2
-    }
-   }
   }
  ],
  "slim": {
@@ -226,5 +204,6 @@
   "torso": 0.9,
   "torso_depth": 0.86,
   "leg": 0.9
- }
+ },
+ "_note": "The scarf is not a generated shell any more: game/scripts/actors/scarf.gd builds the wraps and a tail with simple physics."
 }

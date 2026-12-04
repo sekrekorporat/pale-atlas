@@ -46,9 +46,17 @@ func _ready() -> void:
 	Input.action_press("move_forward")
 	await frames(50)
 	check("run clip when moving fast", p.anim_name() == "Sprint" or p.anim_name() == "Jog_Fwd")
+	# the scarf tail is a little chain: it trails behind him at a run and hangs down again at rest
+	var knot: Vector3 = p.scarf._anchor.global_position
+	var lag: float = (knot - p.scarf.tail_end()).dot(p.velocity.normalized())
+	check("scarf tail trails behind at a run (%.2f m)" % lag, lag > 0.08)
 	Input.action_release("move_forward")
 	await frames(40)
 	check("back to idle", p.anim_name() == "Idle")
+	await frames(50)
+	knot = p.scarf._anchor.global_position
+	var hang: float = knot.y - p.scarf.tail_end().y
+	check("scarf tail hangs down at rest (%.2f m)" % hang, hang > 0.22)
 	# air
 	p.press("jump")
 	await frames(6)

@@ -78,7 +78,8 @@ func clip_length(clip: String) -> float:
 	return anim.get_animation(LIB + "/" + clip).length if has_clip(clip) else 0.0
 
 ## Cross-fade to a clip. Calling it again with the same clip only updates the speed, unless `restart`.
-func play(clip: String, blend := 0.15, speed := 1.0, from := 0.0, restart := false) -> void:
+## `then` = a clip that follows on when this one ends (a swing's recovery); `current` keeps naming the first clip.
+func play(clip: String, blend := 0.15, speed := 1.0, from := 0.0, restart := false, then := "") -> void:
 	if not has_clip(clip):
 		return
 	if clip == current and not restart:
@@ -86,9 +87,12 @@ func play(clip: String, blend := 0.15, speed := 1.0, from := 0.0, restart := fal
 		return
 	current = clip
 	anim.speed_scale = speed
+	anim.clear_queue()
 	anim.play(LIB + "/" + clip, blend)
 	if from > 0.0:
 		anim.seek(from, false)
+	if then != "" and has_clip(then):
+		anim.queue(LIB + "/" + then)
 
 ## Current position (s) in the playing clip.
 func time() -> float:
