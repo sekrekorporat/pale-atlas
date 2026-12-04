@@ -148,8 +148,25 @@ holds the counts and behaviours above.
 - Ground: `shaders/world_terrain.gdshader` blends grass / dirt / cobbles by a mask painted in code
   (`ThistlecombeSet.ground_at(x, z)`: x = cobbles, y = dirt, z = shade under houses). The same function decides where
   grass tufts and wildflowers (two MultiMeshes, `world_foliage` / `world_flower` shaders) may grow.
-- Light: Poly Haven overcast sky as panorama (ambient + reflections from it), low warm sun from the south-east with
-  soft shadows, thin blue-grey haze, filmic tonemap, contrast 1.1, saturation 1.12, glow on lit windows and lanterns.
+- Light (re-graded 4 Dec, par-hub, towards "washed, melancholy, soft"): Poly Haven overcast sky as panorama
+  (ambient 0.92 + reflections from it), a weak pale sun from the south-east (energy 1.08, one orthogonal shadow map
+  over 44 m, blur 2.4), cool blue-grey haze (density 0.0072), filmic tonemap, contrast 1.04, **saturation 0.8**, glow
+  on lit windows and lanterns. Greens are olive / sage / turning ochre (tree tints in `_green`, grass tint in
+  `_ground` and `_grass`), never lawn green. Cobbles are sampled at 0.92 per metre (`cobble_scale`).
+- **Batching (4 Dec, par-hub):** `ThistlecombeSet.build()` ends with `WorldBatch.bake(set_root, 32)`
+  (`scripts/world/world_batch.gd`): every static mesh surface that shares a material object and a 32 m ground cell
+  is merged into one "Batch" mesh under `Village/Batches`; the kit nodes stay (metas, groups, colliders, lights) but
+  lose their mesh (meta `batched_surfaces`). Opt out with `node.set_meta("no_batch", true)` (moving parts such as
+  the mill sails, object-space shaders such as the washing); `set_meta("batch_as", [material, Color])` swaps the
+  material and bakes a colour into the vertices (all tree crowns and bushes share one white leaf material, the tint
+  is per vertex). Our world shaders work from world positions, so merged meshes look the same. Anything added to
+  the Village after `build()` is not batched. `PALE_NO_BATCH=1` in the environment turns it off for comparisons;
+  `tools/assets/look.sh <out> perf` prints draw calls per view and a surface census (`dev/perf_hub.gd`).
+- Tree crowns: `tools/assets/make_leaf_card.py` paints one solid clump of broad leaves (`leaf_card.webp`); crowns use
+  fewer, larger cards (170 near / 70 far) and the foliage shader's `far_solid` lowers the alpha cut-off with
+  distance, so far crowns stay whole instead of dithering.
+- Washing lines: the rope sags, all sheets of a line are one mesh hanging from it in folds (dye per vertex, weave
+  from the linen set's light and dark only, `world_cloth` with `weave = 1`).
 - The Pale: `WorldKit.pale_x / pale_w` (set before building) make every surface, the ground, grass and trees drain
   to paper white west of that line; `shaders/world_veil.gdshader` is the soft white curtain behind it.
 - Textures are lossy WebP with hand-written `.import` files (`tools/assets/build_world.py` writes them; fetch the

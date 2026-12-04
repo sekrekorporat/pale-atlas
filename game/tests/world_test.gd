@@ -37,18 +37,34 @@ func _ready() -> void:
 	check("no CSG greybox left in the hub", _count(scene, func(n): return n is CSGShape3D) == 0)
 	var houses := get_tree().get_nodes_in_group("houses")
 	check("at least 8 houses (%d)" % houses.size(), houses.size() >= 8)
+	# The set is batched (WorldBatch): house meshes are merged into "Batch" meshes per material, so a house node
+	# either still has re-surfaced meshes of its own or has handed them over (meta "batched_surfaces").
 	var flat := 0
 	var lit := 0
 	for h in houses:
 		for mi: MeshInstance3D in h.find_children("*", "MeshInstance3D", true, false):
-			for s in mi.mesh.get_surface_count():
-				var m := mi.get_surface_override_material(s)
-				if m == null:
+			if mi.mesh == null:
+				if int(mi.get_meta("batched_surfaces", 0)) == 0:
 					flat += 1
-				elif m is StandardMaterial3D and (m as StandardMaterial3D).emission_enabled:
-					lit += 1
+				continue
+			for s in mi.mesh.get_surface_count():
+				if mi.get_surface_override_material(s) == null:
+					flat += 1
+	var drawn := 0
+	var batches := 0
+	for mi: MeshInstance3D in village.find_children("*", "MeshInstance3D", true, false):
+		if mi.mesh == null:
+			continue
+		drawn += mi.mesh.get_surface_count()
+		if mi.name.begins_with("Batch"):
+			batches += 1
+			var m := mi.material_override
+			if m is StandardMaterial3D and (m as StandardMaterial3D).emission_enabled and (m as StandardMaterial3D).emission.g > 0.64:
+				lit += 1
 	check("every house surface is re-surfaced (flat left: %d)" % flat, flat == 0)
-	check("some windows are lit (%d)" % lit, lit >= 4)
+	check("some windows are lit (%d batches of lit glass)" % lit, lit >= 2)
+	check("the set is batched (%d batches)" % batches, batches >= 10)
+	check("draw budget: at most 220 mesh surfaces in the whole set (%d)" % drawn, drawn <= 220)
 	for piece in ["inn", "blacksmith", "stable", "mill", "well", "marketstand_1", "cart", "barrel", "crate", "fence", "bench_1", "hay", "commontree_1", "bush_1"]:
 		check("set has a %s" % piece, _count(village, func(n): return n.has_meta("kit") and n.get_meta("kit") == piece) > 0)
 	var sails := village.find_child("Mill_Blades", true, false) as Node3D

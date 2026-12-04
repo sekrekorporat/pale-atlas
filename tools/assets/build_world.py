@@ -69,25 +69,14 @@ for name, (pid, asz, nsz) in SETS.items():
 sky = Image.open(os.path.join(SRC, "polyhaven", "overcast_soil_puresky", "tonemapped.jpg")).convert("RGB").resize((4096, 2048), Image.LANCZOS)
 save(sky, "sky_overcast.webp", q=88, lossy=0.85, mips=False)
 # --- our own: leaf cluster card (RGBA) and grass tuft card ---
+# leaf card: tools/assets/make_leaf_card.py (par-hub: broad leaves in one solid clump; the old thin scattered leaves dithered)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from make_leaf_card import leaf_card
 random.seed(7)
-S = 512
-leaf = Image.new("RGBA", (S, S), (70, 92, 48, 0))
-dr = ImageDraw.Draw(leaf)
-for i in range(520):
-    # leaves gather toward the middle of the card, darker ones first (behind), lighter on top
-    t = i / 520.0
-    ang = random.uniform(0, math.tau); rad = abs(random.gauss(0, 0.26)) * S
-    x = S / 2 + math.cos(ang) * rad; y = S / 2 + math.sin(ang) * rad * 0.9
-    ln = random.uniform(16, 30); wd = ln * random.uniform(0.38, 0.55); rot = random.uniform(0, 180)
-    g = int(70 + 80 * t + random.uniform(-14, 14)); col = (int(g * 0.62), g, int(g * 0.36), 255)
-    lf = Image.new("RGBA", (64, 64), (0, 0, 0, 0)); d2 = ImageDraw.Draw(lf)
-    d2.ellipse([32 - ln, 32 - wd / 2, 32 + ln * 0.0 + ln * 0.9, 32 + wd / 2], fill=col)
-    d2.line([32 - ln, 32, 32 + ln * 0.9, 32], fill=(int(col[0] * 0.8), int(col[1] * 0.8), int(col[2] * 0.8), 255), width=1)
-    lf = lf.rotate(rot, resample=Image.BICUBIC)
-    leaf.alpha_composite(lf, (int(x) - 32, int(y) - 32))
-save(leaf, "leaf_card.webp", q=92, lossy=0.85, fix_alpha=True)
+save(leaf_card(), "leaf_card.webp", q=92, lossy=0.85, fix_alpha=True)
 gr = Image.new("RGBA", (256, 256), (88, 104, 52, 0))
 dr = ImageDraw.Draw(gr)
+random.seed(7007)
 for i in range(46):
     x0 = random.uniform(40, 216); lean = random.uniform(-46, 46); h = random.uniform(120, 245); w = random.uniform(5, 10)
     g = int(random.uniform(95, 150)); top = (int(g * 0.80), g, int(g * 0.42), 255); bot = (int(g * 0.5), int(g * 0.68), int(g * 0.3), 255)

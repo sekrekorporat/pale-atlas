@@ -9,6 +9,7 @@ uniform vec3 tint : source_color = vec3(1.0);
 uniform float sway = 0.12;
 uniform float gust = 1.0;
 uniform float cutoff = 0.42;
+uniform float far_solid = 0.0; // 1 = crowns: the cut-off drops with distance, so far crowns stay whole instead of dithering
 uniform float pale_x = -100000.0;
 uniform float pale_w = 14.0;
 uniform float root_dark = 0.0; // grass: darker at the root (uv.y = 1)
@@ -28,7 +29,8 @@ void vertex() {
 
 void fragment() {
 	vec4 c = texture(card, UV);
-	if (c.a < cutoff) {
+	float far = clamp((length(VERTEX) - 14.0) / 30.0, 0.0, 1.0) * far_solid;
+	if (c.a < cutoff * (1.0 - 0.72 * far)) {
 		discard;
 	}
 	vec3 col = c.rgb * tint * COLOR.rgb * (1.0 - root_dark * UV.y * UV.y);

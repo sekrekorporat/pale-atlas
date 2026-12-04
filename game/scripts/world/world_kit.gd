@@ -182,6 +182,7 @@ static func foliage(card: String, tint: Color, sway: float, opts := {}) -> Shade
 	m.set_shader_parameter("sway", sway)
 	m.set_shader_parameter("root_dark", opts.get("root_dark", 0.0))
 	m.set_shader_parameter("cutoff", opts.get("cutoff", 0.42))
+	m.set_shader_parameter("far_solid", opts.get("far_solid", 0.0))
 	m.set_shader_parameter("pale_x", pale_x)
 	m.set_shader_parameter("pale_w", pale_w)
 	_mats[key] = m
@@ -292,12 +293,16 @@ static func tree(parent: Node3D, kind: String, pos: Vector3, yaw_deg := 0.0, siz
 		var ckey := kind + ("|far" if far else "")
 		if not _crowns.has(ckey):
 			var unit := 0.01 / 3.0 # mesh units per metre at the usual tree size
-			_crowns[ckey] = _crown_mesh(mi.mesh, leaf_slots, 130 if far else 340, (2.5 if far else 1.9) * unit, hash(kind))
+			# par-hub (4 Dec): fewer, larger clumps (the card is a solid clump of leaves now), so crowns read as masses
+			# instead of a dither of thin leaves, at about half the triangles.
+			_crowns[ckey] = _crown_mesh(mi.mesh, leaf_slots, 70 if far else 170, (3.7 if far else 2.9) * unit, hash(kind))
 		if _crowns[ckey] != null:
 			var crown := MeshInstance3D.new()
 			crown.name = "Crown"
 			crown.mesh = _crowns[ckey]
-			crown.material_override = foliage("leaf_card", tint, 0.1)
+			crown.material_override = foliage("leaf_card", tint, 0.1, {"far_solid": 1.0})
+			# For WorldBatch: all crowns share one white leaf material, the tint goes into the vertex colours.
+			crown.set_meta("batch_as", [foliage("leaf_card", Color.WHITE, 0.1, {"far_solid": 1.0}), Color(tint.r, tint.g, tint.b, 1.0)])
 			# The kit's crown blob under the cards throws the tree's shadow; the cards themselves stay out of the
 			# shadow pass (hundreds of alpha-tested quads per tree, drawn again per shadow split).
 			crown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -331,12 +336,13 @@ static func bush(parent: Node3D, kind: String, pos: Vector3, yaw_deg := 0.0, siz
 		mi.material_override = surface("grass", 0.5, Color(0.2, 0.34, 0.1), {"grime": 0.0, "macro": 0.4, "rough": 4.0})
 		var key := "bush|" + kind
 		if not _crowns.has(key):
-			_crowns[key] = _crown_mesh(mi.mesh, ["Green", "DarkGreen"], 90, 0.85 * 0.01 / 1.2, hash(key))
+			_crowns[key] = _crown_mesh(mi.mesh, ["Green", "DarkGreen"], 46, 1.25 * 0.01 / 1.2, hash(key))
 		if _crowns[key] != null:
 			var crown := MeshInstance3D.new()
 			crown.name = "Crown"
 			crown.mesh = _crowns[key]
-			crown.material_override = foliage("leaf_card", tint, 0.05)
+			crown.material_override = foliage("leaf_card", tint, 0.05, {"far_solid": 1.0})
+			crown.set_meta("batch_as", [foliage("leaf_card", Color.WHITE, 0.1, {"far_solid": 1.0}), Color(tint.r, tint.g, tint.b, 0.5)])
 			crown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			mi.add_child(crown)
 	return n
@@ -391,11 +397,15 @@ static func lantern_post(parent: Node3D, pos: Vector3, yaw_deg := 0.0, lit := tr
 	box(root, Vector3(0.02, 0.22, 0.02), iron, Vector3(0.74, 2.82, 0))
 	box(root, Vector3(0.24, 0.03, 0.24), iron, Vector3(0.74, 2.71, 0))
 	box(root, Vector3(0.2, 0.03, 0.2), iron, Vector3(0.74, 2.41, 0))
-	var glow := StandardMaterial3D.new()
-	glow.albedo_color = Color(1.0, 0.8, 0.5)
-	glow.emission_enabled = lit
-	glow.emission = Color(1.0, 0.62, 0.26)
-	glow.emission_energy_multiplier = 3.2
+	var gkey := "lantern_glow|%s" % lit
+	if not _mats.has(gkey):
+		var gm := StandardMaterial3D.new()
+		gm.albedo_color = Color(1.0, 0.8, 0.5)
+		gm.emission_enabled = lit
+		gm.emission = Color(1.0, 0.62, 0.26)
+		gm.emission_energy_multiplier = 3.2
+		_mats[gkey] = gm
+	var glow: StandardMaterial3D = _mats[gkey]
 	box(root, Vector3(0.16, 0.26, 0.16), glow, Vector3(0.74, 2.56, 0))
 	if lit:
 		var l := OmniLight3D.new()
@@ -431,7 +441,8 @@ static func stone_wall(parent: Node3D, a: Vector3, b: Vector3, height := 1.0, th
 	box(root, Vector3(d.length(), 0.14, thick + 0.16), surface("stone", 0.9, Color(0.7, 0.7, 0.7), {"grime": 0.0, "moss": 0.6}), Vector3(0, height + 0.07, 0))
 	return root
 
-## A washing line between two posts with `sheets` linen sheets on it.
+## A washing line between two posts with `sheets` linen sheets on it. The rope sags, the sheets hang from it in
+## soft folds (one mesh for all sheets of a line: colour per vertex, the hem swings in the cloth shader).
 static func washing_line(parent: Node3D, a: Vector3, b: Vector3, sheets := 4) -> Node3D:
 	var root := Node3D.new()
 	root.name = "WashingLine"
@@ -440,30 +451,68 @@ static func washing_line(parent: Node3D, a: Vector3, b: Vector3, sheets := 4) ->
 	root.position = (a + b) * 0.5
 	root.rotation.y = atan2(-d.z, d.x)
 	var half := d.length() / 2.0
+	var top := 2.22
+	var sag := 0.07 * half + 0.06
 	var wood := surface("beam", 0.7, Color(0.8, 0.74, 0.68), {"grime": 0.3})
 	post(root, 0.06, 2.35, wood, Vector3(-half, 0, 0))
 	post(root, 0.06, 2.35, wood, Vector3(half, 0, 0))
-	var rope := StandardMaterial3D.new()
-	rope.albedo_color = Color(0.3, 0.26, 0.2)
-	box(root, Vector3(half * 2.0, 0.025, 0.025), rope, Vector3(0, 2.22, 0))
-	var tints := [Color(1.25, 1.22, 1.12), Color(1.1, 1.06, 0.95), Color(0.75, 0.82, 0.95), Color(1.2, 1.15, 1.0), Color(0.95, 0.72, 0.6)]
+	if not _mats.has("rope"):
+		var rm := StandardMaterial3D.new()
+		rm.albedo_color = Color(0.3, 0.26, 0.2)
+		_mats["rope"] = rm
+	# Rope: short straight pieces along a shallow curve.
+	var parts := 10
+	for k in parts:
+		var x0 := lerpf(-half, half, k / float(parts))
+		var x1 := lerpf(-half, half, (k + 1) / float(parts))
+		var y0 := top - sag * (1.0 - pow(x0 / half, 2.0))
+		var y1 := top - sag * (1.0 - pow(x1 / half, 2.0))
+		var seg := Vector2(x1 - x0, y1 - y0)
+		box(root, Vector3(seg.length() + 0.01, 0.025, 0.025), _mats["rope"], Vector3((x0 + x1) * 0.5, (y0 + y1) * 0.5, 0), Vector3(0, 0, seg.angle())).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if not _mats.has("cloth|line"):
+		var cm := ShaderMaterial.new()
+		cm.shader = CLOTH
+		cm.set_shader_parameter("albedo_tex", tex("linen_ar"))
+		cm.set_shader_parameter("tint", Vector3(1.0, 0.98, 0.93))
+		cm.set_shader_parameter("weave", 1.0)
+		_mats["cloth|line"] = cm
+	# Washed-out linen: undyed, grey-white, faded woad, oat, faded madder. (Vertex colours, so at most 1.)
+	var tints := [Color(1.0, 0.98, 0.92), Color(0.86, 0.85, 0.82), Color(0.6, 0.67, 0.8), Color(0.95, 0.92, 0.84), Color(0.78, 0.6, 0.53)]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var nx := 8
+	var ny := 6
 	for k in sheets:
-		var x := lerpf(-half + 0.8, half - 0.8, (k + 0.5) / float(sheets))
+		var cx := lerpf(-half + 0.8, half - 0.8, (k + 0.5) / float(sheets))
 		var w := 1.0 + 0.25 * sin(k * 2.3)
 		var h := 0.95 + 0.2 * cos(k * 1.7)
-		var q := QuadMesh.new()
-		q.size = Vector2(w, h)
-		q.subdivide_width = 6
-		q.subdivide_depth = 6
 		var tint: Color = tints[k % tints.size()]
-		var key := "cloth|" + str(tint)
-		if not _mats.has(key):
-			var cm := ShaderMaterial.new()
-			cm.shader = CLOTH
-			cm.set_shader_parameter("albedo_tex", tex("linen_ar"))
-			cm.set_shader_parameter("tint", Vector3(tint.r, tint.g, tint.b))
-			_mats[key] = cm
-		_mesh(root, q, _mats[key], Vector3(x, 2.22 - h / 2.0, 0)).name = "Sheet"
+		var grid := []
+		for iy in ny + 1:
+			for ix in nx + 1:
+				var u := ix / float(nx)
+				var v := iy / float(ny)
+				var x := cx + (u - 0.5) * w * (1.0 - 0.06 * v * sin(k * 1.3 + 1.0))
+				# Pegged at three points: the top edge follows the rope and dips a little between the pegs.
+				var y_top := top - sag * (1.0 - pow(x / half, 2.0)) - 0.035 * absf(sin(u * TAU)) - 0.012
+				var fold := sin(u * 11.0 + k * 2.1) * 0.6 + sin(u * 23.0 + k) * 0.4
+				var z := fold * 0.055 * (0.2 + v)
+				var shade := 0.74 + 0.26 * (fold * 0.5 + 0.5)
+				grid.append([Vector3(x, y_top - v * h, z), Vector2(u * w, v * h), Color(tint.r * shade, tint.g * shade, tint.b * shade), Vector3(-cos(u * 11.0 + k * 2.1) * 0.35 * (0.25 + v), 0.0, 1.0).normalized()])
+		for iy in ny:
+			for ix in nx:
+				var i0 := iy * (nx + 1) + ix
+				for i in [i0, i0 + 1, i0 + nx + 2, i0, i0 + nx + 2, i0 + nx + 1]:
+					st.set_normal(grid[i][3])
+					# UV.y = 0..1 down the sheet for the swing; UV2 = metres for the weave.
+					st.set_uv(Vector2(grid[i][1].x, grid[i][1].y / h))
+					st.set_uv2(grid[i][1])
+					st.set_color(grid[i][2])
+					st.add_vertex(grid[i][0])
+	st.index()
+	var mi := _mesh(root, st.commit(), _mats["cloth|line"], Vector3.ZERO)
+	mi.name = "Sheets"
+	mi.set_meta("no_batch", true) # the cloth shader swings in the line's own space
 	return root
 
 ## A worn cart track over any ground: soft broken edges, wheel ruts (shader world_track). `size` = width x length

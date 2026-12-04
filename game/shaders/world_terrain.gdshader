@@ -14,6 +14,7 @@ uniform sampler2D cobble_n : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform vec3 grass_tint : source_color = vec3(1.0);
 uniform vec3 dirt_tint : source_color = vec3(1.0);
 uniform vec3 cobble_tint : source_color = vec3(1.0);
+uniform float cobble_scale = 0.46; // repeats per metre
 uniform float pale_x = -100000.0;
 uniform float pale_w = 14.0;
 
@@ -42,10 +43,10 @@ void fragment() {
 	// Two sizes of the grass set mixed, so the repeat never lines up over the big open ground.
 	vec4 g = mix(texture(grass_tex, p * 0.31), texture(grass_tex, p * 0.083 + 0.37), 0.45);
 	vec4 d = texture(dirt_tex, p * 0.36);
-	vec4 c = texture(cobble_tex, p * 0.46);
+	vec4 c = texture(cobble_tex, p * cobble_scale);
 	vec3 gn = texture(grass_n, p * 0.31).rgb;
 	vec3 dn = texture(dirt_n, p * 0.36).rgb;
-	vec3 cn = texture(cobble_n, p * 0.46).rgb;
+	vec3 cn = texture(cobble_n, p * cobble_scale).rgb;
 	g.rgb *= grass_tint * (0.78 + 0.44 * n2);
 	d.rgb *= dirt_tint * (0.85 + 0.3 * n2);
 	c.rgb *= cobble_tint * (0.88 + 0.24 * n2);

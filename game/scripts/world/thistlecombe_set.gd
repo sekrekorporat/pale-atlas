@@ -16,6 +16,7 @@ const MASK_RECT := Rect2(-56, -48, 112, 96)
 const MASK_PX := Vector2i(224, 192)
 ## The windmill on the down north of the village (its sails turn).
 const MILL_POS := Vector3(14.0, 0, -64.0)
+const BATCH_CELL := 32.0
 
 ## piece, position, extra yaw (deg; 0 = door towards the well), size, style
 const HOUSES := [
@@ -85,6 +86,9 @@ static func build(root: Node3D) -> Node3D:
 	_green(set_root)
 	_grass(set_root)
 	_light(root)
+	# par-hub (4 Dec): one mesh per material and 32 m cell instead of one draw call per kit surface (WorldBatch).
+	if not OS.has_environment("PALE_NO_BATCH"): # debug: compare draw calls with and without
+		WorldBatch.bake(set_root, BATCH_CELL)
 	return set_root
 
 static func _ground(root: Node3D) -> void:
@@ -119,12 +123,16 @@ static func _ground(root: Node3D) -> void:
 	for s in ["grass", "dirt", "cobble"]:
 		m.set_shader_parameter(s + "_tex", WorldKit.tex(s + "_ar"))
 		m.set_shader_parameter(s + "_n", WorldKit.tex(s + "_n"))
-	m.set_shader_parameter("grass_tint", Vector3(0.74, 0.86, 0.5))
+	m.set_shader_parameter("grass_tint", Vector3(0.72, 0.77, 0.52)) # ochre-olive, not lawn green (ART.md: muted earth)
 	m.set_shader_parameter("dirt_tint", Vector3(0.95, 0.88, 0.76))
 	m.set_shader_parameter("cobble_tint", Vector3(0.8, 0.79, 0.78))
 	m.set_shader_parameter("pale_x", PALE_X)
 	m.set_shader_parameter("pale_w", PALE_W)
+	m.set_shader_parameter("cobble_scale", 0.92) # half-size setts (eval 05: the cobbles read too big)
 	mi.material_override = m
+	mi.set_meta("no_batch", true)
+	# Flat where shadows reach: the ground only receives them.
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(mi)
 	var body := StaticBody3D.new()
 	body.name = "GroundBody"
@@ -148,6 +156,7 @@ static func _ground(root: Node3D) -> void:
 		q.size = Vector2(260, 36)
 		var mi2 := MeshInstance3D.new()
 		mi2.name = "PaleVeil"
+		mi2.set_meta("no_batch", true)
 		mi2.mesh = q
 		mi2.material_override = veil
 		mi2.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -172,6 +181,7 @@ static func _mill(root: Node3D) -> void:
 		return
 	var blades := mill.find_child("Mill_Blades", true, false) as Node3D
 	if blades:
+		blades.set_meta("no_batch", true) # they turn
 		var spin := Spinner.new()
 		spin.name = "MillSails"
 		spin.target = blades
@@ -241,7 +251,8 @@ static func _green(root: Node3D) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 505
 	var kinds := ["commontree_1", "commontree_3", "commontree_3"]
-	var tints := [Color(0.78, 0.84, 0.62), Color(0.7, 0.8, 0.55), Color(0.86, 0.84, 0.58), Color(0.66, 0.78, 0.6)]
+	# Late-season, washed greens: olive, grey-green, a turning ochre, a cool sage.
+	var tints := [Color(0.84, 0.7, 0.55), Color(0.74, 0.66, 0.53), Color(0.94, 0.72, 0.5), Color(0.7, 0.65, 0.6)]
 	var placed: Array[Vector3] = []
 	var tries := 0
 	while placed.size() < 46 and tries < 900:
@@ -264,7 +275,12 @@ static func _green(root: Node3D) -> void:
 			continue
 		p.y = _height(p.x, p.z) - 0.1
 		placed.append(p)
-		WorldKit.tree(root, kinds[rng.randi() % kinds.size()], p, rng.randf() * 360.0, rng.randf_range(2.6, 4.2), tints[rng.randi() % tints.size()], placed.size() > 22)
+		var far := placed.size() > 22
+		var t := WorldKit.tree(root, kinds[rng.randi() % kinds.size()], p, rng.randf() * 360.0, rng.randf_range(2.6, 4.2), tints[rng.randi() % tints.size()], far)
+		if t and far and p.length() > 40.0:
+			# Out on the downs: their shadows fall where nobody walks, so they stay out of the shadow pass.
+			for mi: MeshInstance3D in t.find_children("*", "MeshInstance3D", true, false):
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var n := 0
 	tries = 0
 	while n < 34 and tries < 600:
@@ -340,7 +356,7 @@ static func _grass(root: Node3D) -> void:
 	var grass := MultiMeshInstance3D.new()
 	grass.name = "Grass"
 	grass.multimesh = mm
-	grass.material_override = WorldKit.foliage("grass_card", Color(0.62, 0.74, 0.38), 0.07, {"root_dark": 0.55, "cutoff": 0.35})
+	grass.material_override = WorldKit.foliage("grass_card", Color(0.72, 0.73, 0.46), 0.07, {"root_dark": 0.42, "cutoff": 0.35})
 	grass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	grass.custom_aabb = AABB(Vector3(-60, -2, -60), Vector3(130, 12, 120))
 	root.add_child(grass)
@@ -382,7 +398,7 @@ static func _light(root: Node3D) -> void:
 		var env := Environment.new()
 		var sky_mat := PanoramaSkyMaterial.new()
 		sky_mat.panorama = WorldKit.tex("sky_overcast")
-		sky_mat.energy_multiplier = 1.35
+		sky_mat.energy_multiplier = 1.12
 		var sky := Sky.new()
 		sky.sky_material = sky_mat
 		sky.radiance_size = Sky.RADIANCE_SIZE_64
@@ -390,7 +406,7 @@ static func _light(root: Node3D) -> void:
 		env.sky = sky
 		env.sky_rotation = Vector3(0, deg_to_rad(120), 0)
 		env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-		env.ambient_light_energy = 0.7
+		env.ambient_light_energy = 0.92
 		env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 		env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 		env.tonemap_exposure = 1.0
@@ -402,24 +418,28 @@ static func _light(root: Node3D) -> void:
 		env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
 		env.glow_hdr_threshold = 1.1
 		env.fog_enabled = true
-		env.fog_light_color = Color(0.74, 0.79, 0.84)
-		env.fog_density = 0.0045
+		# par-hub (4 Dec): washed, melancholy, soft. Cooler and thicker haze, a weaker and less golden sun, more
+		# sky fill in the shadows, colour pulled back (before: saturation 1.12, contrast 1.14, sun 1.35).
+		env.fog_light_color = Color(0.7, 0.76, 0.84)
+		env.fog_density = 0.0072
 		env.fog_sky_affect = 0.25
 		env.fog_height = -4.0
 		env.fog_height_density = 0.02
 		env.adjustment_enabled = true
-		env.adjustment_contrast = 1.14
-		env.adjustment_saturation = 1.12
+		env.adjustment_contrast = 1.04
+		env.adjustment_saturation = 0.8
 		env.adjustment_brightness = 1.0
 		we.environment = env
 	var sun := scene.get_node_or_null("Sun") as DirectionalLight3D
 	if sun:
 		sun.rotation_degrees = Vector3(-37, 12, 0)
-		sun.light_color = Color(1.0, 0.93, 0.82)
-		sun.light_energy = 1.35
+		sun.light_color = Color(1.0, 0.95, 0.88)
+		sun.light_energy = 1.08
 		sun.shadow_enabled = true
-		sun.shadow_blur = 1.6
-		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-		sun.directional_shadow_max_distance = 48.0
+		sun.shadow_blur = 2.4
+		# One shadow map over the square instead of two splits: every caster is drawn once less per frame, and
+		# with the softer blur the difference does not show.
+		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+		sun.directional_shadow_max_distance = 44.0
 		sun.shadow_bias = 0.06
 		sun.shadow_normal_bias = 1.5

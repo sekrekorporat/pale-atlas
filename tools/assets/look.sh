@@ -8,27 +8,28 @@
 #        tools/assets/look.sh <out_dir> belfry   -> bf_*.png (the Drowned Belfry set, flooded and drained, dev/look_belfry.gd)
 #        tools/assets/look.sh <out_dir> world    -> wd_hub_*.png, wd_kit_*.png (the hub + every kit piece, dev/look_world.gd)
 cd "$(dirname "$0")/../.."
-out=$(realpath "${1:-/tmp/look}"); mkdir -p "$out"
+out=$(realpath "${1:-${LOOKTMP:-/tmp/look}}"); mkdir -p "$out"
 scene=look; pre=ig
 [ "$2" = "people" ] && { scene=look_people; pre=pp; }
 [ "$2" = "enemies" ] && { scene=look_enemies; pre=en; }
 [ "$2" = "world" ] && { scene=look_world; pre=wd; }
 [ "$2" = "field" ] && { scene=look_field; pre=fd; }
 [ "$2" = "belfry" ] && { scene=look_belfry; pre=bf; }
+[ "$2" = "perf" ] && { scene=perf_hub; pre=pf; }   # hub draw calls / tris per view + surface census (dev/perf_hub.gd)
 if [ "$2" = "clip" ]; then   # fly-through of the hub -> <out>/hub_fly.mp4 (dev/clip_world.gd, ~3 min)
   rm -f "$out"/f_*.png
-  godot --headless --path game --import > /tmp/look_import.log 2>&1
+  godot --headless --path game --import > ${LOOKTMP:-/tmp/look}_import.log 2>&1
   LIBGL_ALWAYS_SOFTWARE=1 timeout 600 xvfb-run -a -s "-screen 0 960x540x24" godot --path game --rendering-driver opengl3 \
-    --resolution 960x540 --fixed-fps 20 res://dev/clip_world.tscn -- "$out" > /tmp/look.log 2>&1
+    --resolution 960x540 --fixed-fps 20 res://dev/clip_world.tscn -- "$out" > ${LOOKTMP:-/tmp/look}.log 2>&1
   ffmpeg -y -loglevel error -framerate 20 -i "$out/f_%04d.png" -c:v libx264 -pix_fmt yuv420p -crf 23 "$out/hub_fly.mp4" && rm -f "$out"/f_*.png
-  echo LOOKDONE >> /tmp/look.log
+  echo LOOKDONE >> ${LOOKTMP:-/tmp/look}.log
   exit 0
 fi
 rm -f "$out"/${pre}_*.png
-godot --headless --path game --import > /tmp/look_import.log 2>&1
+godot --headless --path game --import > ${LOOKTMP:-/tmp/look}_import.log 2>&1
 for try in 1 2 3; do   # llvmpipe sometimes dies in the first frames; retry
   LIBGL_ALWAYS_SOFTWARE=1 timeout 240 xvfb-run -a -s "-screen 0 1280x720x24" godot --path game --rendering-driver opengl3 \
-    --resolution 1280x720 --fixed-fps 30 res://dev/$scene.tscn -- "$out" > /tmp/look.log 2>&1
+    --resolution 1280x720 --fixed-fps 30 res://dev/$scene.tscn -- "$out" > ${LOOKTMP:-/tmp/look}.log 2>&1
   [ -s "$out/${pre}_end.png" ] && break
 done
-echo LOOKDONE >> /tmp/look.log
+echo LOOKDONE >> ${LOOKTMP:-/tmp/look}.log
