@@ -3,6 +3,12 @@
 ## Session art08 — ART loop iteration 8, "World B polish: land + light" + the music turn (4 Dec 19:21–20:45, developer run)
 Loop files: `/work/pale-atlas-ops/loop/iter_08/{plan,dev,music_research}.md`, shots in `iter_08/shots/<view>/`, A/B clips
 in `iter_08/clips/`. Live: build 67a23bb = gh-pages 4bdb60d7 (`last_good_pages`; before it d96067b5 = build 899d43d). First load 37.2 MB over the wire (index.pck 26.9 + index.wasm 10.2), music.pck 25.7 MB; `tools/pack_proof.py` on the live build at 20:00: "Music: pack loaded (music.pck)" after 12 s.
+- **MUSIC IS NOT ACCEPTED. Parvez, 20:09 (msg 36982), on the posted title clip A: "song is still bad, the instrument
+  quality is subpar".** Audiobox (7.47 / 7.96 for that clip) does not track his ear: regression alarm only from now
+  on. The A/B below ("pick A or B") is overtaken; do not rebuild the Act 1 cues on B. Causes suspected, sources and a
+  one-cue plan: `iter_08/music_research.md` section 7 and docs/MUSIC.md (top of "art loop 8"). First step done: the
+  Salamander grand (CC-BY 3.0, 16 velocity layers) is in `$PALE_SAMPLES/salamander/` as `sfz:salamander`
+  (`PALE_AB=d` in `ab_title.py`); credit it in CREDITS.md + in-game the moment shipped audio uses it.
 - **Two changes of direction arrived mid-run (Parvez, 19:25–19:26).** (1) Loop routing v2 (msg 36953): a fable LEAD
   run judges each round and writes the next round's spec, Opus builders implement it (LOOP.md "ROUTING v2"); this run
   handed over to LEAD 08, not to the Opus evaluator. (2) msg 36954: cap 20 iterations, **Act 1 first, graphics and

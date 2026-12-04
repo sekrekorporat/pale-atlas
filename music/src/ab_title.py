@@ -15,8 +15,12 @@ from palelib import Song, n, ns
 
 # Variant C (`PALE_AB=c`): the same arrangement with NO voices: the recorder carries the tune, a solo violin joins it
 # on the second half, no choir. It tells the instruments' share of the sound apart from our two-note voice bank's.
-NOVOICE = os.environ.get("PALE_AB", "b") == "c"
-S = Song("title_c" if NOVOICE else "title_b", 66, 3, 32, seed=7)
+AB = os.environ.get("PALE_AB", "b")
+NOVOICE = AB == "c"
+# Variant D (`PALE_AB=d`): B with the Salamander grand (Yamaha C5, 16 velocity layers, CC-BY 3.0) instead of the VCSL Kawai:
+# made after Parvez's "the instrument quality is subpar" (msg 36982) to hear what a better-sampled piano changes.
+PIANO = "sfz:salamander" if AB == "d" else "sfz:grand"
+S = Song({"c": "title_c", "d": "title_d"}.get(AB, "title_b"), 66, 3, 32, seed=7)
 B = 3
 CH = ["Dm", "Am", "G", "C", "F", "G", "Am", "Dm",
       "Dm", "C", "G", "F", "C", "Dm", "Am", "Dm"]
@@ -41,7 +45,7 @@ def third_below(p):
 
 
 ALL = {"quiet", "full", "voice"}
-pa = S.track("piano", 0, 0, ALL, vol=92, inst="sfz:grand")
+pa = S.track("piano", 0, 0, ALL, vol=92, inst=PIANO)
 hp = S.track("harp", 1, 46, ALL, vol=88, inst="sfz:harp_folk")
 ld = S.track("lead", 2, 53, ALL, vol=100, inst="solo", gain=-0.5)
 l2 = S.track("lead_double", 3, 53, ALL, vol=100, inst="solo", gain=-5.5)

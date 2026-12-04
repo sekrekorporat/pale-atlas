@@ -128,6 +128,22 @@ Parvez (msg 36502 / MUSIC_BRIEF): "orchestra heavy and choirs", real instruments
   consonants), a second choir take per pitch, woodwind colour.
 
 ## Status (art loop 8, run art08, 4 Dec 19:21–): the "NieR sound" turn, sfizz, an A/B instead of a new render
+**VERDICT, read this first — Parvez, 4 Dec 20:09 (msg 36982), on the posted title clip A: "song is still bad, the
+instrument quality is subpar".** The music is NOT accepted. Consequences:
+- Audiobox CE/PQ is a regression alarm only. Clip A scores 7.47 / 7.96 and he calls it bad; never report a score as
+  proof that a cue is good again.
+- Do not rebuild the Act 1 cues on arrangement B below: it changes the player (sfizz) and the setting, not the
+  recordings, and it is darker than A (4–8 kHz at −29 dB of the stem against −21 dB).
+- Suspected causes, with the measurements, and the plan for one test cue: `iter_08/music_research.md` section 7
+  (few-layer free recordings; solo voice and choir stretched from TWO recorded notes; nothing performed: flat
+  velocities, no pedal, no swells, no rubato; dark mix; synthetic room).
+- Better piano in place: **Salamander Grand Piano V3** (Yamaha C5, 16 velocity layers, Alexander Holm, **CC-BY 3.0**),
+  `$PALE_SAMPLES/salamander/` (714 MB, outside git), instrument name `sfz:salamander`; `PALE_AB=d python3
+  music/src/ab_title.py <out> <work>` = arrangement B with it. **The moment any shipped audio uses it, add the credit
+  to CREDITS.md and to `CREDITS_TEXT` in `scripts/ui/title_screen.gd`** (CC-BY needs it; today no game audio does).
+- Next sources (listed CC0, licence files not read yet): Karoryfer "Bigcat Cello", "String Cyborgs", "Emilyguitar".
+- Keep the two-note voice bank off every exposed line until a real recorded voice exists.
+
 Parvez, 19:26 (msg 36954): "for music i want u to make it similar to nier music, right now it isnt good enough. use
 proper tools. search the internet". Research with sources: `/work/pale-atlas-ops/loop/iter_08/music_research.md`.
 

@@ -19,6 +19,12 @@
     lines are these two notes moved to each pitch; the songs keep the line within 4 semitones of a sung note.
   - Tools only (nothing of them ships): Rubber Band 3.3 (GPL) to stretch and re-pitch the voice notes
     (`music/src/build_voices.py`), ffmpeg. The hall reverb is a synthesised impulse response (our own code).
+  - Test material, NOT in the game (art loop 8): sfizz (BSD-2-Clause) as a second sample player; **VCSL** by
+    Versilian Studios / Sam Gossner, **CC0 1.0**, https://github.com/sgossner/VCSL (Kawai grand, folk harp, tenor
+    recorder, frame drum); **Salamander Grand Piano V3** by Alexander Holm (sfz by kinwie), **CC BY 3.0**,
+    https://github.com/sfzinstruments/SalamanderGrandPiano, heard only in the listening clip "title D" posted to the
+    group. If a shipped cue ever uses the Salamander piano, move it up into the shipped list and add it to the
+    in-game credits (attribution is required).
   - No General MIDI soundfont is used any more (FluidR3_GM / FluidSynth rendered the cues until art loop 5).
   - No singer is cloned or imitated and no voice model is used: the choir and solo parts are the recordings above,
     played back note by note.

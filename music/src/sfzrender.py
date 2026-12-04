@@ -4,9 +4,10 @@
 that the sample libraries' own authors wrote: every velocity layer, round robin and release as they meant them,
 instead of our own zone picking in palesampler. A track uses it by naming its instrument "sfz:<name>" (see SFZ).
 
-Sources (all CC0, outside git under $PALE_SAMPLES, default /work/pale-atlas-assets-src/music):
+Sources (CC0 unless noted, outside git under $PALE_SAMPLES, default /work/pale-atlas-assets-src/music):
   vsco2/*.sfz      = the SFZ branch of github.com/sgossner/VSCO-2-CE, copied next to the samples
   sfz/vcsl/...     = the sfz branch of github.com/sgossner/VCSL (only the instruments listed here are fetched)
+  salamander/...   = github.com/sfzinstruments/SalamanderGrandPiano (CC-BY 3.0, Alexander Holm)
 """
 import os, shutil, subprocess, tempfile
 import mido
@@ -21,6 +22,10 @@ VC = "sfz/vcsl/"
 # ab_title.py so that a track at vol 100 lands near -30 dB rms; unmeasured ones are a first guess (+12).
 SFZ = {
     "grand":      (VC + "Chordophones/Zithers/Grand Piano, Kawai.sfz", 20, 0.0, .34, 0),
+    # Salamander Grand Piano V3 (Yamaha C5, 16 velocity layers; Alexander Holm, CC-BY 3.0; sfz by kinwie). NOT CC0:
+    # credit it in CREDITS.md + the in-game credits when shipped audio uses it. Gain 14 levels it with "grand"
+    # (the iteration-8 clip D was rendered at 17, piano 3 dB forward).
+    "salamander": ("salamander/SalamanderGrandPiano-master/Salamander Grand Piano V3.sfz", 14, 0.0, .34, 0),
     "harp_folk":  (VC + "Chordophones/Composite Chordophones/Folk Harp.sfz", 16, -.35, .4, 0),
     "recorder":   (VC + "Aerophones/Edge-blown Aerophones/Baroque Tenor Recorder - SusVib.sfz", 21, .2, .46, 0),
     "frame_drum": (VC + "Membranophones/Struck Membranophones/Frame Drum.sfz", 12, 0.0, .3, 0),
