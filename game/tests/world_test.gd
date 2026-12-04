@@ -110,6 +110,17 @@ func _ready() -> void:
 	q2.motion = Vector3(20, 0, 0)
 	check("east wall keeps Teo on the hill", space.cast_motion(q2)[0] < 0.9)
 
+	# --- in-game credits name the sources of the set ---
+	scene.queue_free()
+	await _wait(3)
+	var title: Control = load("res://scenes/title.tscn").instantiate()
+	add_child(title)
+	await _wait(3)
+	title.credits_btn.pressed.emit()
+	check("title has a Credits page", title.credits.visible)
+	for who in ["Quaternius", "Poly Haven", "Rob Tuytel", "Dimitrios Savva", "Jarod Guest", "CC0"]:
+		check("credits name %s" % who, title.credits.text.contains(who))
+
 	print("WORLD TEST: " + ("PASS" if fails.is_empty() else "FAIL " + str(fails)))
 	get_tree().quit(0 if fails.is_empty() else 1)
 

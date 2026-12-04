@@ -3,6 +3,7 @@
 # usage: tools/assets/look.sh <out_dir>          -> ig_idle.png, ig_run.png, ig_light1_contact.png ... (Teo, dev/look.gd)
 #        tools/assets/look.sh <out_dir> enemies  -> en_hare_idle.png, en_moth_top.png ... (the Pale-born, dev/look_enemies.gd)
 #        tools/assets/look.sh <out_dir> people   -> pp_mirela_face.png, pp_children.png ... (the cast, dev/look_people.gd)
+#        tools/assets/look.sh <out_dir> clip     -> hub_fly.mp4 (6 s fly-through of the hub, dev/clip_world.gd)
 #        tools/assets/look.sh <out_dir> world    -> wd_hub_*.png, wd_kit_*.png (the hub + every kit piece, dev/look_world.gd)
 cd "$(dirname "$0")/../.."
 out=$(realpath "${1:-/tmp/look}"); mkdir -p "$out"
@@ -10,6 +11,15 @@ scene=look; pre=ig
 [ "$2" = "people" ] && { scene=look_people; pre=pp; }
 [ "$2" = "enemies" ] && { scene=look_enemies; pre=en; }
 [ "$2" = "world" ] && { scene=look_world; pre=wd; }
+if [ "$2" = "clip" ]; then   # fly-through of the hub -> <out>/hub_fly.mp4 (dev/clip_world.gd, ~3 min)
+  rm -f "$out"/f_*.png
+  godot --headless --path game --import > /tmp/look_import.log 2>&1
+  LIBGL_ALWAYS_SOFTWARE=1 timeout 600 xvfb-run -a -s "-screen 0 960x540x24" godot --path game --rendering-driver opengl3 \
+    --resolution 960x540 --fixed-fps 20 res://dev/clip_world.tscn -- "$out" > /tmp/look.log 2>&1
+  ffmpeg -y -loglevel error -framerate 20 -i "$out/f_%04d.png" -c:v libx264 -pix_fmt yuv420p -crf 23 "$out/hub_fly.mp4" && rm -f "$out"/f_*.png
+  echo LOOKDONE >> /tmp/look.log
+  exit 0
+fi
 rm -f "$out"/${pre}_*.png
 godot --headless --path game --import > /tmp/look_import.log 2>&1
 for try in 1 2 3; do   # llvmpipe sometimes dies in the first frames; retry

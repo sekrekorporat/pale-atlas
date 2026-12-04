@@ -6,11 +6,11 @@ shader_type spatial;
 uniform sampler2D mask_tex : filter_linear, repeat_disable;
 uniform vec4 mask_rect = vec4(-64.0, -64.0, 128.0, 128.0); // x, z, width, depth in metres
 uniform sampler2D grass_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D grass_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D grass_n : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform sampler2D dirt_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D dirt_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D dirt_n : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform sampler2D cobble_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D cobble_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D cobble_n : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform vec3 grass_tint : source_color = vec3(1.0);
 uniform vec3 dirt_tint : source_color = vec3(1.0);
 uniform vec3 cobble_tint : source_color = vec3(1.0);

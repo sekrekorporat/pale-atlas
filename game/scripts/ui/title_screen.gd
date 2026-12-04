@@ -1,4 +1,4 @@
-## Title screen (SPEC S5): "PALE ATLAS", New game / Continue / Options. Music autoload plays the title cue (scene
+## Title screen (SPEC S5): "PALE ATLAS", New game / Continue / Options / Credits. Music autoload plays the title cue (scene
 ## name). Continue is greyed out without a save. Options: music volume and a "delete save" button.
 ## QA: any ?qa=<flag> skips the title (arena/waystone/side/top → field, hub → Thistlecombe, belfry/moth → Drowned Belfry) so old QA URLs keep working.
 extends Control
@@ -8,6 +8,33 @@ var cont_btn: Button
 var opt_btn: Button
 var options: VBoxContainer
 var vol: HSlider
+var credits_btn: Button
+var credits: Label
+
+## In-game credits (Parvez, 4 Dec: every asset is credited in CREDITS.md AND in the game). Keep in step with CREDITS.md.
+const CREDITS_TEXT := """PALE ATLAS — story, code, level and enemy design, music: original, made for this project.
+Engine: Godot Engine 4.7.2 (MIT), godotengine.org
+
+CHARACTERS AND ANIMATION (CC0 1.0)
+Universal Base Characters, Universal Animation Library 1 + 2 — Quaternius, quaternius.com
+
+THISTLECOMBE SET (CC0 1.0)
+Medieval Village Pack, Ultimate Nature Pack — Quaternius, quaternius.com
+Textures from Poly Haven, polyhaven.com:
+Worn Plaster Wall, Rustic Stone Wall — Dimitrios Savva
+Cobblestone 05, Roof Slates 02, Bark Brown 02 — Rob Tuytel
+Thatch Roof Angled — Rob Tuytel, Dimitrios Savva
+Dark Wooden Planks — Amal Kumar
+Weathered Brown Planks — Dimitrios Savva, Rico Cilliers
+Leafy Grass — Charlotte Baglioni · Stony Dirt Path — eye-candy.xyz
+Rough Linen — colormass, Rico Cilliers
+Sky "Overcast Soil (Pure Sky)" — Jarod Guest, Sergej Majboroda
+
+MUSIC
+Composed in code for this game; rendered with FluidSynth (LGPL, tool only)
+and the soundfont FluidR3_GM by Frank Wen and contributors (MIT).
+
+Full list with links: CREDITS.md in the project repository."""
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -44,6 +71,15 @@ func _ready() -> void:
 	new_btn = _button(col, "New game", _on_new)
 	cont_btn = _button(col, "Continue", _on_continue)
 	opt_btn = _button(col, "Options", _on_options)
+	credits_btn = _button(col, "Credits", _on_credits)
+	credits = Label.new()
+	credits.text = CREDITS_TEXT
+	credits.position = Vector2(470, 120)
+	credits.size = Vector2(760, 500)
+	credits.add_theme_font_size_override("font_size", 15)
+	credits.add_theme_color_override("font_color", Color(0.2, 0.2, 0.22))
+	credits.visible = false
+	add_child(credits)
 	cont_btn.disabled = not Save.has_save()
 	options = VBoxContainer.new()
 	options.visible = false
@@ -103,6 +139,9 @@ func _on_continue() -> void:
 
 func _on_options() -> void:
 	options.visible = not options.visible
+
+func _on_credits() -> void:
+	credits.visible = not credits.visible
 
 func _on_volume(v: float) -> void:
 	var bus := AudioServer.get_bus_index("Music")

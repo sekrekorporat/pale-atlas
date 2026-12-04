@@ -6,7 +6,7 @@
   - FluidSynth (LGPL-2.1, fluidsynth.org) as a tool only; nothing of it ships in the game.
   - Soundfont **FluidR3_GM.sf2** by Frank Wen and contributors, Debian package `fluid-soundfont-gm`, licence MIT
     (https://packages.debian.org/stable/fluid-soundfont-gm). Rendered audio made with it is ours to ship.
-- External assets (add each one here: what, author, URL, licence; CC0 or our own only):
+- External assets (add each one here: what, author, URL, licence; CC0, CC-BY or our own; each one also goes into the in-game credits, `game/scripts/ui/title_screen.gd` CREDITS_TEXT):
   - **Universal Base Characters [Standard]** by Quaternius, https://quaternius.com/packs/universalbasecharacters.html
     (download: https://quaternius.itch.io/universal-base-characters), licence **CC0 1.0**. Used: male and female base bodies
     ("Superhero_Male_FullBody", "Superhero_Female_FullBody"), eyes, eyebrows, skin/eye/hair textures (resized,
