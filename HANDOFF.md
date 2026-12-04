@@ -31,7 +31,7 @@ Answers eval 02 (31/50): SHOULD 1 (people), 2 (Teo's face), 3 (light attack reco
   talk clip only on own lines, body turn + return, Teo turns, field Mirela). `tools/assets/look.sh <out> people`
   renders the cast close-ups (`game/dev/look_people.gd`).
 - **Known gaps**: triangle counts 16.8k–18.9k per human (target 15k); children are scaled adults (head ×1.4) and
-  still read as small adults up close; nobody blinks or sits; boots are shells, so toes show through the leather;
+  still read as small adults up close; nobody blinks or sits; boots have a rounded toe cap (`toe_cap`) but no sole or heel;
   faces differ by hair, skin retouch and jaw only; name tags are the old Label3D; scabbard is not a scarf collider.
 - Next (PLAN.md): iteration 4 = enemies as models, 5 = character polish (decimate, faces, blink), 6–7 = music.
 

@@ -41,7 +41,7 @@ The free tier only has the two "Superhero" bodies (in underwear) and the hairsty
   `"brows": {"thin","level","lift"}`, `slim.chest` (0..1, how much of the chest depth is kept), garments with
   `"kind": "tube"` (`top`, `bottom`, `rings`, `segs`, `margin`, `top_margin`, `flare`, `follow`, `open`, `gap_at`,
   `hide`), materials with `"shared": true, "tex": "<name>"` (textures written once into `characters/shared/`),
-  `"normal_scale"`, and `"fx"` lists for the skin albedo (`heal`, `tone`, `line`; UV coordinates 0..1). Hair files
+  `"toe_cap": {"p": 2.6}` on boots (toes pushed out onto one rounded cap per foot), `"normal_scale"`, and `"fx"` lists for the skin albedo (`heal`, `tone`, `line`; UV coordinates 0..1). Hair files
   are authored on one of the two heads; `"fit"` moves them by the difference between the Head joints.
 - After a build that adds texture files: `godot --headless --path game --import`, then
   `python3 tools/assets/fix_imports.py game/assets/characters`, then import again.

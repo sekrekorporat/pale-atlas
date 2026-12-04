@@ -50,6 +50,7 @@ quiet; where a waystone burns, colour comes back warm. Two lights only matter: *
   hues; the Pale drains them like everything else.
 - **Skirts and coat skirts** are lofted tubes (`"kind": "tube"` in a recipe) skinned to pelvis + both thighs, with
   an optional slit (`open`, `gap_at`) and `hide` to drop the leg skin underneath. No cloth simulation.
+- **Boots** are shells over a bare foot, so the builder rounds the toes into one cap (`"toe_cap"` on the garment).
 - **Faces**: a recipe's `face` (`jaw`, `chin`, `cheek`) narrows the lower face for a younger read; `brows` thins
   and levels the eyebrow mesh; skin `fx` retouches the albedo (`heal` paints stubble out, `line` paints age lines,
   `tone` warms or cools a patch). Children = the adult body at 0.63–0.66 scale with head ×1.4 and smaller hands

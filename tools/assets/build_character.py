@@ -340,6 +340,36 @@ def main():
                 if ns:
                     Q2[v] = Q[v] + 0.5 * (Q[ns].mean(axis=0) - Q[v])
             Q = Q2
+        if gd.get("toe_cap"):
+            # A shell over a bare foot shows five toes. Push the toe region out onto one rounded cap per foot
+            # (a superellipsoid over the toes' bounding box, centred on the ball line), blended in by ball weight.
+            tc = gd["toe_cap"] if isinstance(gd["toe_cap"], dict) else {}
+            pw = tc.get("p", 2.6)
+            ball_ids = [jn.index(n) for n in ("ball_l", "ball_r", "ball_leaf_l", "ball_leaf_r") if n in jn]
+            wb = sum(np.where(np.isin(wJ[:, k], ball_ids), wW[:, k], 0) for k in range(4))
+            for sgn in (1, -1):
+                m = inside & (wb > 0.02) & (x * sgn > 0)
+                core = m & (wb > 0.5)
+                if core.sum() < 8:
+                    continue
+                C = Q[core]
+                x0, x1, z0, z1 = C[:, 0].min(), C[:, 0].max(), np.percentile(C[:, 2], 4), C[:, 2].max()
+                y0, y1 = C[:, 1].min(), np.percentile(C[:, 1], 97)
+                c = np.array([(x0 + x1) / 2, y0, z0])
+                ext = np.array([(x1 - x0) / 2 * tc.get("width", 1.0), (y1 - y0) * tc.get("height", 1.0), (z1 - z0) * tc.get("length", 1.0)])
+                idx = np.where(m)[0]
+                d = (Q[idx] - c) / ext
+                sole = (d[:, 1] < 0.16) & (wN[idx, 1] < -0.3)
+                d[:, 1] = np.maximum(d[:, 1], 0.0)
+                dz = np.maximum(d[:, 2], 0.0)
+                rr = (np.abs(d[:, 0]) ** pw + d[:, 1] ** pw + dz ** pw) ** (1.0 / pw)
+                tgt = Q[idx].copy()
+                ok = (rr > 1e-4) & (rr < 1.0) & ~sole & (d[:, 2] > -0.25)   # only ever pushed out, never pulled in
+                dd = d.copy(); dd[:, 2] = dz
+                tgt[ok] = c + ext * dd[ok] / rr[ok, None]
+                tgt[ok, 2] = np.where(d[ok, 2] < 0, Q[idx][ok, 2], tgt[ok, 2])   # behind the ball line: only x and y move
+                k = np.clip((wb[idx] - 0.05) / 0.45, 0, 1); k = k * k * (3 - 2 * k)
+                Q[idx] = Q[idx] + (tgt - Q[idx]) * k[:, None]
         gN = vertex_normals(Q, gt)
         if (gN[used] * wN[used]).sum() < 0:
             gN = -gN
