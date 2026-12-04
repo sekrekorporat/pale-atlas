@@ -104,7 +104,8 @@ Parvez (msg 36502 / MUSIC_BRIEF): "orchestra heavy and choirs", real instruments
 - **Vocal songs** (`music/src/song_<id>.py` -> `game/audio/music/song_<id>.ogg` + `.json`, one mix, no stems, no
   loop; `palelib.render_song()`; `music/build.sh song_<id>`). Sung on a vowel: no lyrics and no voice model
   (the brief's invented-language words would need one, which the project rules exclude). The solo voice is built
-  from two notes of one singer (Freesound 315942 + 315856, CC0), so every solo line stays between A4 and A5.
+  from two notes of one singer (Freesound 315942 + 315856, CC0), so the songs' solo lines stay between A4 and A5
+  (the older solo lines of the title and end cues lie lower and are still shifted further from the recordings).
   - `lantern` "Lantern Hymn" (D dorian, 3/4, 2:45): solo + harp, the women's choir answers, refrain = the theme's
     first half by the mixed choir under a solo descant, a solo violin, third verse, then the whole theme tutti.
     Plays when a waystone is kindled, and on the title screen after 60 s without input.

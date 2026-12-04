@@ -107,21 +107,33 @@ func _init_pack() -> void:
 	# Godot tried to unpack the body a second time and failed with RESULT_BODY_DECOMPRESS_FAILED (first art06 deploy).
 	_http.accept_gzip = false
 	_http.download_chunk_size = 1048576 # default 64 KB per frame made the ~17 MB pack take minutes at low frame rates
-	for path in ["/tmp/pale_" + PACK, "user://" + PACK]: # memory first: no need to keep 20 MB in IndexedDB
-		_pack_path = path
-		_http.download_file = path
-		if _http.request(base + PACK) == OK:
-			return
+	# No download_file: in the 4.7.2 web build HTTPRequest reports success but the file it was told to write never
+	# appears (seen with /tmp and user://, art07), so the pack never mounted and the web build was silent. The body
+	# comes back in memory and _on_pack writes it itself.
+	if _http.request(base + PACK) == OK:
+		return
 	pack_state = "failed"
 	push_warning("Music: could not start the download of " + PACK)
 
 
-func _on_pack(result: int, code: int, _headers: PackedStringArray, _body: PackedByteArray) -> void:
+func _on_pack(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
 	_http.queue_free()
 	_http = null
-	if result != HTTPRequest.RESULT_SUCCESS or code != 200 or not ProjectSettings.load_resource_pack(_pack_path, false):
+	var mounted := false
+	if result == HTTPRequest.RESULT_SUCCESS and code == 200 and body.size() > 0:
+		for path in ["/tmp/pale_" + PACK, "user://" + PACK]: # memory first: no need to keep 27 MB in IndexedDB
+			var f := FileAccess.open(path, FileAccess.WRITE)
+			if f == null:
+				continue
+			f.store_buffer(body)
+			f.close()
+			if ProjectSettings.load_resource_pack(path, false):
+				_pack_path = path
+				mounted = true
+				break
+	if not mounted:
 		pack_state = "failed"
-		push_warning("Music: %s did not load (result %d, http %d)" % [PACK, result, code])
+		push_warning("Music: %s did not load (result %d, http %d, %d bytes)" % [PACK, result, code, body.size()])
 		return
 	pack_state = "ready"
 	_streams.clear()
