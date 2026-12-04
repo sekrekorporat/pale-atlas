@@ -6,7 +6,8 @@ extends Node
 # and saved as <name>_v<i>.png, so several candidate values cost one render run. Keys (all optional):
 #   tree [x, z], tree_size, sky (background_energy_multiplier), ambient, sat (adjustment_saturation), exposure,
 #   sun (energy), lamp (energy), glow (intensity), bloom, grass_k (extra pull of every cover colour toward grey, 1 = none),
-#   grass_v (extra value scale of the cover colours).
+#   grass_v (extra value scale of the cover colours), credits (true: Credits open, rolled to the last line; put it last).
+const VSTEP := 5
 var out_dir := "/tmp"
 var out_name := "title_native"
 var variants: Array = []
@@ -40,14 +41,14 @@ func _process(_d: float) -> void:
 	if f == 60:
 		_save(out_name)
 		_remember()
-	# variants: apply at 60 + 10k, save 6 frames later
-	if f > 60 and (f - 60) % 10 == 0:
-		vi = (f - 60) / 10 - 1
+	# variants: apply at 60 + VSTEP k, save 3 frames later
+	if f > 60 and (f - 60) % VSTEP == 0:
+		vi = (f - 60) / VSTEP - 1
 		if vi < variants.size():
 			_apply(variants[vi])
-	if f > 60 and (f - 60) % 10 == 6 and vi >= 0 and vi < variants.size():
+	if f > 60 and (f - 60) % VSTEP == 3 and vi >= 0 and vi < variants.size():
 		_save("%s_v%d" % [out_name, vi])
-	if f >= 62 + 10 * variants.size():
+	if f >= 62 + VSTEP * variants.size():
 		get_tree().quit()
 
 func _bd() -> Node:
@@ -94,6 +95,10 @@ func _apply(v: Dictionary) -> void:
 		var tp: Array = v.get("tree", [base["tree_pos"].x, base["tree_pos"].z])
 		t.position = Vector3(tp[0], 0, tp[1])
 		t.scale = base["tree_scale"] * float(v.get("tree_size", 1.0))
+	if v.get("credits", false) and title.has_method("_on_credits"):
+		if not title.call("_credits_open"):
+			title.call("_on_credits")
+		title.set("_roll_t", 1000.0) # the roll at its end: the last line shows
 	var k: float = v.get("grass_k", 1.0)
 	var gv: float = v.get("grass_v", 1.0)
 	for mm: MultiMeshInstance3D in _bd().find_children("*", "MultiMeshInstance3D", true, false):

@@ -96,6 +96,29 @@ func _ready() -> void:
 	check(first != null and (fo == first or (t.cont_btn and not t.cont_btn.disabled and fo == t.cont_btn)), "first enabled button has focus (%s)" % (fo.name if fo else "none"))
 	var ember := t.get_node_or_null("Ember") as Control
 	check(ember != null and ember.visible, "ember dot beside the focused button")
+	# QA11-09 / QA11-08 (art12): one panel at a time, Esc closes, the credits fit their plate and roll to the last
+	# line, the hint hides under them; hovering a button focuses it
+	t._on_options()
+	t._on_credits()
+	check(t._credits_open() and not t.options.visible and not t.hint.visible, "Credits closes Options and hides the hint")
+	check(t.credits_plate.get_rect().encloses(t.credits_scroll.get_rect()), "credits scroll box inside its plate")
+	check(t.credits_plate.get_rect().end.y <= 720 and t.credits_plate.get_rect().position.y >= t.title_lbl.get_global_rect().end.y, "credits plate below the wordmark and on screen")
+	await frames(2)
+	t._roll_t = 1000.0
+	t._roll_credits(0.0)
+	await frames(1)
+	var bar: ScrollBar = t.credits_scroll.get_v_scroll_bar()
+	check(t.credits.size.y <= t.credits_scroll.size.y or t.credits_scroll.scroll_vertical >= int(bar.max_value - bar.page) - 1, "credits roll down to the last line (%d of %d)" % [t.credits_scroll.scroll_vertical, int(bar.max_value - bar.page)])
+	t._on_options()
+	check(t.options.visible and not t._credits_open() and t.hint.visible, "Options closes Credits")
+	var esc := InputEventAction.new()
+	esc.action = "ui_cancel"
+	esc.pressed = true
+	Input.parse_input_event(esc)
+	await frames(2)
+	check(not t.options.visible and not t._credits_open(), "Esc closes the open panel")
+	t._hover(t.credits_btn)
+	check(get_viewport().gui_get_focus_owner() == t.credits_btn, "hovering a button focuses it (QA11-08)")
 	t._fade_t0 = Time.get_ticks_msec() - 5000 # wall clock: 5 s after start the fade is over whatever the frame rate
 	t._fade_step()
 	check(t.veil == null and t.title_lbl.modulate.a > 0.99 and t.credits_btn.modulate.a > 0.99, "fade finished by wall clock")

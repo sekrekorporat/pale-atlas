@@ -10,7 +10,10 @@ var options: VBoxContainer
 var vol: HSlider
 var credits_btn: Button
 var credits: Label
+var credits_scroll: ScrollContainer
 var credits_plate: ColorRect
+var hint: Label
+var _roll_t := -1.0 # s since Credits opened (the slow credits roll); < 0 = the reader took over the scroll
 var title_lbl: Label
 var ember: Panel
 var veil: ColorRect
@@ -23,6 +26,9 @@ var qa_test := false
 ## breaks the load budget on the web).
 const BACKDROP := true
 const PAPER := Color("#e6e3d9")
+const CREDITS_RECT := Rect2(470, 302, 760, 388) # QA11-09: below the wordmark, above the bottom edge
+const ROLL_SPEED := 22.0 # px/s, after ROLL_WAIT s
+const ROLL_WAIT := 1.5
 const TITLE_SIZE := 76 # art12 (art11: 72)
 const TITLE_EMBOLDEN := 0.8
 const IDLE_SONG_AFTER := 60.0 # seconds without input before the title sings (MUSIC_BRIEF: "Lantern Hymn")
@@ -128,15 +134,25 @@ func _ready() -> void:
 	cont_btn = _button(col, "Continue", _on_continue)
 	opt_btn = _button(col, "Options", _on_options)
 	credits_btn = _button(col, "Credits", _on_credits)
-	credits_plate = _plate(Rect2(470 - 16, 120 - 16, 760 + 32, 500 + 32))
+	# QA11-09 (art12): the credits are longer than any plate that fits beside the logo, so they sit in a scroll box on
+	# a plate BELOW the wordmark (y 286-706, clear of "PALE ATLAS"), roll up slowly by themselves (the wheel or a drag
+	# takes over), and the controls hint hides while they are open (it ran under the plate).
+	credits_plate = _plate(CREDITS_RECT.grow(16))
+	credits_scroll = ScrollContainer.new()
+	credits_scroll.name = "CreditsScroll"
+	credits_scroll.position = CREDITS_RECT.position
+	credits_scroll.size = CREDITS_RECT.size
+	credits_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	credits_scroll.visible = false
+	credits_scroll.gui_input.connect(_on_credits_input)
+	add_child(credits_scroll)
 	credits = Label.new()
+	credits.name = "Credits"
 	credits.text = CREDITS_TEXT
-	credits.position = Vector2(470, 120)
-	credits.size = Vector2(760, 500)
-	credits.add_theme_font_size_override("font_size", 15)
+	credits.custom_minimum_size = Vector2(CREDITS_RECT.size.x - 14, 0)
+	credits.add_theme_font_size_override("font_size", 14)
 	credits.add_theme_color_override("font_color", Color(0.2, 0.2, 0.22))
-	credits.visible = false
-	add_child(credits)
+	credits_scroll.add_child(credits)
 	cont_btn.disabled = not Save.has_save()
 	options = VBoxContainer.new()
 	options.visible = false
@@ -155,7 +171,7 @@ func _ready() -> void:
 	vol.value_changed.connect(_on_volume)
 	options.add_child(vol)
 	_button(options, "Delete save", _on_delete)
-	var hint := Label.new()
+	hint = Label.new()
 	hint.text = "Move WASD / left stick · Attack J K / mouse · Dodge Shift · Talk F"
 	hint.position = Vector2(120, 650)
 	hint.add_theme_color_override("font_color", Color("#55524c"))
@@ -235,9 +251,14 @@ func _button(parent: Node, text: String, cb: Callable) -> Button:
 	b.add_theme_color_override("font_disabled_color", Color("#a9a69e"))
 	b.pressed.connect(cb)
 	b.focus_entered.connect(_mark.bind(b))
-	b.mouse_entered.connect(_mark.bind(b))
+	b.mouse_entered.connect(_hover.bind(b))
 	parent.add_child(b)
 	return b
+
+## QA11-08 (art12): the mouse moves the focus, not only the dot (Enter used to press the focused button elsewhere).
+func _hover(b: Button) -> void:
+	if not b.disabled:
+		b.grab_focus()
 
 func _mark(b: Button) -> void:
 	if b.disabled:
@@ -260,12 +281,17 @@ func _input(event: InputEvent) -> void:
 		_idle = 0.0
 		if event.is_pressed():
 			_skip_fade()
+	# QA11-09: Esc / B closes the open panel
+	if event.is_action_pressed("ui_cancel") and (_credits_open() or (options and options.visible)):
+		_close_panels()
+		get_viewport().set_input_as_handled()
 
 
 ## Left alone for a minute, the title plays the Lantern Hymn once over its (ducked) cue.
 func _process(delta: float) -> void:
 	_fade_step()
 	_place_ember()
+	_roll_credits(delta)
 	_idle += delta
 	if _idle >= IDLE_SONG_AFTER and not _sang and has_node("/root/Music"):
 		_sang = get_node("/root/Music").play_song("lantern", true)
@@ -302,11 +328,46 @@ func _exit_tree() -> void:
 	WorldKit.pale_x = -100000.0
 
 func _on_options() -> void:
-	options.visible = not options.visible
+	var show := not options.visible
+	_close_panels() # QA11-09: one panel at a time
+	options.visible = show
 
 func _on_credits() -> void:
-	credits.visible = not credits.visible
-	credits_plate.visible = credits.visible
+	var show := not _credits_open()
+	_close_panels()
+	if show:
+		credits_scroll.visible = true
+		credits_plate.visible = true
+		credits_scroll.scroll_vertical = 0
+		_roll_t = 0.0
+		if hint:
+			hint.visible = false
+
+func _credits_open() -> bool:
+	return credits_scroll != null and credits_scroll.visible
+
+func _close_panels() -> void:
+	if options:
+		options.visible = false
+	if credits_scroll:
+		credits_scroll.visible = false
+		credits_plate.visible = false
+	if hint:
+		hint.visible = true
+
+## The credits roll up slowly once open; any wheel, drag or key on the box hands the scroll to the reader.
+func _roll_credits(delta: float) -> void:
+	if not _credits_open() or _roll_t < 0.0:
+		return
+	_roll_t += delta
+	if _roll_t > ROLL_WAIT:
+		var bar := credits_scroll.get_v_scroll_bar()
+		var top := maxf(bar.max_value - bar.page, 0.0)
+		credits_scroll.scroll_vertical = int(minf((_roll_t - ROLL_WAIT) * ROLL_SPEED, top))
+
+func _on_credits_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton or event is InputEventScreenDrag or event is InputEventPanGesture:
+		_roll_t = -1.0
 
 func _on_volume(v: float) -> void:
 	var bus := AudioServer.get_bus_index("Music")
