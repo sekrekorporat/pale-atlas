@@ -16,7 +16,8 @@ static func surface(kind: String, deep := false) -> Material:
 		"floor":
 			if deep:
 				return WorldKit.surface("cobble", 0.4, Color(0.42, 0.46, 0.5), {"grime": 0.0, "moss": 0.5, "macro": 0.35})
-			return WorldKit.surface("cobble", 0.4, Color(0.56, 0.59, 0.63), {"grime": 0.0, "moss": 0.3, "macro": 0.32})
+			# art15 P2.2: deeper relief + more macro variation, so the flagstones read through the clear water
+			return WorldKit.surface("cobble", 0.4, Color(0.56, 0.59, 0.63), {"grime": 0.0, "moss": 0.3, "macro": 0.75, "normal": 3.0})
 		"deck":
 			return WorldKit.surface("planks", 0.3, Color(0.62, 0.6, 0.58), {"grime": 0.0, "macro": 0.35, "moss": 0.12})
 		"wood":
@@ -41,8 +42,8 @@ static func water(deep := false) -> ShaderMaterial:
 		m.set_shader_parameter("scum", NAVE_SCUM)
 	return m
 
-const NAVE_CLARITY := 0.40
-const NAVE_SCUM := 0.2
+const NAVE_CLARITY := 0.32
+const NAVE_SCUM := 0.15
 
 static func bronze() -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()

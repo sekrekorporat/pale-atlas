@@ -192,6 +192,25 @@ func _ready() -> void:
 	check("P1g: card closed, game resumed", not get_tree().paused and not hud.is_menu_open())
 	player.health.hp = player.health.max_hp
 
+	# --- art15 P5 (QA14-07): Music / Sound on the pause card ---
+	hud.open_menu()
+	await frames(3)
+	hud.open_options()
+	await frames(2)
+	var ms := hud.options_box.find_child("MusicVolume", true, false) as HSlider
+	check("P5: Options shows Music + Sound + Back, the card's own rows hidden", ms != null and hud.options_box.find_child("SoundVolume", true, false) != null and hud.options_box.find_child("Back", true, false) != null and not hud.resume_btn.visible)
+	var old_m: float = Save.music_volume
+	ms.value = 0.0
+	await frames(2)
+	var mdb := AudioServer.get_bus_volume_db(AudioServer.get_bus_index("Music"))
+	check("P5: music 0 -> bus Music %.0f dB (<= -60), Save.music_volume %.2f" % [mdb, Save.music_volume], mdb <= -60.0 and Save.music_volume == 0.0)
+	hud.close_options()
+	await frames(2)
+	check("P5: Back -> the card's rows again", hud.resume_btn.visible and not hud.options_box.visible and hud.is_menu_open())
+	Save.set_volumes(old_m, Save.sound_volume)
+	hud.resume()
+	await frames(3)
+
 	# --- boss bar + lock label ---
 	var gs := GDScript.new()
 	gs.source_code = "extends Node3D\nvar health: Health\nvar hold := true\nvar display_name := \"Cantor\"\nfunc _ready():\n\tadd_to_group(\"boss\")\n\thealth = Health.new()\n\thealth.max_hp = 600.0\n\tadd_child(health)\n"

@@ -203,7 +203,7 @@ const TOP_BACK := 6.0
 ## The nave's wet floor rect on XZ (the water plane: x -8..14, z -20..2).
 const WET_RECT := Rect2(-8, -20, 22, 22)
 ## Shadowless fill while the view is TOP (P2.5: wall faces p05 >= 0.20, caps >= face + 0.08).
-const TOP_FILL_ENERGY := 0.25
+const TOP_FILL_ENERGY := 0.55
 var wade_rings: WadeRings
 var top_vignette: TopVignette
 var top_fill: DirectionalLight3D
@@ -241,11 +241,14 @@ func _build_wet_look() -> void:
 	add_child(top_vignette)
 	top_fill = DirectionalLight3D.new()
 	top_fill.name = "TopFill"
-	top_fill.rotation_degrees = Vector3(-35, -30, 0) # from the south-south-west, low: lights the faces the camera sees
+	# from the east-south-east, low (27° up): lights the west wall's inner face (the black slab, belfry_notes 4) and
+	# the north face, and grazes the flagstones so their relief reads through the water (P2.2). A SW fill (the spec's
+	# first idea) cannot light the west wall's inner face: it faces east.
+	top_fill.rotation_degrees = Vector3(-27, 64, 0)
 	top_fill.light_color = Color(0.86, 0.9, 0.95)
 	top_fill.light_energy = 0.0
 	top_fill.shadow_enabled = false
-	top_fill.light_specular = 0.0
+	top_fill.light_specular = 0.5 # glints on the ripples: the water reads as water, not a sheet (P2.2)
 	top_fill.visible = false
 	add_child(top_fill)
 
@@ -334,6 +337,23 @@ func _build_chamber() -> void:
 	_box(chamber, CHAMBER + Vector3(0, 0.5, -10.2), Vector3(22.4, 1, 0.5), DARK_STONE)
 	_box(chamber, CHAMBER + Vector3(-6.4, 0.5, 10.2), Vector3(9.6, 1, 0.5), DARK_STONE)
 	_box(chamber, CHAMBER + Vector3(6.4, 0.5, 10.2), Vector3(9.6, 1, 0.5), DARK_STONE)
+	# art15 QA14-13 (QA patch, NEW after spec 15): a 1.4 m jump clears the 1 m parapets. Teo-only walls 4 m tall on
+	# their line, on Layers.STAIR_SIDE_LAYER like the seal: Teo meets them only during the fight, the camera arm passes.
+	# Real game: a locked arena cannot be left (automata GUIDE §3); falling off is not a heal.
+	var pw := StaticBody3D.new()
+	pw.name = "ParapetWalls"
+	pw.collision_layer = Layers.bit(Layers.STAIR_SIDE_LAYER)
+	pw.collision_mask = 0
+	for w in [[Vector3(-11.2, 2.0, 0), Vector3(0.5, 4, 20)], [Vector3(11.2, 2.0, 0), Vector3(0.5, 4, 20)],
+			[Vector3(0, 2.0, -10.2), Vector3(22.4, 4, 0.5)],
+			[Vector3(-6.4, 2.0, 10.2), Vector3(9.6, 4, 0.5)], [Vector3(6.4, 2.0, 10.2), Vector3(9.6, 4, 0.5)]]:
+		var cs := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = w[1]
+		cs.shape = bs
+		cs.position = CHAMBER + w[0]
+		pw.add_child(cs)
+	chamber.add_child(pw)
 	# Broken roof beams + the great bell and two silent small ones.
 	# art12 (spec 12 P2, QA11-02): the posts and the beam join the camera fade (they crossed camera -> Cantor/Teo).
 	for x in [-6.0, 6.0]:
@@ -381,10 +401,10 @@ var _seal_line: MeshInstance3D = null
 var _seal_flare := 0.0
 const SEAL_Z := CHAMBER_Z + 0.6   # QA fix3: clear of a 0.35 m capsule that has just crossed CHAMBER_Z
 const SEAL_LINE_Z := SEAL_Z - 0.2 # the arena-side face of the 0.4 m slab
-const SEAL_ENERGY := 1.5
-const SEAL_FLARE_ENERGY := 3.0
+const SEAL_ENERGY := 2.5        # art15 P4
+const SEAL_FLARE_ENERGY := 4.0
 const SEAL_NEAR := 0.5            # Teo's body (capsule edge) this close to the line -> flare
-const SEAL_FLARE_TIME := 0.3
+const SEAL_FLARE_TIME := 0.4   # art15 P4
 
 func _fight_camera(on: bool) -> void:
 	for sw in _stair_side:
@@ -408,18 +428,19 @@ func _fight_camera(on: bool) -> void:
 		_seal.add_child(cs)
 		add_child(_seal)
 		_seal.global_position = Vector3(0, 2.0, SEAL_Z)
+		# art15 P4 (boss_notes.png 1): a line of light (shaders/seal_line.gdshader): 0.06 m core x2.5, 0.5 m halo
+		# 0.35 -> 0, ends fade over 0.5 m, slow pulse, flare x4 for 0.4 s on touch. Real game: a locked arena shows
+		# its edge (automata GUIDE §1 @ 1:03:30).
 		_seal_line = MeshInstance3D.new()
 		_seal_line.name = "SealLine"
-		var bm := BoxMesh.new()
-		bm.size = Vector3(3.0, 0.02, 0.12)
-		_seal_line.mesh = bm
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = Color("#f2a04a")
-		mat.emission_enabled = true
-		mat.emission = Color("#f2a04a")
-		mat.emission_energy_multiplier = SEAL_ENERGY
-		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		mat.disable_fog = true
+		var pm := PlaneMesh.new()
+		pm.size = Vector2(3.0, 1.0)
+		_seal_line.mesh = pm
+		var mat := ShaderMaterial.new()
+		mat.shader = preload("res://shaders/seal_line.gdshader")
+		mat.set_shader_parameter("energy", SEAL_ENERGY)
+		mat.set_shader_parameter("len", 3.0)
+		mat.render_priority = 2
 		_seal_line.material_override = mat
 		_seal_line.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(_seal_line)
@@ -489,14 +510,14 @@ func _update_seal(delta: float) -> void:
 		_seal_flare = SEAL_FLARE_TIME
 	else:
 		_seal_flare = maxf(0.0, _seal_flare - delta)
-	var m := _seal_line.material_override as StandardMaterial3D
+	var m := _seal_line.material_override as ShaderMaterial
 	if m:
-		m.emission_energy_multiplier = SEAL_FLARE_ENERGY if _seal_flare > 0.0 else SEAL_ENERGY
+		m.set_shader_parameter("energy", SEAL_FLARE_ENERGY if _seal_flare > 0.0 else SEAL_ENERGY)
 
 ## Inspection for tests and the dodgecam demo.
 func seal_info() -> Dictionary:
 	return {"seal": is_instance_valid(_seal), "line": is_instance_valid(_seal_line),
-		"energy": (_seal_line.material_override as StandardMaterial3D).emission_energy_multiplier if is_instance_valid(_seal_line) else 0.0,
+		"energy": float((_seal_line.material_override as ShaderMaterial).get_shader_parameter("energy")) if is_instance_valid(_seal_line) else 0.0,
 		"side_hidden": _stair_side.size() == 2 and not _stair_side[0].visible and not _stair_side[1].visible}
 
 func _exit_tree() -> void:

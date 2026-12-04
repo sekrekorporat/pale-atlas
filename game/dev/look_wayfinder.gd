@@ -33,6 +33,7 @@ func _ready() -> void:
 		"boss": _step = 30
 		"map": _step = 40
 		"belfry": _step = 20
+		"menu": _step = 50
 		"downs": _step = 10
 		_: _step = 0
 
@@ -180,6 +181,12 @@ func _process(_d: float) -> void:
 			Save.set_flag("downs_cleared")
 			_load(Save.FIELD)
 			_next(41, 10)
+		50: # art15 P1h + P5 + P3: the hub's corner area card, a line, the pause card over it, its Options page
+			Save.data = Save._fresh()
+			Save.set_flag("intro_seen")
+			Save.set_flag("has_lantern")
+			_load(Save.HUB)
+			_next(51, 6)
 		99:
 			get_tree().quit()
 
@@ -284,7 +291,36 @@ func _shoot() -> void:
 			_next(35, 3)
 		35:
 			_save("hud_boss")
+			# art15 P1d: a line said in the fight keeps the bar and the minimap on
+			DialogueBox.say(get_tree(), [["Teo", "It sings the same three notes. Listen for the third."]])
+			_next(36, 12)
+		36:
+			_save("boss_line")
 			_next(40 if only == "" else 99, 1)
+		51:
+			var p := _player()
+			p.global_position = Vector3(0, 1, 4)
+			p.cam_yaw.rotation.y = 0.0
+			p.body.rotation.y = PI
+			_next(52, 40) # no _settle here: it frees the area card; the card is fully in from 0.6 s to 3.2 s
+		52:
+			_save("card_hub")
+			_next(53, 120) # past the card (4.0 s)
+		53:
+			_settle()
+			DialogueBox.say(get_tree(), [["Oona", "Mind the west gate, Teo. It sticks."]])
+			_next(54, 20)
+		54:
+			_save("hub_line")
+			_hud().open_menu()
+			_next(55, 8)
+		55:
+			_save("menu_hub")
+			_hud().open_options()
+			_next(56, 8)
+		56:
+			_save("menu_options")
+			_next(99, 1)
 		41:
 			var p := _player()
 			p.global_position = Vector3(3, p.global_position.y, 2)

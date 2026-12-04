@@ -395,6 +395,11 @@ func _build_menu() -> void:
 	quests_btn.text = "Quests"
 	quests_btn.pressed.connect(open_map_page.bind("quests"))
 	v.add_child(quests_btn)
+	# art15 P5 (QA14-07): Music / Sound mid-game, on an Options page of the card (VolumeRows)
+	options_btn = Button.new()
+	options_btn.text = "Options"
+	options_btn.pressed.connect(open_options)
+	v.add_child(options_btn)
 	waystone_btn = Button.new()
 	waystone_btn.text = "Back to the last rest point"
 	waystone_btn.pressed.connect(return_to_waystone)
@@ -405,7 +410,49 @@ func _build_menu() -> void:
 	keys.add_theme_color_override("font_color", Color(0.8, 0.78, 0.72))
 	keys.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(keys)
+	options_box = VBoxContainer.new()
+	options_box.name = "Options"
+	options_box.add_theme_constant_override("separation", 10)
+	options_box.visible = false
+	v.add_child(options_box)
+	_menu_main = [resume_btn, map_btn, quests_btn, options_btn, waystone_btn, keys]
 	pause_card.visible = false
+
+## art15 P5: the card's body swaps to the two volume rows + "Back" (Esc goes back one level too).
+var options_btn: Button
+var options_box: VBoxContainer
+var _menu_main: Array = []
+
+func open_options() -> void:
+	for c in options_box.get_children():
+		options_box.remove_child(c)
+		c.queue_free()
+	VolumeRows.build(options_box)
+	var back := Button.new()
+	back.name = "Back"
+	back.text = "Back"
+	back.pressed.connect(close_options)
+	options_box.add_child(back)
+	for n in _menu_main:
+		(n as Control).visible = false
+	options_box.visible = true
+	pause_card.reset_size()
+	var first := options_box.find_child("MusicVolume", true, false) as Control
+	if first:
+		first.grab_focus.call_deferred()
+
+func options_open() -> bool:
+	return options_box != null and options_box.visible
+
+func close_options() -> void:
+	if options_box == null:
+		return
+	options_box.visible = false
+	for n in _menu_main:
+		(n as Control).visible = true
+	pause_card.reset_size()
+	if pause_card.visible:
+		options_btn.grab_focus.call_deferred()
 
 ## art15 P1h (QA14-08): while the pause card is up, the other CanvasLayers of play (the scenes' "[F] talk / rest /
 ## light" prompts on layer 4, the dialogue box on layer 5, area cards, the TOP vignette) are hidden and come back
@@ -443,6 +490,8 @@ func open_map_page(page: String) -> void:
 		wayfinder.open_map(page, true)
 
 func resume() -> void:
+	if options_open():
+		close_options() # the next pause opens on the card's own rows
 	_forced = false
 	if _was_captured:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -487,7 +536,9 @@ func _fight_on() -> bool:
 ## or when Esc / Start is pressed (pads never capture the mouse). Esc / Start again resumes.
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("pause"):
-		if get_tree().paused:
+		if options_open() and pause_card.visible:
+			close_options() # art15 P5: Esc goes back one level
+		elif get_tree().paused:
 			resume()
 		else:
 			open_menu()
