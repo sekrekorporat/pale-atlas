@@ -78,7 +78,7 @@ static func objective_point(id: String) -> Vector2:
 	match id:
 		"mirela": return map_point("hub", Vector3(6, 0, -7)) + Vector2(0, -16)
 		"west_gate", "belfry_gate": return Vector2(HUB_C.x - 70.0, HUB_C.y)
-		"waystone": return STONE + Vector2(0, -34)
+		"waystone": return STONE + Vector2(0, -46) # clear of the flame (tip at -33)
 		"north_road": return BELFRY_C + Vector2(0, 46)
 	return Vector2(-100, -100)
 
@@ -143,7 +143,11 @@ func _draw() -> void:
 		draw_line(gp, gp + Vector2(-3, -8), dc, 1.5)
 		draw_line(gp, gp + Vector2(3, -7), dc, 1.5)
 	draw_rect(Rect2(STONE + Vector2(-5, -13), Vector2(10, 26)), dc, false, 2.0) # pillar 10x26
-	var flame := PackedVector2Array([STONE + Vector2(0, -32), STONE + Vector2(6, -20), STONE + Vector2(0, -15), STONE + Vector2(-6, -20)])
+	# a teardrop flame (round foot, pointed tip): it must not read as a second objective diamond
+	var flame := PackedVector2Array([STONE + Vector2(0, -33)])
+	for i in 16:
+		var a := deg_to_rad(-60.0 + 20.0 * i)
+		flame.append(STONE + Vector2(0, -20) + Vector2(cos(a), sin(a)) * 5.0)
 	if waystone_glyph(f) == "ember":
 		draw_colored_polygon(flame, EMBER)
 	else:
