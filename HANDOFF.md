@@ -19,6 +19,10 @@ Brief: `/work/pale-atlas-ops/loop/iter_14/spec.md` (LEAD 13). Report: `iter_14/d
 - **Phase-2 beat**: `belfry.gd::_phase_beat()` (hold 1.2 s, flash, LINES["phase2"]). Lines spoken during a fight do
   NOT pause the fight; `boss_pace_test`'s bot only stands still while the Cantor holds (`moth.hold`).
 - Smudge body shape at y 0.7 (stands on the floor); near-hide re-collects every Player mesh on each hide.
+- **Live**: 88ebc76 deployed 06:38 (check.sh ok; P1–P4 + SIDE a HUD + SIDE b dialogue/sound). Demo `hudwalk` (hub,
+  Oona's choice list) = clip hud_walk.mp4: `tools/record_clip.sh hudwalk <dir> qa=hub`. Open for round 15: QA13-12
+  (web music stems restart apart: `loop = false` + restart all stems in one frame on the web), QA13-07 (side a).
+  Lesson: never give `tools/deploy_web.sh` a temp XDG_DATA_HOME (the export templates live under it).
 
 ## Session art13 — ART loop iteration 13 (MAIN BUILDER, Opus, 5 Dec 02:09–~04:05; THROUGHPUT v3 with sides 13a/13b)
 Brief: `/work/pale-atlas-ops/loop/iter_13/spec.md` (LEAD 12). Report: `iter_13/dev.md` ("Calls I made", "for round 14").
