@@ -22,13 +22,17 @@ float hash(vec2 p) {
 float vnoise(vec2 p) {
 	vec2 i = floor(p);
 	vec2 f = fract(p);
-	f = f * f * (3.0 - 2.0 * f);
+	f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
 	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
 }
 
 float wave(vec2 p) {
 	float t = TIME * speed;
-	return vnoise(p * ripple * 2.1 + vec2(t, t * 0.6)) * 0.6 + vnoise(p * ripple * 5.3 - vec2(t * 0.8, -t * 0.5)) * 0.4;
+	// Three octaves, each turned against the last, so the noise lattice never lines up into squares from above.
+	vec2 q = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * p;
+	vec2 r = mat2(vec2(0.28, 0.96), vec2(-0.96, 0.28)) * p;
+	return vnoise(p * ripple * 0.9 + vec2(t, t * 0.6)) * 0.5 + vnoise(q * ripple * 2.3 - vec2(t * 0.8, -t * 0.5)) * 0.32
+		+ vnoise(r * ripple * 5.1 + vec2(-t * 0.6, t * 0.9)) * 0.18;
 }
 
 void vertex() {
@@ -37,7 +41,7 @@ void vertex() {
 
 void fragment() {
 	vec2 p = wpos.xz;
-	float e = 0.15;
+	float e = 0.22;
 	float h0 = wave(p);
 	float hx = wave(p + vec2(e, 0.0));
 	float hz = wave(p + vec2(0.0, e));
@@ -45,10 +49,11 @@ void fragment() {
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 	float facing = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 	float fres = pow(1.0 - facing, 3.0);
-	float drift = vnoise(p * 0.55 + vec2(TIME * 0.03, 0.0)) * 0.65 + vnoise(p * 2.3 - vec2(0.0, TIME * 0.05)) * 0.35;
-	float film = smoothstep(0.62, 0.8, drift) * scum;
-	vec3 col = mix(deep, shallow, smoothstep(0.25, 0.8, h0));
-	col = mix(col, vec3(0.62, 0.66, 0.6), film * 0.45);
+	vec2 pd = mat2(vec2(0.6, 0.8), vec2(-0.8, 0.6)) * p;
+	float drift = vnoise(pd * 0.33 + vec2(TIME * 0.03, 0.0)) * 0.65 + vnoise(p * 1.3 - vec2(0.0, TIME * 0.05)) * 0.35;
+	float film = smoothstep(0.58, 0.86, drift) * scum;
+	vec3 col = mix(deep, shallow, 0.3 + 0.4 * smoothstep(0.2, 0.85, h0));
+	col = mix(col, vec3(0.56, 0.6, 0.55), film * 0.3);
 	ALBEDO = col;
 	ROUGHNESS = mix(0.06, 0.5, film);
 	METALLIC = 0.0;

@@ -19,7 +19,7 @@ static func surface(kind: String, deep := false) -> Material:
 		"deck":
 			return WorldKit.surface("planks", 0.3, Color(0.62, 0.6, 0.58), {"grime": 0.0, "macro": 0.35, "moss": 0.12})
 		"wood":
-			return WorldKit.surface("beam", 0.6, Color(0.62, 0.55, 0.5), {"grime": 0.0, "macro": 0.3})
+			return WorldKit.surface("beam", 0.6, Color(0.98, 0.86, 0.72), {"grime": 0.0, "macro": 0.3})
 	if deep:
 		return WorldKit.surface("stone", 0.45, Color(0.5, 0.54, 0.6), {"grime": 0.0, "moss": 0.55, "macro": 0.35})
 	# The tide mark: the walls are dark and green up to where the flood stood.

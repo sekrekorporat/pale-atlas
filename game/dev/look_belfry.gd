@@ -22,11 +22,11 @@ var shots: Array = [
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		out_dir = a
-	var scene := load("res://scenes/belfry.tscn").instantiate()
-	add_child(scene)
+	var scene: Node = (load("res://scenes/belfry.tscn") as PackedScene).instantiate()
 	bel = scene.get_node("Belfry")
 	bel.set("spawn_enemies", false)
 	bel.set("travel_enabled", false)
+	add_child(scene)
 	cam = Camera3D.new()
 	cam.fov = 60
 	add_child(cam)

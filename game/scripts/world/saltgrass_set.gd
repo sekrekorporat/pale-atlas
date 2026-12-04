@@ -133,7 +133,7 @@ static func _ground(scene: Node3D, root: Node3D) -> void:
 		m.set_shader_parameter(s + "_tex", WorldKit.tex(s + "_ar"))
 		m.set_shader_parameter(s + "_n", WorldKit.tex(s + "_n"))
 	# Salt-bleached: grey-green grass, pale chalky earth, old grey paving.
-	m.set_shader_parameter("grass_tint", Vector3(0.5, 0.58, 0.34))
+	m.set_shader_parameter("grass_tint", Vector3(0.5, 0.54, 0.38))
 	m.set_shader_parameter("dirt_tint", Vector3(0.8, 0.76, 0.68))
 	m.set_shader_parameter("cobble_tint", Vector3(0.74, 0.75, 0.76))
 	m.set_shader_parameter("pale_x", -100000.0)
@@ -397,7 +397,7 @@ static func _waystone(scene: Node3D, root: Node3D) -> void:
 static func _green(root: Node3D) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 918
-	var tints := [Color(0.66, 0.72, 0.52), Color(0.6, 0.68, 0.5), Color(0.74, 0.74, 0.5), Color(0.58, 0.66, 0.52)]
+	var tints := [Color(0.62, 0.66, 0.52), Color(0.58, 0.63, 0.52), Color(0.7, 0.69, 0.52), Color(0.56, 0.61, 0.54)]
 	# A few old trees inside the walls, in the corners, off every path.
 	for t in [[Vector3(-21.0, 0, 16.5), 4.2], [Vector3(-22.0, 0, -35.0), 3.6], [Vector3(55.0, 0, -34.0), 4.4], [Vector3(40.5, 0, -8.0), 3.4],
 			[Vector3(21.0, 0, -36.0), 3.0], [Vector3(-20.0, 0, -6.0), 3.2]]:
@@ -492,7 +492,7 @@ static func _grass(root: Node3D) -> void:
 	var grass := MultiMeshInstance3D.new()
 	grass.name = "Grass"
 	grass.multimesh = mm
-	grass.material_override = WorldKit.foliage("grass_card", Color(0.74, 0.8, 0.5), 0.1, {"root_dark": 0.35, "cutoff": 0.35})
+	grass.material_override = WorldKit.foliage("grass_card", Color(0.7, 0.72, 0.52), 0.1, {"root_dark": 0.35, "cutoff": 0.35})
 	grass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	grass.custom_aabb = AABB(Vector3(-50, -2, -80), Vector3(130, 14, 160))
 	root.add_child(grass)
