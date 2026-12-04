@@ -123,6 +123,7 @@ func _ready() -> void:
 	moth.telegraph(0.5)
 	await _wait(3)
 	check("moth tell reaches the wings", float(moth.wing_mats[0].get_shader_parameter("tell")) > 0.5)
+	moth.pacing = false # art13: the per-window caps would refuse this direct push (boss_pace_test covers pacing)
 	moth.health.invulnerable = false
 	moth.health.hurt(moth.health.max_hp * 0.6, null)
 	check("eyes shut with damage (%d open)" % moth.open_eye_count(), moth.eyes_shut == 4 and moth.open_eye_count() == 4)
