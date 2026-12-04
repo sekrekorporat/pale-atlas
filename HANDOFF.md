@@ -32,6 +32,11 @@ Brief: `/work/pale-atlas-ops/loop/iter_13/spec.md` (LEAD 12). Report: `iter_13/d
   speakers. Native mixing is fine (check.sh green). Fix = ship `game/default_bus_layout.tres` (Master; Music, Ambience,
   SFX −4 dB, all send Master) so no `_ready()` calls add_bus; acceptance in `loop/iter_12/qa.md` "QA12-15"
   (`qa/tools/qa12_graph.py`: every source reaches DEST). "Music: pack loaded" in a shot log does NOT prove sound.
+- **Boss camera at the stair head (found in the round-13 web shot, not fixed)**: after a backstep near the stair head
+  the lock camera is squeezed to ~1 m (web: Teo culled by the near-hide); the arm hits the stair-head side walls
+  (`belfry.gd` `_stair_wall` CSG boxes, layer 1; they only fade visually). Repro + numbers: demo `dodgecam`
+  (`godot --headless --path game --fixed-fps 60 --quit-after 3000 -- qa=moth demo=dodgecam`); details in
+  `loop/iter_13/dev.md`. A backstep from the first deck metre also drops Teo into the nave TOP camera mid-fight.
 - Clip demo `cantor5` (`scripts/qa/demo_driver.gd`): `tools/record_clip.sh cantor5 <dir> qa=moth` (starts him at
   455 hp so stun → guarded → phase 2 + bell fits in ~14 s).
 
