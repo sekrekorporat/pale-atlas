@@ -69,7 +69,7 @@ func _ready() -> void:
 	plate(info)
 
 ## Soft dark backing plate behind a HUD label (drawn by the label itself, so it fades with it).
-static func plate(l: Label, alpha: float = 0.58) -> void:
+static func plate(l: Label, alpha: float = 0.74) -> void:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(0.05, 0.05, 0.07, alpha)
 	sb.set_corner_radius_all(6)
@@ -204,7 +204,7 @@ func _process(delta: float) -> void:
 		info.modulate.a = 1.0
 	else:
 		info.text = controls
-		info.modulate.a = clampf(2.4 - _t / 6.0, 0.0, 1.0)
+		info.modulate.a = clampf((28.0 - _t) / 5.0, 0.0, 1.0) # full for 23 s, gone at 28 s
 		if has_node("/root/Demo") and get_node("/root/Demo").active:
 			info.modulate.a = 0.0 # recorded clips: no controls card
 	# Intro lines: fade in over 1 s, hold, fade out by 9 s.

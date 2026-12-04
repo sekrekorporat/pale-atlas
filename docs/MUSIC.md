@@ -63,3 +63,29 @@ of that genre of game score, never its melodies, harmonies, lyrics or recordings
 - In game: autoload `Music` (game/scripts/music_director.gd). `Music.play(cue)`, `Music.set_layer(l)`, bar-synced
   crossfades (layer 1.6 s, cue 2.4 s). Follows the game by itself: scene meta `music_cue` or scene file name → cue;
   enemies within 22 m → full (4 s hold); group "boss" → boss cue. Test: game/tests/music_test.tscn. Details in HANDOFF (m3).
+
+## Status (Music A, art loop 6, run art06, 4 Dec 13:25–15:25): sound
+Parvez (msg 36502 / MUSIC_BRIEF): "orchestra heavy and choirs", real instruments, no GM soundfont.
+- **Renderer**: `music/src/palesampler.py` (our own numpy sampler; sfizz is not packaged for this arm64 machine)
+  plays **VSCO 2: Community Edition** (CC0) for the orchestra and a **voice bank** built by
+  `music/src/build_voices.py` from three CC0 Freesound recordings: a real choir singing one note per pitch
+  (BaDoink 534114), a crowd of men singing a vowel (ShangusBurger 763914) and one sung soprano note (bevibeldesign
+  315942). Choir sections: women (the choir notes), men (the same an octave lower + the crowd). Solo voice: the
+  soprano note moved to each pitch with formants kept. No voice model, nobody cloned or imitated.
+- **Arrangement** (melodies and harmony unchanged): `palelib.orchestrate()` gives every full stem horns under the
+  whole theme and, on the theme's second half, trombones + tuba, timpani, violins an octave above (title, hub,
+  end), horns an octave below and the **choir singing the theme**. Voice stems: title = solo voice on the first
+  half of the theme, choir on the second; end = solo voice; hub, field, dungeon, boss = choir. Boss ostinato and
+  the field's driving low strings are spiccato sections; the Belfry's low choir is the men; boss choir stabs use
+  a fast attack (`palesampler.render_track`, voices shorter than 0.7 s).
+- **Mix**: orchestral seating by pan, one synthesised hall (`hall_ir`, RT60 2.6 s), `MIX_EQ_SAMPLES`, full stem at
+  −16 LUFS, other stems between −23 and −15.5 LUFS, limiter 0.84.
+- **Shipping**: the stems are no longer in `index.pck`. `tools/deploy_web.sh` packs them into `music.pck`
+  (`game/dev/pack_music.gd`), the Web preset excludes `audio/music/*.ogg`, and the `Music` autoload fetches the
+  pack after start (`pack_state`: local / loading / ready / failed; a cue asked for while loading starts when the
+  pack arrives). Native runs and tests read the stems from the project as before.
+- **Rebuild**: `music/build.sh [cue ...]` (needs `$PALE_SAMPLES`, see music/README.md), then
+  `python3 music/src/qa.py game/audio/music <png_dir>`.
+- Open for Music B (iteration 7): vocal songs with invented-language lyrics, the leitmotif web, a rhythm section,
+  more takes per choir note (the choir has one recording per pitch, so fast repeated notes can sound alike),
+  woodwind colour (flute/oboe/clarinet/bassoon are in the sampler but only the flute is used).

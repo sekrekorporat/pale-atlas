@@ -210,7 +210,7 @@ def measure_lufs(wav):
 
 def render(song, outdir, workdir, target_lufs=-16.0, quality=4, verbose=False):
     """Render every stem with the sample renderer (palesampler: VSCO 2 CE orchestra + the built choir / solo voice):
-    two passes of the loop -> keep the 2nd (seamless, the hall tail of the loop end is in its start) -> same gain
+    one pass of the loop + its tail folded back onto the start (exact loop, the hall tail of the end is in the start) -> same gain
     for all stems (full stem hits target LUFS) -> limiter -> OGG Vorbis."""
     import math
     import numpy as np
@@ -220,45 +220,58 @@ def render(song, outdir, workdir, target_lufs=-16.0, quality=4, verbose=False):
     os.makedirs(workdir, exist_ok=True)
     sr = ps.SR
     L = int(round(song.loop_seconds * sr))
-    total = 2 * L + int(4.0 * sr)
+    tail = int(8.0 * sr)  # one pass + its tail (held notes, releases, hall), folded back onto the start: exact loop
+    total = L + tail
     spb = 60.0 / song.bpm
     wavs = {}
-    cache = {}
+    # Track by track (one render per velocity scale), added straight into the stems that use it: keeps memory at
+    # six stem buffers + one track instead of a cache of every track (a 90 s cue with 18 tracks passed 3 GB).
+    import zlib
+    mixes = {st: np.zeros((total, 2), np.float32) for st in STEMS}
+    sends = {st: np.zeros((total, 2), np.float32) for st in STEMS}
+    for ti, tr in enumerate(song.tracks):
+        inst = tr.inst or ("drums" if tr.ch == 9 else ps.GM.get(tr.prog, "piano"))
+        by_sc = {}
+        for st in STEMS:
+            if st in tr.stems:
+                by_sc.setdefault(tr.vel_scale.get(st, 1.0), []).append(st)
+        for sc, sts in by_sc.items():
+            if inst == "wind":
+                xf = int(2.0 * sr)  # a noise bed has no period: crossfade its end into its start instead
+                w = ps.wind(L + xf, seed=ti + 3, level=0.02 * tr.vol / 46.0)
+                k = np.sqrt(np.linspace(0.0, 1.0, xf, dtype=np.float32))[:, None]
+                w[:xf] = w[:xf] * k + w[L:L + xf] * k[::-1]
+                dry, wet = np.concatenate([w[:L], np.zeros((total - L, 2), np.float32)]), None
+            else:
+                rng = random.Random(zlib.crc32(f"{song.cue}/{tr.name}".encode()) & 0xFFFF)
+                notes = [(s * spb, d * spb, p, int(v * sc + rng.randint(-5, 5))) for (s, d, p, v) in tr.notes]
+                g = 20 * math.log10(max(tr.vol, 1) / 100.0) + tr.gain
+                dry, wet = ps.render_track(notes, inst, total, seed=ti * 7 + 1, gain_db=g)
+            if verbose and "full" in sts:
+                d = dry[:L]
+                print("   %-14s %-13s %6.1f dB rms" % (tr.name, inst, 20 * math.log10(float(np.sqrt((d ** 2).mean())) + 1e-9)))
+            for st in sts:
+                mixes[st] += dry
+                if wet is not None and len(wet) == total:
+                    sends[st] += wet
+            del dry, wet
+        if len(ps._wav) > 220:  # the sample cache: bounded
+            ps._wav.clear()
     for stem in STEMS:
-        mix = np.zeros((total, 2), np.float32)
-        send = np.zeros((total, 2), np.float32)
-        for ti, tr in enumerate(song.tracks):
-            if stem not in tr.stems:
-                continue
-            inst = tr.inst or ("drums" if tr.ch == 9 else ps.GM.get(tr.prog, "piano"))
-            sc = tr.vel_scale.get(stem, 1.0)
-            key = (ti, sc)
-            if key not in cache:
-                if inst == "wind":
-                    cache[key] = (ps.wind(total, seed=ti + 3, level=0.02 * tr.vol / 46.0), np.zeros((1, 2), np.float32))
-                else:
-                    rng = random.Random(hash((song.cue, tr.name)) & 0xFFFF)
-                    notes = []
-                    for r in range(2):
-                        off = r * song.loop_beats
-                        for (s, d, p, v) in tr.notes:
-                            notes.append(((s + off) * spb, d * spb, p, int(v * sc + rng.randint(-5, 5))))
-                    g = 20 * math.log10(max(tr.vol, 1) / 100.0) + tr.gain
-                    cache[key] = ps.render_track(notes, inst, total, seed=ti * 7 + 1, gain_db=g)
-                if verbose and stem == "full":
-                    d = cache[key][0][L:2 * L]
-                    print("   %-14s %-13s %6.1f dB rms" % (tr.name, inst, 20 * math.log10(float(np.sqrt((d ** 2).mean())) + 1e-9)))
-            dry, wet = cache[key]
-            mix += dry
-            if len(wet) == total:
-                send += wet
-        mix += ps.reverb(send, level=0.55)
+        mix = mixes[stem]
+        mix += ps.reverb(sends[stem], level=0.55)
+        sends[stem] = None
         raw = os.path.join(workdir, f"{song.cue}_{stem}_raw.wav")
         cut = os.path.join(workdir, f"{song.cue}_{stem}_loop.wav")
-        loop = mix[L:2 * L]
+        loop = mix[:L].copy()
+        loop[:tail] += mix[L:L + tail]
         pk = float(np.abs(loop).max()) or 1.0
-        sf.write(raw, loop * min(1.0, 0.7 / pk), sr, subtype="FLOAT")
-        _run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", raw, "-af", MIX_EQ_SAMPLES, "-c:a", "pcm_f32le", cut])
+        # the EQ runs over two copies of the loop and the second is kept, so the filters are settled at the seam too
+        sf.write(raw, np.concatenate([loop, loop]) * min(1.0, 0.7 / pk), sr, subtype="FLOAT")
+        eq = os.path.join(workdir, f"{song.cue}_{stem}_eq.wav")
+        _run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", raw, "-af", MIX_EQ_SAMPLES, "-c:a", "pcm_f32le", eq])
+        y, _sr = sf.read(eq, dtype="float32")
+        sf.write(cut, y[L:2 * L], sr, subtype="FLOAT")
         wavs[stem] = (cut, min(1.0, 0.7 / pk))
     # one gain for the cue: undo the per-stem safety scaling first so the stems keep their relative levels
     ref = wavs["full"][1]

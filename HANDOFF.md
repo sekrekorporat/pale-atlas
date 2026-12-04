@@ -1,5 +1,24 @@
 # PALE ATLAS — handoff (newest session on top)
 
+## Session art06 — ART loop iteration 6, "Music A: sound" (4 Dec 13:25–15:25, developer run)
+Loop files: `/work/pale-atlas-ops/loop/iter_06/{plan,dev}.md`, shots in `iter_06/shots/`, music QA in `iter_06/music/`.
+- **All six cues are real instruments and voices now** (no GM soundfont): own sampler `music/src/palesampler.py`
+  over VSCO 2 CE (CC0) + a choir / men / solo-soprano bank built from three CC0 Freesound recordings
+  (`music/src/build_voices.py`). `palelib.orchestrate()` adds horns, trombones, tuba, timpani, high violins and the
+  choir on the theme to every full stem; `solo_takes()` gives part of a choir line to the solo voice. Details:
+  docs/MUSIC.md "Status (Music A)", music/README.md. Raw samples are NOT in git:
+  `/work/pale-atlas-assets-src/music/{vsco2,voices}` (`$PALE_SAMPLES`); after a machine rebuild `pip install
+  soundfile mido` and `apt-get install rubberband-cli` (only for build_voices.py) are needed again.
+- **Music is its own pack**: Web preset excludes `audio/music/*.ogg`; `tools/deploy_web.sh` builds `music.pck`
+  with `game/dev/pack_music.gd` and fails if a stem is still inside `index.pck` or any file is ≥ 95 MB; the
+  `Music` autoload (`scripts/music_director.gd::_init_pack`) downloads it after start and calls
+  `ProjectSettings.load_resource_pack`. `tools/shot_web.py` prints the console line "Music: pack loaded".
+  index.pck went 56.4 → 36.5 MB (27 MB gzip), music.pck ~19 MB.
+- **HUD (eval 05 MUST 1)**: the controls hint and the hub quest log are light text on a dark rounded plate
+  (`hud.gd::plate()`); `demo_test` checks it.
+- Not done here (other runs / later): hub look tuning + draw calls (parallel run phub), PWA app mode (see dev.md),
+  vocal songs + leitmotifs + rhythm section (iteration 7).
+
 ## Session art05 — ART loop iteration 5, "World A: Thistlecombe" (4 Dec 11:48–13:40, developer run)
 Loop files: `/work/pale-atlas-ops/loop/iter_05/{plan,dev}.md`, web shots in `iter_05/shots/`, native renders in
 `iter_05/native/`. Owner re-priority (William msg 36600: "why the world scenery is so bad please make it AAA style

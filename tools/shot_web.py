@@ -58,6 +58,6 @@ with sync_playwright() as p:
       return c.width+'x'+c.height; }""")
     print("engine started:", started, "canvas:", blank, "load s:", round(time.time() - t0, 1))
     for l in logs:
-        if "error" in l.lower() or "Godot" in l:
+        if "error" in l.lower() or "Godot" in l or "Music:" in l:
             print(l[:300])
     b.close()
