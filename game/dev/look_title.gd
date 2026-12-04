@@ -11,6 +11,8 @@ extends Node
 #   flame (emission energy of LampFlame), glass_a (alpha of the lantern glass), ground_k (pull of the terrain tints toward
 #   grey, 1 = none), sun_col "#rrggbb", stone_v (TitleBackdrop.lift_stone factor), hide [node names], glass_e (emission
 #   energy of the lantern glass), strength (glow_strength).
+#   art13b: flame_col "#rrggbb" + flame (energy) through TitleBackdrop.set_flame, hill_col "#rrggbb", crown_tint "#rrggbb",
+#   crown_nofog (bool), ground_size (m), ember_col "#rrggbb".
 const VSTEP := 4
 var out_dir := "/tmp"
 var out_name := "title_native"
@@ -138,6 +140,19 @@ func _apply(v: Dictionary) -> void:
 	var fl := _bd().find_child("LampFlame", true, false) as MeshInstance3D
 	if fl and base.has("flame"):
 		_flame_mat(fl).set("emission_energy_multiplier", v.get("flame", base["flame"]))
+	if _bd().has_method("set_flame"):
+		var fc: Color = Color(v["flame_col"]) if v.has("flame_col") else _bd().get_script().get_script_constant_map().get("FLAME_COL", Color.WHITE)
+		_bd().call("set_flame", fc, float(v.get("flame", base.get("flame", 1.0))))
+	if _bd().has_method("set_hill_color"):
+		_bd().call("set_hill_color", Color(v["hill_col"]) if v.has("hill_col") else _bd().get_script().get_script_constant_map().get("HILL_COL", Color.GRAY))
+	if _bd().has_method("set_ground_size"):
+		_bd().call("set_ground_size", float(v.get("ground_size", _bd().get_script().get_script_constant_map().get("GROUND_SIZE", 320.0))))
+	if _bd().has_method("set_crown_fog"):
+		_bd().call("set_crown_fog", not bool(v.get("crown_nofog", _bd().get_script().get_script_constant_map().get("CROWN_NO_FOG", false))))
+	if _bd().has_method("set_ember_color"):
+		_bd().call("set_ember_color", Color(v["ember_col"]) if v.has("ember_col") else _bd().get_script().get_script_constant_map().get("EMBER_COL", Color.ORANGE))
+	if _bd().has_method("set_crown_tint"):
+		_bd().call("set_crown_tint", Color(v["crown_tint"]) if v.has("crown_tint") else _bd().get_script().get_script_constant_map().get("CROWN_TINT", Color.WHITE))
 	var gl := _bd().find_child("WaystoneLamp", true, false) as CSGSphere3D
 	if gl and base.has("glass_a"):
 		var gc: Color = gl.material.get("albedo_color")

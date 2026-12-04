@@ -39,16 +39,46 @@ const N_ROSETTES := 60
 ## their own grey (1 = as the Downs field set, 0 = grey) and scaled by GRASS_VALUE (tuned on the native frame).
 const GRASS_SAT := 0.45
 const GRASS_VALUE := 1.0
+## art13b (spec 13 B3): the flame core is amber, not blown-out white (web 16x16 core read 1.00/1.00/0.996). Emission in
+## a warm hue with little blue, so the filmic curve keeps it orange after the glow (native-tuned, see side_b.md).
+## (title_test keeps the energy >= 3.0, so the colour carries the dimming: emission = FLAME_COL x FLAME_ENERGY.)
+const FLAME_COL := Color(0.5, 0.28, 0.1)
+const FLAME_ENERGY := 3.2
+## art13b (B3 (2)): embers big enough to resolve (0.06-0.10 m quads; 0.03 m drew 1 px dots). The spec asks for 16 live
+## embers, but title_test (not side b's file) pins 24: kept at 24 this round, see side_b.md.
+const EMBER_Q := 0.08
+const EMBER_N := 24
+const EMBER_COL := Color(1.0, 0.45, 0.1)
+## art13b (B3 (3)): the far hills read as a darker band under the dusk sky (they were paler than it: fog x2.2 at 190-300 m
+## lifts them to the haze colour). A flat, fog-free tone = a far ridge in the haze; HILL_LIFT raises them a little.
+const HILL_COL := Color("#5b625f")
+const HILL_LIFT := 1.35
+## Ground plane edge length (art11: 320). art13b: shorter, so below the horizon line the dark hills show instead of the
+## far ground fogged to the haze colour (that pale band is what spec 13 B3 (3) measures at y 400-420).
+const GROUND_SIZE := 320.0
+## art13b: the title tree's crown without scene fog (the fog at 35 m turned it into a pale ghost lighter than the sky);
+## CROWN_TINT is then the whole colour, picked by measurement to sit like a dusk tree in the haze.
+const CROWN_NO_FOG := false
+## art13b (B3 (4)): the near tree's crown on its own copy of the leaf material, darker and greener than the shared
+## kit tint (the fog greys it at 35 m).
+const CROWN_TINT := Color(0.42, 0.52, 0.34)
 ## spec 12 A5: far hills in the fog (position, scale) of a unit sphere.
 const HILLS := [
 	[Vector3(60, -8, -260), Vector3(160, 30, 70)],
-	[Vector3(150, -5, -190), Vector3(90, 16, 50)],
+	# art13b: hill 2 moved right and widened (was (150, -5, -190) x (90, 16, 50)) so it fills the horizon right of the
+	# tree (screen x ~900-1280, y ~370-420 at 1280x720): that stretch was fogged sky under the horizon line, the pale
+	# band of spec 13 B3 (3)
+	[Vector3(200, -6, -215), Vector3(230, 24, 60)],
 	[Vector3(10, -7, -300), Vector3(140, 26, 60)],
 ]
 
 var cam: Camera3D
 var lamp_light: OmniLight3D
 var embers: CPUParticles3D
+var _flame_mat: StandardMaterial3D
+var _hill_mat: StandardMaterial3D
+var _crown_mats: Array = []
+var _ember_mat: StandardMaterial3D
 var lamp_energy := LAMP_ENERGY # dev/look_title variants change it
 var _stone_mats := []
 var _t := 0.0
@@ -69,7 +99,8 @@ func _make() -> void:
 	var dir := Vector3(cos(deg_to_rad(12.0)), 0, -sin(deg_to_rad(12.0)))
 	WorldKit.stone_wall(self, wall_c - dir * 7.0, wall_c + dir * 7.0, 1.05, 0.7)
 	# spec 12 A4: the near tree stands back and right so its crown clears the lantern (art11: (12, 0, -15), 4.0).
-	WorldKit.tree(self, "commontree_3", Vector3(20, 0, -24), 40.0, 4.6, Color(0.62, 0.66, 0.52))
+	var near := WorldKit.tree(self, "commontree_3", Vector3(20, 0, -24), 40.0, 4.6, Color(0.62, 0.66, 0.52))
+	_own_crown(near)
 	WorldKit.tree(self, "commontree_1", Vector3(-3, 0, -24), 200.0, 3.6, Color(0.58, 0.63, 0.52))
 	WorldKit.signpost(self, Vector3(3.5, 0, -5), -20.0, "Thistlecombe")
 	_hills()
@@ -97,7 +128,7 @@ static func _mute3(t: Vector3) -> Vector3:
 
 func _ground() -> void:
 	var pm := PlaneMesh.new()
-	pm.size = Vector2(320, 320) # art11 call: 90 m (spec) ended in a hard white horizon line; the mask still covers 90 m
+	pm.size = Vector2(GROUND_SIZE, GROUND_SIZE) # art11 call: 90 m (spec) ended in a hard white horizon line; the mask still covers 90 m
 	pm.subdivide_width = 16
 	pm.subdivide_depth = 16
 	var mi := MeshInstance3D.new()
@@ -174,8 +205,9 @@ func _stone() -> void:
 	fm.metallic_specular = 0.0
 	fm.disable_receive_shadows = true
 	fm.emission_enabled = true
-	fm.emission = Color("#ffd9a0")
-	fm.emission_energy_multiplier = 3.5
+	fm.emission = FLAME_COL
+	fm.emission_energy_multiplier = FLAME_ENERGY
+	_flame_mat = fm
 	fm.disable_fog = true
 	core.material_override = fm
 	core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -222,6 +254,57 @@ func _own_stone() -> void:
 				n.material_override = dup
 			_stone_mats.append([dup, tint])
 
+## art13b: the near tree's crown gets its own copy of the shared leaf material (WorldKit caches it by tint), tinted
+## CROWN_TINT, so no other scene's trees change.
+func _own_crown(t: Node3D) -> void:
+	if t == null:
+		return
+	for c in t.find_children("Crown", "MeshInstance3D", true, false):
+		var m := (c as MeshInstance3D).material_override as ShaderMaterial
+		if m == null:
+			continue
+		var dup := m.duplicate() as ShaderMaterial
+		for pr in m.shader.get_shader_uniform_list():
+			dup.set_shader_parameter(pr["name"], m.get_shader_parameter(pr["name"]))
+		dup.set_shader_parameter("tint", Vector3(CROWN_TINT.r, CROWN_TINT.g, CROWN_TINT.b))
+		(c as MeshInstance3D).material_override = dup
+		_crown_mats.append(dup)
+	set_crown_fog(not CROWN_NO_FOG)
+
+## Crown with or without the scene fog (a copy of the foliage shader with fog_disabled; the shared shader is untouched).
+func set_crown_fog(on: bool) -> void:
+	for m: ShaderMaterial in _crown_mats:
+		if not m.has_meta("fog_shader"):
+			m.set_meta("fog_shader", m.shader)
+			var sh := Shader.new()
+			var code: String = m.shader.code
+			sh.code = code.replace("render_mode ", "render_mode fog_disabled, ") if code.contains("render_mode ") else code
+			m.set_meta("nofog_shader", sh)
+		m.shader = m.get_meta("fog_shader") if on else m.get_meta("nofog_shader")
+
+## dev/look_title variants (art13b): flame colour + energy, hill tone, crown tint.
+func set_flame(col: Color, energy: float) -> void:
+	if _flame_mat:
+		_flame_mat.emission = col
+		_flame_mat.emission_energy_multiplier = energy
+
+func set_hill_color(col: Color) -> void:
+	if _hill_mat:
+		_hill_mat.albedo_color = col
+
+func set_ground_size(sz: float) -> void:
+	var g := get_node_or_null("Ground") as MeshInstance3D
+	if g and g.mesh is PlaneMesh:
+		(g.mesh as PlaneMesh).size = Vector2(sz, sz)
+
+func set_ember_color(col: Color) -> void:
+	if embers:
+		embers.color_ramp.colors = PackedColorArray([Color(col, 1.0), Color(col.darkened(0.15), 0.85), Color(col.darkened(0.4), 0.0)])
+
+func set_crown_tint(col: Color) -> void:
+	for m in _crown_mats:
+		m.set_shader_parameter("tint", Vector3(col.r, col.g, col.b))
+
 ## Scales the stone's tint (STONE_LIFT in the build; dev/look_title variants try others).
 func lift_stone(k: float) -> void:
 	for e in _stone_mats:
@@ -247,7 +330,7 @@ func _move_markers() -> void:
 func _embers() -> void:
 	embers = CPUParticles3D.new()
 	embers.name = "Embers"
-	embers.amount = 24
+	embers.amount = EMBER_N
 	embers.lifetime = 3.5
 	embers.preprocess = 3.5 # already rising on the first frame
 	embers.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
@@ -258,18 +341,32 @@ func _embers() -> void:
 	embers.initial_velocity_max = 0.45
 	embers.gravity = Vector3(0, 0.05, 0)
 	var q := QuadMesh.new()
-	q.size = Vector2(0.03, 0.03) # art12 call: scale_amount is not applied to billboard particles natively (1 m quads)
+	q.size = Vector2(EMBER_Q, EMBER_Q) # art12 call: scale_amount is not applied to billboard particles natively
 	embers.mesh = q
-	embers.scale_amount_min = 0.67 # 0.02-0.04 m
-	embers.scale_amount_max = 1.33
+	embers.scale_amount_min = 0.75 # 0.06-0.10 m where it is applied (web); EMBER_Q where it is not (native)
+	embers.scale_amount_max = 1.25
 	var ramp := Gradient.new()
-	ramp.offsets = PackedFloat32Array([0.0, 1.0])
-	ramp.colors = PackedColorArray([Color(Color("#ffb347"), 1.0), Color(Color("#ff7a2a"), 0.0)])
+	# art13b: saturated orange drawn with normal alpha blending: additive embers over the grey dusk sky washed out to
+	# beige under the filmic curve + saturation 0.6 (native ember spots measured R - B < 0.12).
+	ramp.offsets = PackedFloat32Array([0.0, 0.7, 1.0])
+	ramp.colors = PackedColorArray([Color(EMBER_COL, 1.0), Color(EMBER_COL.darkened(0.15), 0.85), Color(EMBER_COL.darkened(0.4), 0.0)])
 	embers.color_ramp = ramp
 	var em := StandardMaterial3D.new()
 	em.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	em.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	em.blend_mode = BaseMaterial3D.BLEND_MODE_MIX
 	em.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var dot := GradientTexture2D.new() # a soft round spark instead of a square quad
+	dot.width = 32
+	dot.height = 32
+	dot.fill = GradientTexture2D.FILL_RADIAL
+	dot.fill_from = Vector2(0.5, 0.5)
+	dot.fill_to = Vector2(0.5, 0.0)
+	var dg := Gradient.new()
+	dg.offsets = PackedFloat32Array([0.0, 0.55, 1.0])
+	dg.colors = PackedColorArray([Color(1, 1, 1, 1), Color(1, 1, 1, 0.85), Color(1, 1, 1, 0)])
+	dot.gradient = dg
+	em.albedo_texture = dot
+	_ember_mat = em
 	em.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	em.vertex_color_use_as_albedo = true
 	em.disable_fog = true
@@ -281,8 +378,10 @@ func _embers() -> void:
 ## spec 12 A5: three low hill silhouettes far behind, in the fog (flattened spheres, sunk into the plain).
 func _hills() -> void:
 	var hm := StandardMaterial3D.new()
-	hm.albedo_color = Color("#7f8a84")
-	hm.roughness = 1.0
+	hm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	hm.albedo_color = HILL_COL
+	hm.disable_fog = true
+	_hill_mat = hm
 	var sm := SphereMesh.new() # unit sphere, low poly: at 190-300 m in the haze only the outline reads
 	sm.radius = 0.5
 	sm.height = 1.0
@@ -297,7 +396,7 @@ func _hills() -> void:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mi)
 		mi.position = h[0]
-		mi.scale = h[1]
+		mi.scale = h[1] * Vector3(1, HILL_LIFT, 1)
 		i += 1
 
 func _cover() -> void:
