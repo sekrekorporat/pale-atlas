@@ -59,7 +59,66 @@ const TALK := {
 	"Children_again": [
 		["Pip", "Wren's blank again. She's rubbish at this game."],
 	],
+	# art14 (B2c): Mirela's "_again" follows the quest (she kept sending Teo to the west gate after the stone was lit)
+	"Mirela_again_lit": [
+		["Mirela", "The hill's back on my map. Now the Belfry. Try not to drown in it."],
+	],
+	"Mirela_again_done": [
+		["Mirela", "Quiet, I'm inking. You did well. Don't make me say it twice."],
+	],
 }
+
+## art14 (B2c, owner directive 4-5): on the second and later talk people say where to go, in words with landmarks
+## (Automata's help NPC: "Where should I go now?"; Replicant's companion repeats the goal). Keyed by the objective id
+## from Wayfinder.target_for("hub", flags); "done" = no objective left. Each in their own voice (STORY.md).
+const ASK_WHERE := "Where should I go?"
+const ASK_WAYSTONE := "What is a waystone?"
+const ASK_BYE := "Never mind."
+const WHERE := {
+	"Mirela": {
+		"mirela": [["Mirela", "You're in it. This is the shop. The door under the map sign, up the square from the well."]],
+		"west_gate": [
+			["Mirela", "Out the west gate, past the washing lines. Follow the cart track over the Downs."],
+			["Mirela", "Stone pillar, dead lamp on top. That's the waystone. You can't miss it unless you try."],
+		],
+		"belfry_gate": [
+			["Mirela", "West gate again, then the north road past your waystone."],
+			["Mirela", "The Belfry is the tower standing in the water. Mind the stairs. They're older than I am."],
+		],
+		"done": [["Mirela", "Nowhere, for once. Sit down before you fall down."]],
+	},
+	"Oona": {
+		"mirela": [["Oona", "Mirela's first, love. Up the square from the well, the door under the map sign."]],
+		"west_gate": [
+			["Oona", "Out the west gate, past my washing. Keep to the cart track over the Downs."],
+			["Oona", "There's a stone pillar with a dead lamp on top. That's the waystone."],
+		],
+		"belfry_gate": [
+			["Oona", "West gate, then the north road, past the stone you lit."],
+			["Oona", "The Belfry's the tower standing in the water. Come back dry if you can."],
+		],
+		"done": [["Oona", "Home, love. You've walked enough for one week."]],
+	},
+	"Children": {
+		"mirela": [
+			["Pip", "The map lady! Up from the well. The door with the map sign."],
+			["Wren", "She's grumpy. Wipe your boots."],
+		],
+		"west_gate": [
+			["Pip", "West gate! Past the washing lines, then aaall the way along the cart track."],
+			["Wren", "To the stone with the dead lamp on top. We're not allowed past the fence."],
+		],
+		"belfry_gate": [
+			["Wren", "West gate, then north. Past the stone, to the tower in the water."],
+			["Pip", "Bring us back a bell rope!"],
+		],
+		"done": [["Pip", "You're it! ...No, you look tired. You're not it."]],
+	},
+}
+const WAYSTONE_ANSWER := [
+	["Mirela", "It holds its piece of the map. While its lamp burns, the hill around it stays drawn."],
+	["Mirela", "Rest at a lit one and it remembers your road. Mends you, too. Better than I would."],
+]
 
 var player: Player
 var npcs := {}
@@ -206,9 +265,18 @@ func nearest_npc() -> String:
 func talk(npc_name: String) -> void:
 	var key := npc_name
 	var seen := "talked_" + npc_name.to_lower()
-	if Save.flag(seen) and TALK.has(npc_name + "_again"):
-		key = npc_name + "_again"
-	DialogueBox.say(get_tree(), TALK[key])
+	var again: bool = bool(Save.flag(seen)) and TALK.has(npc_name + "_again")
+	if again:
+		key = again_key(npc_name)
+	var box := DialogueBox.say(get_tree(), TALK[key])
+	if again and WHERE.has(npc_name):
+		var opts := PackedStringArray([ASK_WHERE])
+		if npc_name == "Mirela":
+			opts.append(ASK_WAYSTONE)
+		opts.append(ASK_BYE)
+		var speaker: String = TALK[key][TALK[key].size() - 1][0]
+		DialogueBox.ask(get_tree(), speaker, opts)
+		box.chosen.connect(func(i: int): _answer(npc_name, opts[i]), CONNECT_ONE_SHOT)
 	_turn_teo_to(npc_name)
 	Save.set_flag(seen)
 	match npc_name:
@@ -218,6 +286,38 @@ func talk(npc_name: String) -> void:
 			Save.set_flag("bell_quest")
 	_refresh_log()
 	talked.emit(npc_name)
+
+## The "_again" lines for the quest state (art14 B2c).
+static func again_key(npc_name: String) -> String:
+	if npc_name == "Mirela" and Save.flag("saltgrass_lit"):
+		return "Mirela_again_done" if Save.flag("chapter1_done") else "Mirela_again_lit"
+	return npc_name + "_again"
+
+## The objective id people talk about: Wayfinder.target_for("hub", …)["id"], or "done" when nothing is left.
+static func where_id() -> String:
+	var t := Wayfinder.target_for("hub", {
+		"has_lantern": bool(Save.flag("has_lantern")),
+		"saltgrass_lit": bool(Save.flag("saltgrass_lit")),
+		"chapter1_done": bool(Save.flag("chapter1_done")),
+	})
+	var id: String = t.get("id", "done")
+	if id == "north_road":
+		id = "belfry_gate"
+	return id
+
+## The lines a person answers a choice with ([] = "Never mind.": nothing is said).
+static func answer_lines(npc_name: String, choice: String) -> Array:
+	if choice == ASK_WAYSTONE:
+		return WAYSTONE_ANSWER
+	if choice == ASK_WHERE and WHERE.has(npc_name):
+		var by: Dictionary = WHERE[npc_name]
+		return by.get(where_id(), by["done"])
+	return []
+
+func _answer(npc_name: String, choice: String) -> void:
+	var lines := answer_lines(npc_name, choice)
+	if not lines.is_empty() and is_inside_tree():
+		DialogueBox.say(get_tree(), lines)
 
 ## Teo turns to whoever he is talking to (they turn to him on their own, see Npc).
 func _turn_teo_to(npc_name: String) -> void:

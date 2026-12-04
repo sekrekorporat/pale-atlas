@@ -9,6 +9,8 @@ const LINES := {
 		["Mirela", "Hold the ember to it. Let it take."],
 		["Mirela", "...Good. That hill's back on my map. Past the stone it's all blank paper."],
 		["Mirela", "Things live out there now. Chalk things. Don't pet them."],
+		# art14 (B2): the HUD's "walk past the waystone to wake the Pale" hint is gone; the companion says it instead
+		["Mirela", "Walk on past the stone and they'll wake for you. I'll watch from here."],
 	],
 	"wave_1": [
 		["Mirela", "They come apart like wet paper. Doesn't mean they hurt less."],
@@ -56,6 +58,79 @@ func _ready() -> void:
 		if w:
 			player.global_position = Vector3(w.global_position.x, 1.0, w.global_position.z + 3.0)
 	_downs_card()
+	_build_rest_prompt()
+
+# ---------- art14 (B2d): the lit waystone is a save point you use ----------
+## Lit stone, Teo within REST_RANGE, no Pale-born up, no dialogue: "[F]  rest at the waystone" (the hub's talk prompt
+## style). F writes the save, mends Teo to full, pulses the lamp and toasts "Road saved." (SIDE a's hud.toast).
+## Real game: saving is a place you use (Replicant save points; Automata access points).
+const REST_RANGE := 2.6
+var rest_prompt: Label
+var _box_shut_t := 1.0 # QA12-09 guard, as in the hub: a rest only starts once the box has been shut for 0.25 s
+var rests := 0
+
+func _build_rest_prompt() -> void:
+	var ui := CanvasLayer.new()
+	ui.name = "RestUI"
+	ui.layer = 4
+	add_child(ui)
+	rest_prompt = Label.new()
+	rest_prompt.text = "[F]  rest at the waystone"
+	rest_prompt.position = Vector2(0, 600)
+	rest_prompt.size = Vector2(1280, 40)
+	rest_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	rest_prompt.add_theme_font_size_override("font_size", 20)
+	rest_prompt.add_theme_color_override("font_color", Color(0.98, 0.96, 0.9))
+	rest_prompt.add_theme_color_override("font_outline_color", Color(0.1, 0.1, 0.12))
+	rest_prompt.add_theme_constant_override("outline_size", 6)
+	rest_prompt.visible = false
+	ui.add_child(rest_prompt)
+
+func _dialogue_busy() -> bool:
+	var box := get_tree().get_first_node_in_group("dialogue_box") as DialogueBox
+	return box != null and box.is_busy()
+
+func _enemies_up() -> bool:
+	if arena and arena.alive_count() > 0:
+		return true
+	for e in get_tree().get_nodes_in_group("enemies"):
+		if is_instance_valid(e) and not (e as Node).is_queued_for_deletion():
+			var h = e.get("health")
+			if h == null or not h.is_dead():
+				return true
+	return false
+
+func can_rest() -> bool:
+	if player == null or not Save.flag("saltgrass_lit"):
+		return false
+	var w := get_tree().get_first_node_in_group("waystones") as Node3D
+	if w == null or not bool(w.get_meta("lit", false)):
+		return false
+	var d := Vector2(w.global_position.x - player.global_position.x, w.global_position.z - player.global_position.z)
+	return d.length() <= REST_RANGE and not _enemies_up() and not _dialogue_busy() and _box_shut_t >= 0.25
+
+func rest() -> void:
+	rests += 1
+	Save.write()
+	if player and player.health:
+		player.health.heal(player.health.max_hp)
+	if _lamp_mat or _lamp_light:
+		var t := create_tween().set_parallel(true)
+		if _lamp_mat:
+			t.tween_property(_lamp_mat, "emission_energy_multiplier", 2.0 * 1.8, 0.6)
+		if _lamp_light:
+			t.tween_property(_lamp_light, "light_energy", 1.5 * 1.8, 0.6)
+		t.chain()
+		if _lamp_mat:
+			t.tween_property(_lamp_mat, "emission_energy_multiplier", 2.0, 0.6)
+		if _lamp_light:
+			t.tween_property(_lamp_light, "light_energy", 1.5, 0.6)
+	get_tree().call_group("hud", "toast", "Road saved.")
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("interact") and can_rest():
+		rest()
+		get_viewport().set_input_as_handled()
 
 # ---------- wayfinding (art13 side a): area card + the waystone's name until it is lit ----------
 var waystone_tag: NameTag
@@ -189,6 +264,9 @@ func beat(id: String) -> void:
 func _process(_delta: float) -> void:
 	if player == null:
 		return
+	_box_shut_t = 0.0 if _dialogue_busy() else _box_shut_t + _delta
+	if rest_prompt:
+		rest_prompt.visible = can_rest()
 	if player.global_position.z > HOME_Z and travel_home and get_tree().current_scene == get_parent():
 		travel_home = false
 		Save.travel(Save.HUB)
