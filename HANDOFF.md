@@ -26,6 +26,12 @@ Brief: `/work/pale-atlas-ops/loop/iter_13/spec.md` (LEAD 12). Report: `iter_13/d
 - Owner directive (William msg 37157, 02:54): every player-facing feature must follow how NieR:Automata/Replicant do it in
   real gameplay (`/work/pale-atlas-ops/ref_gameplay/`, LOOP.md "REAL-GAME REFERENCE"); round 14 replaces the compass
   strip + 3D diamond with a square minimap (`loop/iter_14/owner_directive.md`).
+- **WEB AUDIO IS SILENT (QA12-15 BLOCKER, found 03:31 after the round-13 deploy; live b1b7953 is affected)**: the
+  runtime `AudioServer.add_bus()` in `music_director.gd`, `audio/ambience_director.gd` and `audio/sfx.gd` inserts the
+  new JS bus in front of Master on the web, and the following `set_bus_send(i, "Master")` loops Master away from the
+  speakers. Native mixing is fine (check.sh green). Fix = ship `game/default_bus_layout.tres` (Master; Music, Ambience,
+  SFX −4 dB, all send Master) so no `_ready()` calls add_bus; acceptance in `loop/iter_12/qa.md` "QA12-15"
+  (`qa/tools/qa12_graph.py`: every source reaches DEST). "Music: pack loaded" in a shot log does NOT prove sound.
 - Clip demo `cantor5` (`scripts/qa/demo_driver.gd`): `tools/record_clip.sh cantor5 <dir> qa=moth` (starts him at
   455 hp so stun → guarded → phase 2 + bell fits in ~14 s).
 
