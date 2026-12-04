@@ -499,6 +499,7 @@ func _turn_camera(yaw: float, pitch: float) -> void:
 
 func _physics_process(delta: float) -> void:
 	_update_camera(delta)
+	_update_near_fade(delta)
 	buffer_t = maxf(buffer_t - delta, 0.0)
 	if buffer_t <= 0.0:
 		buffered = ""
@@ -1060,6 +1061,39 @@ func lock_pitch() -> float:
 	var d := lock_target.global_position + Vector3(0, LOCK_AIM_H, 0) - camera.global_position
 	var elev := atan2(d.y, maxf(Vector2(d.x, d.z).length(), 0.01))
 	return clampf(maxf(LOCK_PITCH, elev - LOCK_TOP), pitch_min, LOCK_PITCH_MAX)
+
+## art09 (eval 08 SHOULD 5b): after a dodge against a wall the camera can end up inside Teo's head. The lock-on maths
+## stay as they are (camera_test / belfry_test pin them); instead Teo fades out while the camera is that close:
+## transparency 0.8 under 0.7 m from his head, back to 0 above 0.9 m, blended over ~0.15 s.
+const NEAR_FADE_IN := 0.7
+const NEAR_FADE_OUT := 0.9
+const NEAR_FADE_MAX := 0.8
+var near_fade := 0.0
+var _near_fading := false
+var _fade_meshes: Array[GeometryInstance3D] = []
+
+func head_point() -> Vector3:
+	return global_position + Vector3(0, 0.7, 0) # origin stands 0.9 m above the feet: head ~1.6 m above the ground
+
+func _update_near_fade(delta: float) -> void:
+	if view_cam == null:
+		return
+	var d := view_cam.global_position.distance_to(head_point())
+	if d < NEAR_FADE_IN:
+		_near_fading = true
+	elif d > NEAR_FADE_OUT:
+		_near_fading = false
+	var goal := NEAR_FADE_MAX if _near_fading else 0.0
+	if is_equal_approx(near_fade, goal):
+		return
+	near_fade = move_toward(near_fade, goal, NEAR_FADE_MAX * delta / 0.15)
+	if _fade_meshes.is_empty():
+		var root: Node = model if model != null else self
+		for n in root.find_children("*", "GeometryInstance3D", true, false):
+			_fade_meshes.append(n as GeometryInstance3D)
+	for gi in _fade_meshes:
+		if is_instance_valid(gi):
+			gi.transparency = near_fade
 
 func _update_camera(delta: float) -> void:
 	var look := Input.get_vector("look_left", "look_right", "look_up", "look_down")

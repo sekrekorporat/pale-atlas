@@ -146,5 +146,21 @@ func _ready() -> void:
 	player.toggle_lock()
 	check("orbit again: lock-on works", is_instance_valid(player.lock_target))
 
+	# art09 (eval 08 SHOULD 5b): a camera inside Teo's head fades him out instead of filling the frame with hair.
+	player.set_physics_process(false)
+	await get_tree().physics_frame
+	player.view_cam.global_position = player.head_point() + Vector3(0.4, 0, 0)
+	for i in 18: # 0.3 s
+		player._update_near_fade(1.0 / 60.0)
+	var gis := (player.model if player.model else player).find_children("*", "GeometryInstance3D", true, false)
+	var tr := (gis[0] as GeometryInstance3D).transparency if gis.size() > 0 else 0.0
+	check("near fade: camera 0.4 m from the head -> Teo fades (%.2f)" % tr, gis.size() > 0 and tr >= 0.7)
+	player.view_cam.global_position = player.head_point() + Vector3(1.5, 0, 0)
+	for i in 18:
+		player._update_near_fade(1.0 / 60.0)
+	tr = (gis[0] as GeometryInstance3D).transparency
+	check("near fade: at 1.5 m Teo is solid again (%.2f)" % tr, tr == 0.0)
+	player.set_physics_process(true)
+
 	print("PASS" if fails.is_empty() else "FAILED: " + ", ".join(fails))
 	get_tree().quit()
