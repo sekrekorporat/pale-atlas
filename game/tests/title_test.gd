@@ -100,7 +100,8 @@ func _ready() -> void:
 	# line, the hint hides under them; hovering a button focuses it
 	t._on_options()
 	t._on_credits()
-	check(t._credits_open() and not t.options.visible and not t.hint.visible, "Credits closes Options and hides the hint")
+	check(t._credits_open() and not t.options.visible, "Credits closes Options")
+	check(t.hint == null, "no controls line under the title menu (art14 B4: the pause card keeps the keys)")
 	check(t.credits_plate.get_rect().encloses(t.credits_scroll.get_rect()), "credits scroll box inside its plate")
 	check(t.credits_plate.get_rect().end.y <= 720 and t.credits_plate.get_rect().position.y >= t.title_lbl.get_global_rect().end.y, "credits plate below the wordmark and on screen")
 	await frames(2)
@@ -110,7 +111,28 @@ func _ready() -> void:
 	var bar: ScrollBar = t.credits_scroll.get_v_scroll_bar()
 	check(t.credits.size.y <= t.credits_scroll.size.y or t.credits_scroll.scroll_vertical >= int(bar.max_value - bar.page) - 1, "credits roll down to the last line (%d of %d)" % [t.credits_scroll.scroll_vertical, int(bar.max_value - bar.page)])
 	t._on_options()
-	check(t.options.visible and not t._credits_open() and t.hint.visible, "Options closes Credits")
+	check(t.options.visible and not t._credits_open(), "Options closes Credits")
+	# art14 B3 (QA12-06): two volume rows. Music 0 leaves Ambience/SFX where they were, and back.
+	check(t.vol != null and t.vol_sound != null and t.vol.name == "MusicVolume" and t.vol_sound.name == "SoundVolume", "Options: Music and Sound rows")
+	var mb := AudioServer.get_bus_index("Music")
+	var ab := AudioServer.get_bus_index("Ambience")
+	var sb := AudioServer.get_bus_index("SFX")
+	if mb >= 0 and ab >= 0 and sb >= 0:
+		var a0 := AudioServer.get_bus_volume_db(ab)
+		var s0 := AudioServer.get_bus_volume_db(sb)
+		t.vol.value = 0.0
+		check(AudioServer.get_bus_volume_db(mb) <= -60.0 and is_equal_approx(AudioServer.get_bus_volume_db(ab), a0) and is_equal_approx(AudioServer.get_bus_volume_db(sb), s0), "Music 0: Music bus silent, Ambience/SFX unchanged (%.1f / %.1f dB)" % [a0, s0])
+		t.vol_sound.value = 0.5
+		check(absf(AudioServer.get_bus_volume_db(ab) - linear_to_db(0.5)) < 0.1 and absf(AudioServer.get_bus_volume_db(sb) - (Save.SFX_BASE_DB + linear_to_db(0.5))) < 0.1, "Sound 0.5: Ambience -6 dB, SFX base -6 dB")
+		var cfg := ConfigFile.new()
+		check(cfg.load(Save.settings_path) == OK and float(cfg.get_value("audio", "music", -1.0)) == 0.0 and absf(float(cfg.get_value("audio", "sound", -1.0)) - 0.5) < 0.01, "volumes saved in the settings file")
+		t.vol.value = 1.0
+		t.vol_sound.value = 1.0
+		check(is_equal_approx(AudioServer.get_bus_volume_db(mb), 0.0) and is_equal_approx(AudioServer.get_bus_volume_db(ab), 0.0) and is_equal_approx(AudioServer.get_bus_volume_db(sb), Save.SFX_BASE_DB), "back to full: 0 / 0 / %.0f dB" % Save.SFX_BASE_DB)
+		Save.load_settings()
+		check(Save.music_volume == 1.0 and Save.sound_volume == 1.0, "settings read back")
+	else:
+		check(false, "audio buses exist (Music %d, Ambience %d, SFX %d)" % [mb, ab, sb])
 	var esc := InputEventAction.new()
 	esc.action = "ui_cancel"
 	esc.pressed = true

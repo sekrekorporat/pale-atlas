@@ -1,5 +1,5 @@
 ## Title screen (SPEC S5): "PALE ATLAS", New game / Continue / Options / Credits. Music autoload plays the title cue (scene
-## name). Continue is greyed out without a save. Options: music volume and a "delete save" button.
+## name). Continue is greyed out without a save. Options: Music + Sound volume rows (Save settings) and "Delete save".
 ## QA: any ?qa=<flag> skips the title (arena/waystone/side/top → field, hub → Thistlecombe, belfry/moth/boss → Drowned Belfry) so old QA URLs keep working.
 extends Control
 
@@ -8,6 +8,7 @@ var cont_btn: Button
 var opt_btn: Button
 var options: VBoxContainer
 var vol: HSlider
+var vol_sound: HSlider
 var credits_btn: Button
 var credits: Label
 var credits_scroll: ScrollContainer
@@ -161,25 +162,13 @@ func _ready() -> void:
 	options = VBoxContainer.new()
 	options.visible = false
 	col.add_child(options)
-	var vl := Label.new()
-	vl.text = "Music volume"
-	vl.add_theme_color_override("font_color", Color(0.25, 0.25, 0.27))
-	options.add_child(vl)
-	vol = HSlider.new()
-	vol.min_value = 0.0
-	vol.max_value = 1.0
-	vol.step = 0.05
-	vol.custom_minimum_size = Vector2(260, 24)
-	var bus := AudioServer.get_bus_index("Music")
-	vol.value = db_to_linear(AudioServer.get_bus_volume_db(bus)) if bus >= 0 else 1.0
-	vol.value_changed.connect(_on_volume)
-	options.add_child(vol)
+	# art14 B3 (QA12-06): two volume rows, saved in Save's settings file. Real game: Automata's Settings → Sound page
+	# has separate volume rows (automata_full/sheets/04h50m.jpg @ 4:56:00).
+	vol = _volume_row("Music", Save.music_volume, func(v: float): Save.set_volumes(v, Save.sound_volume))
+	vol_sound = _volume_row("Sound", Save.sound_volume, func(v: float): Save.set_volumes(Save.music_volume, v))
 	_button(options, "Delete save", _on_delete)
-	hint = Label.new()
-	hint.text = "Move WASD / left stick · Attack J K / mouse · Dodge Shift · Talk F · Lantern E · Lock Tab"
-	hint.position = Vector2(120, 650)
-	hint.add_theme_color_override("font_color", Color("#55524c"))
-	add_child(hint)
+	# art14 B4 (QA 13 audit): no controls line under the title menu; the real games' title menus are plain lists and
+	# the pause card keeps the full key list. `hint` stays null (the panel code still guards it).
 	# One ember dot, moved to whichever button has focus / the mouse.
 	ember = Panel.new()
 	ember.name = "Ember"
@@ -373,10 +362,29 @@ func _on_credits_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton or event is InputEventScreenDrag or event is InputEventPanGesture:
 		_roll_t = -1.0
 
+func _volume_row(text: String, value: float, cb: Callable) -> HSlider:
+	var row := HBoxContainer.new()
+	row.name = text + "Row"
+	options.add_child(row)
+	var l := Label.new()
+	l.text = text
+	l.custom_minimum_size = Vector2(70, 0)
+	l.add_theme_color_override("font_color", Color(0.25, 0.25, 0.27))
+	row.add_child(l)
+	var s := HSlider.new()
+	s.name = text + "Volume"
+	s.min_value = 0.0
+	s.max_value = 1.0
+	s.step = 0.05
+	s.custom_minimum_size = Vector2(220, 24)
+	s.value = value
+	s.value_changed.connect(cb)
+	row.add_child(s)
+	return s
+
+## Older callers (the music row before art14).
 func _on_volume(v: float) -> void:
-	var bus := AudioServer.get_bus_index("Music")
-	if bus >= 0:
-		AudioServer.set_bus_volume_db(bus, linear_to_db(max(v, 0.0001)))
+	Save.set_volumes(v, Save.sound_volume)
 
 func _on_delete() -> void:
 	Save.delete()

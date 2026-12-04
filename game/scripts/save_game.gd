@@ -16,6 +16,48 @@ var _checked_path := ""
 
 func _ready() -> void:
 	data = _fresh()
+	load_settings()
+	apply_volumes.call_deferred() # after the audio autoloads made / found their buses
+
+# ---------- settings (art14 B3, QA12-06): two volume rows, kept apart from the save slot ----------
+## "Music" = the Music bus; "Sound" = Ambience + SFX. Linear 0..1, stored in their own file so "Delete save" keeps them.
+## The SFX bus keeps its own base level (SFX_BASE_DB, as in the bus layout) under the Sound row.
+const SFX_BASE_DB := -4.0
+var settings_path := "user://pale_atlas_settings.cfg"
+var music_volume := 1.0
+var sound_volume := 1.0
+
+func load_settings() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(settings_path) == OK:
+		music_volume = clampf(float(cfg.get_value("audio", "music", 1.0)), 0.0, 1.0)
+		sound_volume = clampf(float(cfg.get_value("audio", "sound", 1.0)), 0.0, 1.0)
+
+func save_settings() -> void:
+	var cfg := ConfigFile.new()
+	cfg.set_value("audio", "music", music_volume)
+	cfg.set_value("audio", "sound", sound_volume)
+	cfg.save(settings_path)
+
+func set_volumes(music: float, sound: float, persist := true) -> void:
+	music_volume = clampf(music, 0.0, 1.0)
+	sound_volume = clampf(sound, 0.0, 1.0)
+	apply_volumes()
+	if persist:
+		save_settings()
+
+static func vol_db(v: float) -> float:
+	return 0.0 if v >= 0.999 else linear_to_db(maxf(v, 0.0001))
+
+func apply_volumes() -> void:
+	_bus_db("Music", vol_db(music_volume))
+	_bus_db("Ambience", vol_db(sound_volume))
+	_bus_db("SFX", SFX_BASE_DB + vol_db(sound_volume))
+
+func _bus_db(bus: String, db: float) -> void:
+	var i := AudioServer.get_bus_index(bus)
+	if i >= 0:
+		AudioServer.set_bus_volume_db(i, db)
 
 func _fresh() -> Dictionary:
 	return {"version": VERSION, "scene": HUB, "flags": {}, "saved_at": ""}
