@@ -21,6 +21,11 @@ Brief: `/work/pale-atlas-ops/loop/iter_13/spec.md` (LEAD 12). Report: `iter_13/d
   while a line is open and no enemy is alive. The real fix (DialogueBox marks the event handled, thistlecombe.gd guard)
   is outside MAIN's files: round 14.
 - Saves: `_load_valid()` only accepts HUB / FIELD / BELFRY scenes (QA12-04).
+- Chapter end (QA12-13, `belfry.gd`): the end card starts 1 s after Mirela's closing lines are read (DialogueBox
+  `finished`), F on the card returns to the hub only once it is opaque + 1.5 s ("[F] return" fades in then).
+- Owner directive (William msg 37157, 02:54): every player-facing feature must follow how NieR:Automata/Replicant do it in
+  real gameplay (`/work/pale-atlas-ops/ref_gameplay/`, LOOP.md "REAL-GAME REFERENCE"); round 14 replaces the compass
+  strip + 3D diamond with a square minimap (`loop/iter_14/owner_directive.md`).
 - Clip demo `cantor5` (`scripts/qa/demo_driver.gd`): `tools/record_clip.sh cantor5 <dir> qa=moth` (starts him at
   455 hp so stun → guarded → phase 2 + bell fits in ~14 s).
 
