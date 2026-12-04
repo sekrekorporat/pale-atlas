@@ -17,6 +17,9 @@ Brief: `/work/pale-atlas-ops/loop/iter_12/spec.md` (LEAD 11). Report: `iter_12/d
   visual layer 20 / camera cull masks without checking this.
 - **Saves** (`save_game.gd`, QA11-03/04): `_load_valid()` behind has_save()/read(); a broken file is kept as
   `<save>.bad` and Continue is greyed; bad "scene" → hub. `tests/save_test`.
+- Sides (own reports `iter_12/side_a.md`, `side_b.md`): 12a title at dusk (`title_backdrop.gd` constants LAMP_ENERGY,
+  GLOW_*, SKY_ENERGY, STONE_LIFT…; native look `game/dev/look_title.sh` + `look_title_measure.py`); 12b ambience
+  (`scripts/audio/ambience_director.gd`, autoload `Ambience`, `game/audio/amb/`, generator notes `music/gen/`).
 - `dev/cover_probe.gd` (not autoloaded): per-frame Cantor coverage by non-faded stone; add it as a temporary autoload
   line in project.godot for a HEADLESS `tools/record_clip.sh moth` run, never commit that line.
 

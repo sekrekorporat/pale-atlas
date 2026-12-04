@@ -172,6 +172,10 @@ Still open: by-eye tuning on a real GPU (SwiftShader runs ~2 fps). Skeletal anim
         the spring arm's mask only during the fight); stair-head walls thin to 0.6 within 2 m of the camera; warm key
         light on Teo in the fight; north parapet closed (QA11-07); broken saves never offered by Continue nor overwritten
         (`.bad`, QA11-03/04, `tests/save_test`). Fade pixel proof: `look.sh <dir> fade` + `tools/fade_proof.py`.
+  - [x] (art12a) Title at dusk (`TitleBackdrop`: dusk sun/sky/haze, flame core in glass + glow, embers, muted Downs
+        grass, far hills, tree clear of the lantern, heavier wordmark; credits in a rolling box, hover focuses: QA11-08/09).
+  - [x] (art12b) First AI ambience: Downs + hub beds, bell + shimmer stingers (Stable Audio Open Small, CPU; autoload
+        `Ambience`, `tests/ambience_test`; credit "Powered by Stability AI" in CREDITS.md + in-game). [ ] Belfry bed.
 - Music track (see docs/MUSIC.md): original, composed in code and, since art loop 6 ("Music A"), played by our own
   sampler from real CC0 recordings (VSCO 2 CE orchestra, a recorded choir, a solo voice; no GM soundfont). Adaptive layers per area (quiet / full / vocal-like). Cues: title, Thistlecombe,
   Saltgrass Downs, Drowned Belfry, Choir Moth boss, chapter end.
