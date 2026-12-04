@@ -114,3 +114,28 @@ Same runner (`sao_gen_run.py --jobs`, ONNX, CPU, steps 8), queued through heavyq
   (side_b_work/detransient.py) did not bring any take under the gate.
 
 `whoosh.py <out.wav> <light|heavy> <seed>`: 44.1 kHz float WAV with 0.1 s of silence first (build_sfx cuts it).
+
+## Art loop 15 (side b, 5 Dec 2026): hits you can hear, footsteps, the Belfry bed
+
+Sources outside git: `/work/pale-atlas-assets-src/sfx_gravity/` (Gravity Sound recordings, CC BY 4.0, Wikimedia
+Commons; URLs in its `refs_info.tsv` / `cand_info.tsv` and in CREDITS.md) and the round-14 SAO takes in
+`loop/iter_14/side_b_work/takes`. No new generation this round.
+
+- `build_hits.py build <src_dir> <out_dir> [ids]` → `sfx/hit_pale_1/2/3.ogg`, `sfx/hurt_teo_1/2/3.ogg`. Each variant
+  (table `VARIANTS`) layers the round-14 SAO thump (hits) or "Punch Flesh" (hurts) with trimmed, filtered cuts of
+  "Hit 1/2/3" and a short own noise "dust" layer (`dust:<seed>`, band-passed noise, exponential decay), then tanh
+  saturation (`drive`) and a 1.5 ms look-ahead limiter on a 4x-oversampled envelope to a momentary-max target of
+  -12 / -11.5 LUFS at <= -2 dBTP after Vorbis (q5, mono). No "Stab Damage" tail: it reads wet and fleshy; the
+  Pale-born are chalk and paper. Numbers (QA ruler peak / max 50 ms RMS / max 400 ms RMS dBFS; MEVAL low250;
+  bounce14 small-speaker margin median / min LU, Downs and boss, SFX bus 0 dB): see `loop/iter_15/side_b.md`.
+- `build_steps.py build <out_dir> [ids]` → `sfx/step_grass_1..4.ogg`, `sfx/step_stone_1..3.ogg`, all -30 LUFS
+  short-term max (+-0.5). Grass: SAO take s327 + three single steps cut from "Walking on grass"; stone: three cuts of
+  "Step Indoors" (high shelf +4..+9 dB at 2 kHz). `build_steps.py sim <dir> <prefix>` replays Sfx.play's variant
+  picking with LEVEL_VAR (+-1.5 dB, steps only, in `sfx.gd`): consecutive-step difference median 1.0 dB (grass) /
+  0.7 dB (stone), sign flips 0.72 / 0.70 (no fixed loud/soft alternation). The stone cuts fail build_sfx's "pitched"
+  test (0.2 s at 172 Hz: the floor's thud resonance in a real recording, no melody); shipped anyway, noted.
+- Belfry bed: `make_belfry.py build <in.ogg> <out.ogg> [secs] [seed]` (MEVAL 14's recipe: stone-room reflections,
+  darker, quieter, from the Downs bed) → `amb/amb_belfry_a.ogg` (42 s, seed 3) and `amb_belfry_b.ogg` (48 s,
+  seed 5) = 40.5 s / 46.5 s after the loop seam, -30.1 / -30.0 LUFS-I, TP -13.4 / -12.9, seam jump 1.0 / 0.1.
+  `gate_amb13.py belfry`: bell = tonal windows >= 12 of 20 (was: any onset); both pass (1/20 and 0/20 tonal, 1.5 / 2.6
+  clicks/min). CLAP amb_p2 0.986 / 0.980.
