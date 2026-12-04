@@ -3,7 +3,7 @@ Original melody. quiet: low drone, bells, pizzicato drips, celesta melody.  full
 strings, cello doubling the melody an octave down, timpani/tom swells.  voice: drone + bells + drips, wordless
 choir carries the melody."""
 import random
-from palelib import Song, n, ns
+from palelib import Song, n, ns, orchestrate, solo_takes
 
 S = Song("dungeon", 72, 4, 24, seed=41)
 B = 4
@@ -65,6 +65,11 @@ for b, seq in enumerate(MEL):
 bl.line(20 * B, [("D5", 4), ("C#5", 4), ("D5", 4), ("C#5", 4)], vel=46)
 ch.line(20 * B, [("G#3", 2), ("A3", 1), ("G#3", 1), ("E3", 4), (None, 4), ("C#3", 4)], vel=54, legato=1.0)
 ce.line(21 * B, [("G#5", 2), ("A5", 1), ("G#5", 1), (None, 4), ("E5", 4)], vel=44)
+
+# Music A (art loop 6): the Belfry's full stem gets horns + low brass under the low men's choir; the mixed choir
+# takes the theme in its second half (no extra timpani: the C# timpani is already there).
+orchestrate(S, B, bars, VO, MEL, t0, timp=False, violins=False, level=-1.0)
+
 
 if __name__ == "__main__":
     import sys

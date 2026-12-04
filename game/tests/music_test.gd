@@ -45,6 +45,7 @@ func _ready() -> void:
 	for f in DirAccess.get_files_at("res://audio/music"):
 		if f.ends_with(".ogg"):
 			total += FileAccess.open("res://audio/music/" + f, FileAccess.READ).get_length()
+	check(M.pack_state == "local", "stems read from the project here (pack_state %s); the web build fetches music.pck" % M.pack_state)
 	check(total <= 25 * 1024 * 1024, "music OGG total %.1f MB <= 25 MB" % (total / 1048576.0))
 	check(is_equal_approx(M.bar_seconds("boss"), 60.0 / 140.0 * 3.5), "7/8 boss bar = 1.5 s")
 

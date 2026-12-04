@@ -1,7 +1,7 @@
 """Cue 'field' — "Saltgrass Downs". Strings + piano ostinato, wide, wind. E aeolian, 4/4, 96 bpm, 32 bars.
 Original melody. quiet: piano ostinato, string pad, wind, flute melody.  full: + driving low strings, violins
 on the melody, taiko/toms, cymbal swells.  voice: ostinato + pad + wind, wordless choir melody."""
-from palelib import Song, n, ns
+from palelib import Song, n, ns, orchestrate, solo_takes
 
 S = Song("field", 96, 4, 32, seed=23)
 B = 4
@@ -22,8 +22,8 @@ pn = S.track("piano_ost", 0, 0, {"quiet", "full", "voice"}, vol=92, pan=56)
 pad = S.track("pad", 1, 49, {"quiet", "full", "voice"}, vol=70, pan=70, vel_scale={"full": 1.15})
 wind = S.track("wind", 2, 122, {"quiet", "full", "voice"}, vol=46, pan=64)
 fl = S.track("flute", 3, 73, {"quiet"}, vol=90, pan=76)
-vn = S.track("violins", 4, 40, {"full"}, vol=100, pan=74)
-lo = S.track("low_strings", 5, 48, {"full"}, vol=96, pan=40)
+vn = S.track("violins", 4, 40, {"full"}, vol=100, pan=74, inst="violins")
+lo = S.track("low_strings", 5, 48, {"full"}, vol=96, pan=40, inst="strings_spic")
 ch = S.track("choir", 6, 52, {"voice"}, vol=104, pan=64)
 dr = S.track("perc", 9, 0, {"full"}, vol=92)
 tk = S.track("taiko", 7, 116, {"full"}, vol=86, pan=60)
@@ -58,6 +58,11 @@ for b, seq in enumerate(MEL):
 fl.line(24 * B, [("B5", 4), ("A5", 2), ("G5", 2), ("F#5", 8), (None, 8), ("E5", 8)], vel=56)
 vn.line(24 * B, [("E5", 8), ("D5", 8), ("C5", 8), ("B4", 8)], vel=62, legato=1.0)
 ch.line(26 * B, [("B4", 2), ("E5", 1), ("F#5", 1), ("G5", 4), (None, 8), ("E5", 8)], vel=60, legato=1.0)
+
+# Music A (art loop 6): full orchestra + choir in the full stem (spiccato low strings drive, horns hold the
+# harmony, tutti with the choir on the theme's second half).
+orchestrate(S, B, bars, VO, MEL, t0, violins=False)
+
 
 if __name__ == "__main__":
     import sys

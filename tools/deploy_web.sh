@@ -10,6 +10,11 @@ cd "$ROOT"
 rm -rf build/web && mkdir -p build/web
 "$GODOT" --headless --path game --export-release "Web" ../build/web/index.html >/tmp/pale_export.log 2>&1 || { tail -30 /tmp/pale_export.log; exit 1; }
 test -s build/web/index.wasm && test -s build/web/index.pck
+# Music ships as its own pack (first-load budget): the Web preset excludes audio/music/*.ogg, Music fetches music.pck.
+"$GODOT" --headless --path game -s res://dev/pack_music.gd -- "$ROOT/build/web/music.pck" >/tmp/pale_pack_music.log 2>&1 || { tail -20 /tmp/pale_pack_music.log; exit 1; }
+test -s build/web/music.pck
+if grep -aq "title_full.ogg-" build/web/index.pck; then echo "music stems are still in index.pck"; exit 1; fi
+for f in build/web/*; do [ "$(stat -c %s "$f")" -lt 99614720 ] || { echo "$f is over 95 MB"; exit 1; }; done
 touch build/web/.nojekyll
 SHA="$(git rev-parse --short HEAD)"
 echo "$SHA $(date -u +%FT%TZ)" > build/web/version.txt

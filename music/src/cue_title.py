@@ -1,7 +1,7 @@
 """Cue 'title' — "Pale Atlas". Lone piano, then the main theme (original). D dorian, 3/4, 66 bpm, 32 bars.
 quiet: piano arpeggios + piano theme, low cello roots.  full: + strings, cello motion, soft timpani.
 voice: piano arpeggios + wordless choir carries the theme, oohs pad (story beats)."""
-from palelib import Song, n, ns
+from palelib import Song, n, ns, orchestrate, solo_takes
 
 S = Song("title", 66, 3, 32, seed=7)
 B = 3
@@ -58,6 +58,14 @@ cm.line(t0 + 8 * B, [("F3", 3), ("E3", 1.5), ("G3", 1.5), ("D3", 3), ("C3", 3),
 pm.line(24 * B, [("A5", 2), ("D6", 1), ("C6", 1.5), ("B5", .5), ("A5", 1), (None, 6),
                  ("F5", 1), ("G5", 1), ("A5", 1), ("D5", 3)], vel=50)
 ch.line(28 * B, [("D5", 6), ("A4", 6)], vel=58, legato=1.0)
+
+# Music A (art loop 6): symphonic layer in the full stem (horns under the theme; tutti + choir on its second
+# half); in the voice stem the solo voice sings the first half alone and the choir answers.
+TH = [[(p, d) for p, d in seq] for seq in THEME]
+VO5 = {k: v + [v[1] + 12] for k, v in VO.items()}
+orchestrate(S, B, bar_chords, VO5, TH, t0)
+solo_takes(ch, S, t0, t0 + 8 * B)
+
 
 if __name__ == "__main__":
     import sys

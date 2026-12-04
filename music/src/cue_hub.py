@@ -2,7 +2,7 @@
 written as quarter = 126, 3 quarter beats per bar), 32 bars. Original melody.
 quiet: guitar picking, bass, recorder melody.  full: + frame-drum pulse, strings, harder picking.
 voice: guitar + bass, wordless oohs carry the melody, glockenspiel echoes."""
-from palelib import Song, n, ns
+from palelib import Song, n, ns, orchestrate, solo_takes
 
 S = Song("hub", 126, 3, 32, seed=11)
 B = 3
@@ -57,6 +57,12 @@ for b, (p1, p2) in {3: ("B5", "D6"), 7: ("G5", "B5"), 11: ("A5", "C6"), 15: ("G5
 # outro bars 25-32: recorder fragment (quiet/full), oohs hold the tonic (voice)
 rc.line(24 * B, [("D5", 1.5), ("C5", .5), ("B4", 1), ("A4", 3), (None, 6), ("G4", 1.5), ("A4", 1.5), ("B4", 3)], vel=60)
 oo.line(26 * B, [("B4", 6), ("D5", 6), ("G4", 6)], vel=60, legato=1.0)
+
+# Music A (art loop 6): the village gets a small orchestra in the full stem: horns under the tune, then low brass,
+# timpani, violins above and the choir on the tune's second half (softer than the other cues: this is home).
+TH = [[(p, d * E) for p, d in seq] for seq in MEL]
+orchestrate(S, B, bars, VO, TH, t0, level=-3.0)
+
 
 if __name__ == "__main__":
     import sys

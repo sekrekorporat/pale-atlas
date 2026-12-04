@@ -2,7 +2,7 @@
 24 bars: 4 intro, 16 theme, 4 outro that lands on D major (the light comes back).
 quiet: sparse piano arpeggios + music-box theme.  full: + warm strings, cello counterline.
 voice: piano + a single wordless voice carries the theme (end card / credits)."""
-from palelib import Song, n, ns
+from palelib import Song, n, ns, orchestrate, solo_takes
 from cue_title import THEME, VO as TVO, ROOT
 
 S = Song("end", 60, 3, 24, seed=11)
@@ -20,7 +20,7 @@ pa = S.track("piano_arp", 0, 0, {"quiet", "full", "voice"}, vol=88, pan=58)
 mb = S.track("music_box", 1, 10, {"quiet", "full"}, vol=86, pan=72, vel_scale={"full": .9})
 st = S.track("strings", 2, 49, {"full"}, vol=78, pan=80)
 vc = S.track("cello", 3, 42, {"full", "voice"}, vol=74, pan=38, vel_scale={"voice": .6})
-vo = S.track("voice", 4, 53, {"voice"}, vol=90, pan=64)
+vo = S.track("voice", 4, 53, {"voice"}, vol=90, pan=64, inst="solo")
 pd = S.track("pad", 5, 89, {"voice"}, vol=50, pan=90)
 
 for bar, c in enumerate(bars):
@@ -42,6 +42,12 @@ for b, seq in enumerate(theme):
 # outro: the voice rises once and rests on F# (the major third), music box echoes it high
 vo.line(20 * B, [("A4", 3), ("F#4", 2), ("E4", 1), ("D4", 6)], vel=66, legato=1.0)
 mb.line(21 * B, [("A6", 1), ("F#6", 1), ("D6", 4), (None, 3), ("F#6", 3)], vel=44)
+
+# Music A (art loop 6): the voice stem is the solo voice (above); the full stem swells to horns, low brass and
+# the choir on the theme's second half, kept soft.
+VO5 = {k: v + [v[1] + 12] for k, v in VO.items()}
+orchestrate(S, B, bars, VO5, theme, t0, level=-3.0, timp=False)
+
 
 if __name__ == "__main__":
     import sys

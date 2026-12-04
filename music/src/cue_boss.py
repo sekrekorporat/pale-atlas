@@ -3,7 +3,7 @@ beats_per_bar in the json is 3.5 quarter beats (= 7 eighths). Original melody.
 Form: 4 bars intro (ostinato + drums), 16 bars theme, 8 bars B section (stabs + piano runs), 4 bars build.
 quiet: low-string ostinato, light kit, piano melody.  full: + string-section melody, choir stabs, taiko, toms,
 piano runs.  voice: ostinato + kit + stabs, wordless choir carries the melody (story beats / last phase)."""
-from palelib import Song, n, ns
+from palelib import Song, n, ns, orchestrate, solo_takes
 
 S = Song("boss", 140, 3.5, 32, seed=59)
 B = 3.5
@@ -28,7 +28,7 @@ SC = {"Bm": "B C# D E F# G A", "G": "G A B C# D E F#", "Em": "E F# G A B C# D", 
       "D": "D E F# G A B C#"}
 ACC = (0, 2, 4)  # eighth positions of the 2+2+3 accents
 
-os_ = S.track("ostinato", 0, 48, {"quiet", "full", "voice"}, vol=84, pan=44)
+os_ = S.track("ostinato", 0, 48, {"quiet", "full", "voice"}, vol=84, pan=44, inst="strings_spic")
 cb = S.track("contrabass", 1, 43, {"quiet", "full", "voice"}, vol=70, pan=52)
 pm = S.track("piano_mel", 2, 0, {"quiet"}, vol=96, pan=70)
 vn = S.track("strings_mel", 3, 48, {"full"}, vol=100, pan=76)
@@ -81,6 +81,10 @@ fall = [("B4", 3.5), ("G4", 3.5), ("E4", 3.5), ("F#4", 3.5), ("D5", 3.5), ("B4",
 vn.line(20 * B, fall, vel=74, legato=1.0)
 cm.line(20 * B, fall, vel=76, legato=1.0)
 pm.line(20 * B, [(p and n(p) - 12, d) for p, d in fall], vel=60)
+
+# Music A (art loop 6): brass + timpani + the choir on the theme under the stabs (full stem).
+orchestrate(S, B, bars, VO, MEL, t0, violins=False)
+
 
 if __name__ == "__main__":
     import sys

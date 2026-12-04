@@ -155,6 +155,8 @@ func _build_ui() -> void:
 	quest_log.add_theme_color_override("font_color", Color(0.97, 0.95, 0.9))
 	quest_log.add_theme_color_override("font_outline_color", Color(0.08, 0.08, 0.1))
 	quest_log.add_theme_constant_override("outline_size", 5)
+	var hud_script = load("res://scripts/hud.gd")
+	hud_script.plate(quest_log)
 	ui.add_child(quest_log)
 	_refresh_log()
 

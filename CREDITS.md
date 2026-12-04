@@ -2,10 +2,24 @@
 
 - Engine: Godot Engine 4.7.2 (MIT), godotengine.org.
 - Code, story, level greybox: original, made for this project.
-- Music: original compositions for this project (music/src/*.py), rendered with:
-  - FluidSynth (LGPL-2.1, fluidsynth.org) as a tool only; nothing of it ships in the game.
-  - Soundfont **FluidR3_GM.sf2** by Frank Wen and contributors, Debian package `fluid-soundfont-gm`, licence MIT
-    (https://packages.debian.org/stable/fluid-soundfont-gm). Rendered audio made with it is ours to ship.
+- Music: original compositions for this project (music/src/*.py). Since art loop 6 ("Music A") every cue is rendered
+  by our own sampler (`music/src/palesampler.py`, numpy) from real recorded instruments and voices, all **CC0**:
+  - **VSCO 2: Community Edition** (orchestra: strings, brass, woodwinds, harp, piano, glockenspiel, timpani and
+    percussion) by Versilian Studios LLC / Sam Gossner, licence **CC0 1.0**, https://github.com/sgossner/VSCO-2-CE
+    (https://versilian-studios.com/vsco-community/).
+  - Choir: **"Choir Full Octave wExample.wav"** by BaDoink (a real choir, one sung note per pitch), licence
+    **CC0 1.0**, https://freesound.org/people/BaDoink/sounds/534114/. Our choir sections (women, men an octave lower)
+    are built from these notes.
+  - Men's voices: **"CRWDSing_Uh Vowel Sung Near F 02_ShaneVincent_GSC24_XY-AKG214-96k.wav"** by ShangusBurger
+    (Shane Vincent; a crowd singing one vowel), licence **CC0 1.0**,
+    https://freesound.org/people/ShangusBurger/sounds/763914/.
+  - Solo voice: **"high note.aiff"** by bevibeldesign (one sung soprano note), licence **CC0 1.0**,
+    https://freesound.org/people/bevibeldesign/sounds/315942/. The solo lines are this one note moved to each pitch.
+  - Tools only (nothing of them ships): Rubber Band 3.3 (GPL) to stretch and re-pitch the voice notes
+    (`music/src/build_voices.py`), ffmpeg. The hall reverb is a synthesised impulse response (our own code).
+  - No General MIDI soundfont is used any more (FluidR3_GM / FluidSynth rendered the cues until art loop 5).
+  - No singer is cloned or imitated and no voice model is used: the choir and solo parts are the recordings above,
+    played back note by note.
 - External assets (add each one here: what, author, URL, licence; CC0, CC-BY or our own; each one also goes into the in-game credits, `game/scripts/ui/title_screen.gd` CREDITS_TEXT):
   - **Universal Base Characters [Standard]** by Quaternius, https://quaternius.com/packs/universalbasecharacters.html
     (download: https://quaternius.itch.io/universal-base-characters), licence **CC0 1.0**. Used: male and female base bodies

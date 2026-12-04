@@ -14,6 +14,8 @@ STEMS = ("quiet", "full", "voice")
 # Rumble cut below 35 Hz, a broad -3 dB dip at 170 Hz, a little air back at 8 kHz. Applied to every stem
 # before loudness is measured, so the -16 LUFS target still holds.
 MIX_EQ = "highpass=f=35:poles=2,equalizer=f=170:t=o:w=1.2:g=-3.5,equalizer=f=320:t=o:w=1:g=-1,highshelf=f=8000:g=1.5"
+# Music A (art loop 6): real samples carry less low-mid build-up than the GM patches did; a lighter pass.
+MIX_EQ_SAMPLES = "highpass=f=32:poles=2,equalizer=f=230:t=o:w=1.3:g=-2,highshelf=f=9000:g=1"
 SF2 = os.environ.get("PALE_SF2", "/usr/share/sounds/sf2/FluidR3_GM.sf2")
 
 
@@ -31,8 +33,9 @@ def ns(s):
 
 
 class Track:
-    def __init__(self, name, ch, prog, stems, vol=100, pan=64, vel_scale=None):
+    def __init__(self, name, ch, prog, stems, vol=100, pan=64, vel_scale=None, inst=None, gain=0.0):
         self.name, self.ch, self.prog, self.stems = name, ch, prog, set(stems)
+        self.inst, self.gain = inst, gain  # sampler instrument (palesampler) + trim in dB; None = from the GM program
         self.vol, self.pan = vol, pan
         self.vel_scale = vel_scale or {}  # per-stem velocity multiplier
         self.notes = []  # (start, dur, pitch, vel)
@@ -109,6 +112,87 @@ class Song:
         mid.save(path)
 
 
+def fit(p, lo, hi):
+    """Move a pitch by octaves into [lo, hi]."""
+    while p < lo:
+        p += 12
+    while p > hi:
+        p -= 12
+    return p
+
+
+def orchestrate(S, B, bars, VO, theme, t0, big_from=None, level=0.0, brass=True, timp=True, choir=True,
+                violins=True, horn_theme=True, stems=("full",)):
+    """Music A (art loop 6, Parvez: "orchestra heavy and choirs"): the symphonic layer of a full stem.
+    `bars` = chord name per bar, `VO[chord]` = voicing (root first), `theme` = bars of (pitch, beats) starting at beat
+    t0. Horns hold the harmony under the whole theme; from bar `big_from` of the theme (default: its second half)
+    the tutti comes in: trombones + tuba on root and fifth, timpani, violins an octave above the theme, horns an
+    octave below it, and the choir singing the theme. Returns the new tracks by name."""
+    nb = len(theme)
+    big_from = nb // 2 if big_from is None else big_from
+    tb0 = int(round(t0 / B))
+    st = set(stems)
+    g = level
+    T = {
+        "horns": S.track("horns", 11, 60, st, vol=100, inst="horns", gain=g - 2),
+        "trombones": S.track("trombones", 12, 57, st, vol=100, inst="trombones", gain=g + 1),
+        "tuba": S.track("tuba", 13, 58, st, vol=100, inst="tuba", gain=g + 3),
+        "timpani": S.track("timpani_orch", 14, 47, st, vol=100, inst="timpani", gain=g + 3),
+        "choir": S.track("choir_full", 15, 52, st, vol=100, inst="choir", gain=g),
+        "violins": S.track("violins_theme", 16, 48, st, vol=100, inst="violins", gain=g - 1),
+        "horn_theme": S.track("horn_theme", 17, 60, st, vol=100, inst="horns", gain=g - 1),
+    }
+    for bar, c in enumerate(bars):
+        k = bar - tb0
+        if not 0 <= k < nb:
+            continue
+        t = bar * B
+        v = VO[c]
+        big = k >= big_from
+        swell = min(10, (k - big_from) * 2) if big else 0
+        T["horns"].chord(t, B * .97, [fit(v[1], 53, 64), fit(v[2], 57, 68)], 50 + (12 if big else (k % 4) * 2))
+        if big and brass:
+            T["trombones"].chord(t, B * .97, [fit(v[0], 41, 52), fit(v[1], 46, 57)], 60 + swell)
+            T["tuba"].add(t, B * .97, fit(v[0], 29, 40), 60 + swell)
+        if timp:
+            if big:
+                T["timpani"].add(t, 1.0, fit(v[0], 36, 47), 74 + swell)
+                if k % 2 == 1:
+                    T["timpani"].add(t + B - B / 6.0, .5, fit(v[0], 36, 47), 56)
+            elif k == big_from - 1:  # a short crescendo roll into the tutti
+                for j in range(6):
+                    T["timpani"].add(t + B * (0.5 + j / 12.0), .3, fit(v[0], 36, 47), 40 + j * 8)
+            elif k % 4 == 0:
+                T["timpani"].add(t, 1.0, fit(v[0], 36, 47), 52)
+    pitches = [n(p) if isinstance(p, str) else p for seq in theme for p, _d in seq if p is not None]
+    lo, hi = min(pitches), max(pitches)
+    ch_sh = 0
+    while hi + ch_sh > 81:
+        ch_sh -= 12
+    for k, seq in enumerate(theme):
+        if k < big_from:
+            continue
+        t = t0 + k * B
+        num = [((n(p) if isinstance(p, str) else p) if p is not None else None, d) for p, d in seq]
+        if choir:
+            T["choir"].line(t, [(p + ch_sh if p is not None else None, d) for p, d in num], vel=84, legato=1.0)
+        if violins and hi + 12 <= 98:
+            T["violins"].line(t, [(p + 12 if p is not None else None, d) for p, d in num], vel=80, legato=1.0)
+        if horn_theme:
+            T["horn_theme"].line(t, [(fit(p - 12, 45, 72) if p is not None else None, d) for p, d in num], vel=76, legato=.98)
+    return T
+
+
+def solo_takes(choir_track, S, t_from, t_to, stems=("voice",), gain=0.0):
+    """Hand the notes of `choir_track` between two beats to the solo voice (quiet verse before the choir)."""
+    so = S.track("solo_voice", 18, 53, set(stems), vol=100, inst="solo", gain=gain)
+    keep = []
+    for note in choir_track.notes:
+        (so.notes if t_from <= note[0] < t_to else keep).append(note)
+    choir_track.notes[:] = keep
+    return so
+
+
 def _run(cmd):
     r = subprocess.run(cmd, capture_output=True, text=True)
     if r.returncode:
@@ -124,35 +208,71 @@ def measure_lufs(wav):
     return float(json.loads(js)["input_i"])
 
 
-def render(song, outdir, workdir, target_lufs=-16.0, quality=4):
-    """Render every stem: MIDI x2 loops -> FluidSynth WAV -> keep the 2nd loop (seamless, reverb tail included)
-    -> same gain for all stems (full stem hits target LUFS) -> limiter -> OGG Vorbis."""
+def render(song, outdir, workdir, target_lufs=-16.0, quality=4, verbose=False):
+    """Render every stem with the sample renderer (palesampler: VSCO 2 CE orchestra + the built choir / solo voice):
+    two passes of the loop -> keep the 2nd (seamless, the hall tail of the loop end is in its start) -> same gain
+    for all stems (full stem hits target LUFS) -> limiter -> OGG Vorbis."""
+    import math
+    import numpy as np
+    import soundfile as sf
+    import palesampler as ps
     os.makedirs(outdir, exist_ok=True)
     os.makedirs(workdir, exist_ok=True)
-    sr = 44100
+    sr = ps.SR
     L = int(round(song.loop_seconds * sr))
+    total = 2 * L + int(4.0 * sr)
+    spb = 60.0 / song.bpm
     wavs = {}
+    cache = {}
     for stem in STEMS:
-        mid = os.path.join(workdir, f"{song.cue}_{stem}.mid")
+        mix = np.zeros((total, 2), np.float32)
+        send = np.zeros((total, 2), np.float32)
+        for ti, tr in enumerate(song.tracks):
+            if stem not in tr.stems:
+                continue
+            inst = tr.inst or ("drums" if tr.ch == 9 else ps.GM.get(tr.prog, "piano"))
+            sc = tr.vel_scale.get(stem, 1.0)
+            key = (ti, sc)
+            if key not in cache:
+                if inst == "wind":
+                    cache[key] = (ps.wind(total, seed=ti + 3, level=0.02 * tr.vol / 46.0), np.zeros((1, 2), np.float32))
+                else:
+                    rng = random.Random(hash((song.cue, tr.name)) & 0xFFFF)
+                    notes = []
+                    for r in range(2):
+                        off = r * song.loop_beats
+                        for (s, d, p, v) in tr.notes:
+                            notes.append(((s + off) * spb, d * spb, p, int(v * sc + rng.randint(-5, 5))))
+                    g = 20 * math.log10(max(tr.vol, 1) / 100.0) + tr.gain
+                    cache[key] = ps.render_track(notes, inst, total, seed=ti * 7 + 1, gain_db=g)
+                if verbose and stem == "full":
+                    d = cache[key][0][L:2 * L]
+                    print("   %-14s %-13s %6.1f dB rms" % (tr.name, inst, 20 * math.log10(float(np.sqrt((d ** 2).mean())) + 1e-9)))
+            dry, wet = cache[key]
+            mix += dry
+            if len(wet) == total:
+                send += wet
+        mix += ps.reverb(send, level=0.55)
         raw = os.path.join(workdir, f"{song.cue}_{stem}_raw.wav")
         cut = os.path.join(workdir, f"{song.cue}_{stem}_loop.wav")
-        song.write_mid(mid, stem)
-        _run(["fluidsynth", "-ni", "-q", "-g", "0.45", "-r", str(sr),
-              "-o", "synth.reverb.room-size=0.78", "-o", "synth.reverb.level=0.55",
-              "-o", "synth.reverb.width=0.9", "-o", "synth.reverb.damp=0.35",
-              "-o", "synth.chorus.active=0",
-              "-F", raw, SF2, mid])
-        _run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", raw,
-              "-af", f"atrim=start_sample={L}:end_sample={2 * L},asetpts=N/SR/TB,{MIX_EQ}", cut])
-        wavs[stem] = cut
-    gain = target_lufs - measure_lufs(wavs["full"])
+        loop = mix[L:2 * L]
+        pk = float(np.abs(loop).max()) or 1.0
+        sf.write(raw, loop * min(1.0, 0.7 / pk), sr, subtype="FLOAT")
+        _run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", raw, "-af", MIX_EQ_SAMPLES, "-c:a", "pcm_f32le", cut])
+        wavs[stem] = (cut, min(1.0, 0.7 / pk))
+    # one gain for the cue: undo the per-stem safety scaling first so the stems keep their relative levels
+    ref = wavs["full"][1]
+    gain = target_lufs - measure_lufs(wavs["full"][0])
     info = {"cue": song.cue, "bpm": song.bpm, "beats_per_bar": song.bpb, "bars": song.bars,
-            "loop_seconds": round(L / sr, 4), "loop_samples": L, "gain_db": round(gain, 2), "stems": {}}
-    for stem, w in wavs.items():
+            "loop_seconds": round(L / sr, 4), "loop_samples": L, "gain_db": round(gain, 2), "stems": {},
+            "renderer": "palesampler (VSCO 2 CE + built choir/solo voice)"}
+    for stem, (w, k) in wavs.items():
         ogg = os.path.join(outdir, f"{song.cue}_{stem}.ogg")
-        # Mix rule (M2): no stem may end up louder than the full stem's target, so layer crossfades never jump
-        # up in level (the voice stems of dungeon/end came out 4-5 LU hot before this).
-        g = gain if stem == "full" else min(gain, target_lufs + 0.5 - measure_lufs(w))
+        g = gain + 20 * math.log10(ref / k)
+        if stem != "full":  # mix rule (M2): no stem louder than the full stem's target
+            m = measure_lufs(w)
+            g = min(g, target_lufs + 0.5 - m)
+            g = max(g, target_lufs - 7.0 - m)  # Music A: and none more than 7 LU under it (the full stem got heavier)
         info["stems"][stem] = {"gain_db": round(g, 2)}
         _run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", w,
               "-af", f"volume={g:.2f}dB,alimiter=limit=0.84:level=false",

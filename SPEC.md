@@ -124,10 +124,17 @@ Still open: by-eye tuning on a real GPU (SwiftShader runs ~2 fps). Skeletal anim
         Second pass: inn, blacksmith and stable on the green, a windmill with turning sails on the north down,
         cloth washing that sways; the boss intro locks the camera onto the Choir Moth by itself. On the Downs the
         white road wedges became worn cart tracks with wooden finger posts.
+  - [x] Music A: sound (iteration 6, run art06): all six cues re-rendered from real instruments and voices
+        (`music/src/palesampler.py`; VSCO 2 CE + a choir / men's crowd / soprano bank built from three CC0
+        Freesound recordings); every full stem has strings, horns, trombones, tuba and timpani and the choir on the
+        theme; voice stems: solo voice (title, end) and choir; boss keeps the choir stabs. Music ships as its own
+        `music.pck`, fetched after start (`Music.pack_state`), so the first load no longer carries it. The HUD
+        controls hint sits on a dark plate. Open (iteration 7, "Music B"): vocal songs with invented-language
+        lyrics, leitmotif web, rhythm section, more round robins for the choir.
   - [ ] A5 World B (Saltgrass Downs + waystone). [ ] A6 World C (Drowned Belfry). [ ] A7 props/markers
         (waypoint wedge). [ ] A9 VFX + UI. [ ] A10 perf + polish + proof.
-- Music track (see docs/MUSIC.md): original, composed in code (MIDI via `mido`) and rendered with FluidSynth + a free
-  soundfont, or synthesized. Adaptive layers per area (quiet / full / vocal-like). Cues: title, Thistlecombe,
+- Music track (see docs/MUSIC.md): original, composed in code and, since art loop 6 ("Music A"), played by our own
+  sampler from real CC0 recordings (VSCO 2 CE orchestra, a recorded choir, a solo voice; no GM soundfont). Adaptive layers per area (quiet / full / vocal-like). Cues: title, Thistlecombe,
   Saltgrass Downs, Drowned Belfry, Choir Moth boss, chapter end.
 - Accept: every track original, licence of each sound source in CREDITS.md; OGG ≤ ~2 MB per track for the web build.
 - [x] M1 tooling (mido + FluidSynth + FluidR3_GM, MIT) and cues title / hub / field with quiet/full/voice stems

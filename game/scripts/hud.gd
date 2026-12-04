@@ -61,8 +61,24 @@ func _ready() -> void:
 	status.add_theme_color_override("font_outline_color", Color(0.1, 0.1, 0.12))
 	status.add_theme_constant_override("outline_size", 4)
 	add_child(status)
-	info.add_theme_color_override("font_outline_color", Color(0.1, 0.1, 0.12))
-	info.add_theme_constant_override("outline_size", 4)
+	# Art loop eval 05 MUST: the controls card must read on the bright hub sky AND on the white Pale, so it is
+	# light text with a dark outline on a soft dark plate everywhere (the scenes used to pick a colour per sky).
+	info.add_theme_color_override("font_color", Color(0.97, 0.95, 0.9))
+	info.add_theme_color_override("font_outline_color", Color(0.06, 0.06, 0.08))
+	info.add_theme_constant_override("outline_size", 5)
+	plate(info)
+
+## Soft dark backing plate behind a HUD label (drawn by the label itself, so it fades with it).
+static func plate(l: Label, alpha: float = 0.58) -> void:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.05, 0.05, 0.07, alpha)
+	sb.set_corner_radius_all(6)
+	sb.content_margin_left = 10.0
+	sb.content_margin_right = 12.0
+	sb.content_margin_top = 6.0
+	sb.content_margin_bottom = 7.0
+	l.add_theme_stylebox_override("normal", sb)
+	l.set_meta("plate", true)
 
 func _bar(color: Color, size: Vector2) -> ProgressBar:
 	var b := ProgressBar.new()

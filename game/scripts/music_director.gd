@@ -27,6 +27,10 @@ const FADE := 1.6            # seconds for a layer crossfade
 const CUE_FADE := 2.4        # seconds for a cue crossfade
 const COMBAT_RADIUS := 22.0
 const HOLD_SECONDS := 4.0
+## The stems are NOT in the main pack of exported builds (first-load budget): they ship as their own resource pack
+## next to it and are fetched after the engine has started (art loop iteration 6). The cue .json files stay in the
+## main pack, so bar lengths are known at once; the music simply starts when the pack has arrived.
+const PACK := "music.pck"
 const SCENE_CUES := {
 	"title": "title", "hub": "hub", "thistlecombe": "hub", "main": "field", "field": "field",
 	"saltgrass": "field", "belfry": "dungeon", "dungeon": "dungeon", "boss": "boss", "end": "end",
@@ -53,6 +57,11 @@ var _audio_clock := true
 var _last_raw := -1.0
 ## Seconds into the loop at which the last bar-synced change was applied (for tests / debugging).
 var last_switch_at := -1.0
+## "local" = stems are in res:// already (editor, tests) · "loading" · "ready" · "failed"
+var pack_state := "local"
+var _wanted := ""            # cue asked for while the pack was still on its way
+var _http: HTTPRequest = null
+var _pack_path := ""
 
 
 func _ready() -> void:
@@ -65,6 +74,47 @@ func _ready() -> void:
 		AudioServer.set_bus_send(i, "Master")
 	for c in CUES:
 		_load_meta(c)
+	_init_pack()
+
+
+func _init_pack() -> void:
+	if ResourceLoader.exists(DIR + "title_quiet.ogg"):
+		pack_state = "local"
+		return
+	if not OS.has_feature("web"):
+		var beside := OS.get_executable_path().get_base_dir().path_join(PACK)
+		pack_state = "ready" if FileAccess.file_exists(beside) and ProjectSettings.load_resource_pack(beside, false) else "failed"
+		return
+	pack_state = "loading"
+	var base := str(JavaScriptBridge.eval("window.location.href.split('?')[0].split('#')[0]", true))
+	base = base.substr(0, base.rfind("/") + 1)
+	_http = HTTPRequest.new()
+	_http.name = "PackFetch"
+	add_child(_http)
+	_http.request_completed.connect(_on_pack)
+	for path in ["/tmp/pale_" + PACK, "user://" + PACK]: # memory first: no need to keep 20 MB in IndexedDB
+		_pack_path = path
+		_http.download_file = path
+		if _http.request(base + PACK) == OK:
+			return
+	pack_state = "failed"
+	push_warning("Music: could not start the download of " + PACK)
+
+
+func _on_pack(result: int, code: int, _headers: PackedStringArray, _body: PackedByteArray) -> void:
+	_http.queue_free()
+	_http = null
+	if result != HTTPRequest.RESULT_SUCCESS or code != 200 or not ProjectSettings.load_resource_pack(_pack_path, false):
+		pack_state = "failed"
+		push_warning("Music: %s did not load (result %d, http %d)" % [PACK, result, code])
+		return
+	pack_state = "ready"
+	_streams.clear()
+	print("Music: pack loaded (%s)" % PACK)
+	if _wanted != "":
+		var c := _wanted
+		_wanted = ""
+		play(c)
 
 
 func _load_meta(c: String) -> Dictionary:
@@ -133,6 +183,9 @@ func play(c: String, l: String = "") -> void:
 	if l != "":
 		base_layer = l
 		layer = l
+	if pack_state == "loading": # start it when the stems have arrived (the last request wins)
+		_wanted = c
+		return
 	if c == cue and not _set.is_empty():
 		if l != "":
 			set_layer(l)

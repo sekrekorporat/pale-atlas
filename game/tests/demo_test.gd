@@ -23,6 +23,12 @@ func _ready() -> void:
 		ok = false; why += " hud-text"
 	if not info.text.contains("lantern flare"):
 		ok = false; why += " hud-controls"
+	# art loop 6 (eval 05 MUST 1): the controls hint must read on any sky: light text on a dark plate
+	var plate := info.get_theme_stylebox("normal") as StyleBoxFlat
+	if not info.has_meta("plate") or plate == null or plate.bg_color.a < 0.4 or plate.bg_color.get_luminance() > 0.2:
+		ok = false; why += " hud-plate"
+	if info.get_theme_color("font_color").get_luminance() < 0.7:
+		ok = false; why += " hud-text-dark"
 	print("demo inert, hud ok" if ok else "problems:" + why)
 	print("PASS" if ok else "FAIL")
 	get_tree().quit(0 if ok else 1)

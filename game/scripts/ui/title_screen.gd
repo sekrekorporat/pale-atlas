@@ -31,8 +31,13 @@ Rough Linen — colormass, Rico Cilliers
 Sky "Overcast Soil (Pure Sky)" — Jarod Guest, Sergej Majboroda
 
 MUSIC
-Composed in code for this game; rendered with FluidSynth (LGPL, tool only)
-and the soundfont FluidR3_GM by Frank Wen and contributors (MIT).
+Composed in code for this game and played by our own sampler
+from real recordings, all CC0:
+Orchestra "VSCO 2: Community Edition" — Versilian Studios / Sam Gossner
+Choir "Choir Full Octave wExample" — BaDoink (freesound.org)
+Men's voices "CRWDSing Uh Vowel Sung Near F 02" — ShangusBurger
+(Shane Vincent) (freesound.org)
+Solo voice "high note" — bevibeldesign (freesound.org)
 
 Full list with links: CREDITS.md in the project repository."""
 
