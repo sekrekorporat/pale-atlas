@@ -28,13 +28,17 @@ world") + eval 04 (32/50) MUST 1 and 2.
 - **Lock-on camera (eval 04 MUST 2)**: `Player.lock_pitch()` tips the camera up to the target's height (never below
   `LOCK_PITCH`), and when the arm is squeezed below 60 % the view shifts over Teo's shoulder (`LOCK_SHOULDER`).
   belfry_test locks the Moth from the stairwell mouth and inside the stairwell: on screen 100/100 frames.
+- **Second pass (b7bba81)**: the green has an inn (west), a blacksmith (south-east) and a stable (east) instead of
+  three repeats of the same cottage, a second stall type, sacks, a laid bonfire by the green, and a **windmill on the
+  north down** (`MILL_POS`, sails turned by `scripts/world/spinner.gd`, no collider, trees keep a sight line to it).
+  Washing is cloth now (`shaders/world_cloth.gdshader`, sways from the line). **Boss intro locks onto the Choir Moth
+  by itself** (`belfry.gd::_auto_lock`, once; Tab still unlocks); `tools/shot_web.py` skips Tab in `?qa=moth`.
 - Tests: new `tests/world_test.tscn` (set pieces present, nothing flat-coloured, grass off the cobbles, sky/sun/
   haze on, talk spots free, walk legs start -> Mirela -> west road clear, walls solid). npc_test's wall test no
   longer starts on the well.
 - HUD and quest log text in the hub are light with a dark outline (the sky is no longer white).
 - Not done / next: Saltgrass Downs and the Belfry still have their old look (World B and C: reuse `WorldKit`,
-  `world_terrain`, the grass MultiMesh and `_light`); the waypoint wedge; flat VFX; no chimney smoke, birds or
-  cloth movement on the washing; grass does not bend around Teo; the hub's first-load share (see iter_05/dev.md).
+  `world_terrain`, the grass MultiMesh and `_light`); the waypoint wedge; flat VFX; no chimney smoke or birds; grass does not bend around Teo; the hub's first-load share (see iter_05/dev.md).
 
 ## Session art04 — ART loop iteration 4, "The Pale-born" (4 Dec 10:33–11:30, developer run)
 Loop files: `/work/pale-atlas-ops/loop/iter_04/{plan,dev}.md`, web shots in `iter_04/shots/`, native close-ups in
