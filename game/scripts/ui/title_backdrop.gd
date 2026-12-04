@@ -25,7 +25,12 @@ const LAMP_RANGE := 12.0
 const SUN_YAW := 58.0
 const GLOW_LEVELS := [0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0]
 const STONE_LIFT := 1.4
-const GLASS_GLOW := 2.0
+const GLASS_GLOW := 3.0 # art15a A2.1: 2.0 left the web ring at sky + 0.034 (want >= + 0.08); with the halo below
+## art15a (spec 15 A2.1): a soft warm halo round the lantern (camera-facing additive sprite, radial falloff), the glow a
+## low-end web renderer does not make by itself: the 30 px ring round the flame was the glass alone, darker sky outside it.
+const HALO_SIZE := 1.25 # m, quad edge (the glass ball is 0.7 m across)
+const HALO_ALPHA := 0.30 # peak strength at the centre (additive)
+const HALO_COL := Color("#ffc98a")
 const GLOW_INTENSITY := 1.4 # art12 call: spec 0.9 left the ring at sky + 0.035
 const GLOW_BLOOM := 0.06 # art12 call (measured): 0.10 lifts the sky crop over 0.50, 0.03 leaves grass luma and stone short
 const SKY_ENERGY := 0.42 # art12 call: spec x0.75 measured 0.566 on the sky crop (want 0.40-0.50)
@@ -46,12 +51,23 @@ const FLAME_COL := Color(0.5, 0.28, 0.1)
 const FLAME_ENERGY := 3.2
 ## art13b (B3 (2)): embers big enough to resolve (0.06-0.10 m quads; 0.03 m drew 1 px dots). The spec asks for 16 live
 ## embers, but title_test (not side b's file) pins 24: kept at 24 this round, see side_b.md.
-const EMBER_Q := 0.08
+const EMBER_Q := 0.13 # art15a A2.2: 0.08 m drew 6-9 px dots that the haze grade washed out (0 blobs on the web frame)
 const EMBER_N := 24
-const EMBER_COL := Color(1.0, 0.45, 0.1)
+const EMBER_COL := Color(1.6, 0.6, 0.12) # art15a: an HDR orange (unshaded MIX), so the dusk grade keeps it orange
+## art15a A2.2: embers are born along a short column over the lantern (EMBER_COL_LO..HI m above the flame) and fade in,
+## instead of all at the flame: the web renderer runs the title in slow motion (under 8 fps every frame is capped at
+## 8 physics steps), and every ember on the round-14 web frame still sat inside the glass.
+const EMBER_COL_LO := 0.25
+const EMBER_COL_HI := 1.05
+## art15a (spec 15 A2.3): the far ground (beyond ~40 m) fogged to the haze colour drew a pale band under the hills,
+## lighter than the sky above it (web y 410-440, luma 0.65 vs sky 0.48). A fog-free overlay in the hill tone, its
+## alpha rising with the distance from the camera, turns hills + far ground into ONE dark line across the width.
+const FARLAND_R0 := 22.0 # native look render: 38..85 m left the band 7-37 px under the horizon at 0.52 (sky 0.37)
+const FARLAND_R1 := 45.0
+const FARLAND_A := 0.95
 ## art13b (B3 (3)): the far hills read as a darker band under the dusk sky (they were paler than it: fog x2.2 at 190-300 m
 ## lifts them to the haze colour). A flat, fog-free tone = a far ridge in the haze; HILL_LIFT raises them a little.
-const HILL_COL := Color("#5b625f")
+const HILL_COL := Color("#545b58") # art15a: was #5b625f (hills sky - 0.035 on the native render; #545b58 -> -0.065)
 const HILL_LIFT := 1.35
 ## Ground plane edge length (art11: 320). art13b: shorter, so below the horizon line the dark hills show instead of the
 ## far ground fogged to the haze colour (that pale band is what spec 13 B3 (3) measures at y 400-420).
@@ -59,6 +75,11 @@ const GROUND_SIZE := 320.0
 ## art13b: the title tree's crown without scene fog (the fog at 35 m turned it into a pale ghost lighter than the sky);
 ## CROWN_TINT is then the whole colour, picked by measurement to sit like a dusk tree in the haze.
 const CROWN_NO_FOG := false
+## art15a (spec 15 A2 "the crown must not be a pale ghost"): >= 0 = the crown takes its OWN fog instead of the scene's
+## (a shader copy writing FOG = (CROWN_FOG_COL, CROWN_OWN_FOG)): the scene haze (#a7a9a8, lighter than the dusk sky)
+## turned the crown into a pale ghost at sky + 0.06, and the fog-free crown read black / lime. -1 = scene fog.
+const CROWN_OWN_FOG := -1.0
+const CROWN_FOG_COL := Color("#6b706e")
 ## art13b (B3 (4)): the near tree's crown on its own copy of the leaf material, darker and greener than the shared
 ## kit tint (the fog greys it at 35 m).
 const CROWN_TINT := Color(0.42, 0.52, 0.34)
@@ -79,6 +100,8 @@ var _flame_mat: StandardMaterial3D
 var _hill_mat: StandardMaterial3D
 var _crown_mats: Array = []
 var _ember_mat: StandardMaterial3D
+var _halo_mat: StandardMaterial3D
+var _farland_mat: ShaderMaterial
 var lamp_energy := LAMP_ENERGY # dev/look_title variants change it
 var _stone_mats := []
 var _t := 0.0
@@ -104,6 +127,7 @@ func _make() -> void:
 	WorldKit.tree(self, "commontree_1", Vector3(-3, 0, -24), 200.0, 3.6, Color(0.58, 0.63, 0.52))
 	WorldKit.signpost(self, Vector3(3.5, 0, -5), -20.0, "Thistlecombe")
 	_hills()
+	_farland()
 	_sky()
 	cam = Camera3D.new()
 	cam.name = "TitleCamera"
@@ -225,7 +249,87 @@ func _stone() -> void:
 	lamp_light.shadow_enabled = false
 	add_child(lamp_light)
 	lamp_light.position = Vector3(0, LAMP_Y + 0.05, 0)
+	_halo(level)
 	_embers()
+
+## art15a A2.1: the lantern's halo (additive, unshaded, fog-free, camera-facing), drawn round the glass ball.
+func _halo(level: Node3D) -> void:
+	var q := QuadMesh.new()
+	q.size = Vector2(HALO_SIZE, HALO_SIZE)
+	var mi := MeshInstance3D.new()
+	mi.name = "LampHalo"
+	mi.mesh = q
+	var hm := StandardMaterial3D.new()
+	hm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	hm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	hm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	hm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	hm.disable_fog = true
+	hm.disable_receive_shadows = true
+	var g := GradientTexture2D.new()
+	g.width = 64
+	g.height = 64
+	g.fill = GradientTexture2D.FILL_RADIAL
+	g.fill_from = Vector2(0.5, 0.5)
+	g.fill_to = Vector2(0.5, 0.0)
+	var gr := Gradient.new()
+	gr.offsets = PackedFloat32Array([0.0, 0.45, 0.75, 1.0])
+	gr.colors = PackedColorArray([Color(1, 1, 1, 1), Color(1, 1, 1, 0.6), Color(1, 1, 1, 0.2), Color(1, 1, 1, 0)])
+	g.gradient = gr
+	hm.albedo_texture = g
+	hm.albedo_color = Color(HALO_COL, HALO_ALPHA)
+	_halo_mat = hm
+	mi.material_override = hm
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	level.add_child(mi)
+	mi.position = Vector3(0, LAMP_Y, 0)
+
+func set_halo(alpha: float) -> void:
+	if _halo_mat:
+		_halo_mat.albedo_color = Color(HALO_COL, alpha)
+
+## art15a A2.3: fog-free overlay on the far ground in the hill tone (see FARLAND_*).
+func _farland() -> void:
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(GROUND_SIZE, GROUND_SIZE)
+	var mi := MeshInstance3D.new()
+	mi.name = "FarLand"
+	mi.mesh = pm
+	var sh := Shader.new()
+	sh.code = """shader_type spatial;
+render_mode unshaded, fog_disabled, cull_disabled, blend_mix, depth_draw_never, shadows_disabled;
+uniform vec3 col : source_color = vec3(0.36, 0.38, 0.37);
+uniform vec2 eye = vec2(0.0);
+uniform float r0 = 38.0;
+uniform float r1 = 85.0;
+uniform float amax = 0.9;
+varying vec2 wxz;
+void vertex() { wxz = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz; }
+void fragment() {
+	ALBEDO = col;
+	ALPHA = amax * smoothstep(r0, r1, distance(wxz, eye));
+}
+"""
+	var m := ShaderMaterial.new()
+	m.shader = sh
+	m.set_shader_parameter("col", Vector3(HILL_COL.r, HILL_COL.g, HILL_COL.b))
+	m.set_shader_parameter("eye", Vector2(CAM_POS.x, CAM_POS.z))
+	m.set_shader_parameter("r0", FARLAND_R0)
+	m.set_shader_parameter("r1", FARLAND_R1)
+	m.set_shader_parameter("amax", FARLAND_A)
+	_farland_mat = m
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	mi.position = Vector3(0, 0.3, 0) # 0.3 m over the ground: no depth fight at 100 m, < 3 px of parallax out there
+
+func set_farland(r0: float, r1: float, a: float, col := Color(0, 0, 0, 0)) -> void:
+	if _farland_mat:
+		_farland_mat.set_shader_parameter("r0", r0)
+		_farland_mat.set_shader_parameter("r1", r1)
+		_farland_mat.set_shader_parameter("amax", a)
+		var c := HILL_COL if col.a == 0.0 else col
+		_farland_mat.set_shader_parameter("col", Vector3(c.r, c.g, c.b))
 
 ## spec 12 A8: the dark block cut by the bottom edge at ~(930, 650) px is the waystone's marker stone at 100 deg
 ## (SaltgrassSet._waystone, MarkerStones, 4.3 m out, 4.7 m from the camera). The markers are one merged mesh, so the
@@ -270,6 +374,27 @@ func _own_crown(t: Node3D) -> void:
 		(c as MeshInstance3D).material_override = dup
 		_crown_mats.append(dup)
 	set_crown_fog(not CROWN_NO_FOG)
+	if CROWN_OWN_FOG >= 0.0:
+		set_crown_own_fog(CROWN_OWN_FOG, CROWN_FOG_COL)
+
+## art15a: the crown's own fog amount + colour (see CROWN_OWN_FOG); amount < 0 = back to the scene fog.
+func set_crown_own_fog(amount: float, col: Color) -> void:
+	for m: ShaderMaterial in _crown_mats:
+		if not m.has_meta("fog_shader"):
+			m.set_meta("fog_shader", m.shader)
+		if not m.has_meta("ownfog_shader"):
+			var sh := Shader.new()
+			var code: String = (m.get_meta("fog_shader") as Shader).code
+			code = code.replace("shader_type spatial;", "shader_type spatial;\nuniform vec3 own_fog_col : source_color = vec3(0.5);\nuniform float own_fog = 0.0;")
+			code = code.replace("\tNORMAL = normalize(vn);\n}", "\tNORMAL = normalize(vn);\n\tFOG = vec4(own_fog_col, own_fog);\n}")
+			sh.code = code
+			m.set_meta("ownfog_shader", sh)
+		if amount < 0.0:
+			m.shader = m.get_meta("fog_shader")
+		else:
+			m.shader = m.get_meta("ownfog_shader")
+			m.set_shader_parameter("own_fog_col", Vector3(col.r, col.g, col.b))
+			m.set_shader_parameter("own_fog", amount)
 
 ## Crown with or without the scene fog (a copy of the foliage shader with fog_disabled; the shared shader is untouched).
 func set_crown_fog(on: bool) -> void:
@@ -291,6 +416,8 @@ func set_flame(col: Color, energy: float) -> void:
 func set_hill_color(col: Color) -> void:
 	if _hill_mat:
 		_hill_mat.albedo_color = col
+	if _farland_mat:
+		_farland_mat.set_shader_parameter("col", Vector3(col.r, col.g, col.b))
 
 func set_ground_size(sz: float) -> void:
 	var g := get_node_or_null("Ground") as MeshInstance3D
@@ -299,7 +426,11 @@ func set_ground_size(sz: float) -> void:
 
 func set_ember_color(col: Color) -> void:
 	if embers:
-		embers.color_ramp.colors = PackedColorArray([Color(col, 1.0), Color(col.darkened(0.15), 0.85), Color(col.darkened(0.4), 0.0)])
+		embers.color_ramp.colors = PackedColorArray([Color(col, 0.0), Color(col, 1.0), Color(col * 0.85, 0.85), Color(col * 0.6, 0.0)])
+
+func set_ember_size(q: float) -> void:
+	if embers and embers.mesh is QuadMesh:
+		(embers.mesh as QuadMesh).size = Vector2(q, q)
 
 func set_crown_tint(col: Color) -> void:
 	for m in _crown_mats:
@@ -333,10 +464,13 @@ func _embers() -> void:
 	embers.amount = EMBER_N
 	embers.lifetime = 3.5
 	embers.preprocess = 3.5 # already rising on the first frame
-	embers.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
-	embers.emission_sphere_radius = FLAME_R
+	# art15a A2.2: born along a short column over the lantern (see EMBER_COL_LO / HI), so the frame shows them spread
+	# up the sky at any sim time, and they fade in (ramp below) instead of popping.
+	embers.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	embers.emission_box_extents = Vector3(0.12, (EMBER_COL_HI - EMBER_COL_LO) * 0.5, 0.12)
+	embers.local_coords = true
 	embers.direction = Vector3.UP
-	embers.spread = 20.0
+	embers.spread = 28.0
 	embers.initial_velocity_min = 0.25
 	embers.initial_velocity_max = 0.45
 	embers.gravity = Vector3(0, 0.05, 0)
@@ -348,8 +482,8 @@ func _embers() -> void:
 	var ramp := Gradient.new()
 	# art13b: saturated orange drawn with normal alpha blending: additive embers over the grey dusk sky washed out to
 	# beige under the filmic curve + saturation 0.6 (native ember spots measured R - B < 0.12).
-	ramp.offsets = PackedFloat32Array([0.0, 0.7, 1.0])
-	ramp.colors = PackedColorArray([Color(EMBER_COL, 1.0), Color(EMBER_COL.darkened(0.15), 0.85), Color(EMBER_COL.darkened(0.4), 0.0)])
+	ramp.offsets = PackedFloat32Array([0.0, 0.08, 0.7, 1.0])
+	ramp.colors = PackedColorArray([Color(EMBER_COL, 0.0), Color(EMBER_COL, 1.0), Color(EMBER_COL * 0.85, 0.85), Color(EMBER_COL * 0.6, 0.0)])
 	embers.color_ramp = ramp
 	var em := StandardMaterial3D.new()
 	em.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -373,7 +507,7 @@ func _embers() -> void:
 	embers.material_override = em
 	embers.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(embers)
-	embers.position = Vector3(0, LAMP_Y + 0.1, 0)
+	embers.position = Vector3(0, LAMP_Y + (EMBER_COL_LO + EMBER_COL_HI) * 0.5, 0)
 
 ## spec 12 A5: three low hill silhouettes far behind, in the fog (flattened spheres, sunk into the plain).
 func _hills() -> void:

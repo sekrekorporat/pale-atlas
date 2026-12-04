@@ -13,6 +13,8 @@ extends Node
 #   energy of the lantern glass), strength (glow_strength).
 #   art13b: flame_col "#rrggbb" + flame (energy) through TitleBackdrop.set_flame, hill_col "#rrggbb", crown_tint "#rrggbb",
 #   crown_nofog (bool), ground_size (m), ember_col "#rrggbb".
+#   art15a: halo (peak alpha of the lantern halo), farland [r0, r1, alpha] (far-ground overlay, colour = hill_col),
+#   ember_q (ember quad size, m), crown_fog [amount, "#rrggbb"] (the crown's own fog instead of the scene's).
 const VSTEP := 4
 var out_dir := "/tmp"
 var out_name := "title_native"
@@ -152,7 +154,22 @@ func _apply(v: Dictionary) -> void:
 	if _bd().has_method("set_ember_color"):
 		_bd().call("set_ember_color", Color(v["ember_col"]) if v.has("ember_col") else _bd().get_script().get_script_constant_map().get("EMBER_COL", Color.ORANGE))
 	if _bd().has_method("set_crown_tint"):
-		_bd().call("set_crown_tint", Color(v["crown_tint"]) if v.has("crown_tint") else _bd().get_script().get_script_constant_map().get("CROWN_TINT", Color.WHITE))
+		var ct = v.get("crown_tint", _bd().get_script().get_script_constant_map().get("CROWN_TINT", Color.WHITE))
+		# art15a: "#rrggbb" or [r, g, b] (values over 1 for a fog-free crown under the dusk light)
+		_bd().call("set_crown_tint", Color(ct) if ct is String else (Color(ct[0], ct[1], ct[2]) if ct is Array else ct))
+	# art15a: halo strength, far-land overlay [r0, r1, alpha, "#col"?], ember quad size
+	if _bd().has_method("set_halo"):
+		_bd().call("set_halo", float(v.get("halo", _bd().get_script().get_script_constant_map().get("HALO_ALPHA", 0.0))))
+	if _bd().has_method("set_farland"):
+		var cm: Dictionary = _bd().get_script().get_script_constant_map()
+		var fa: Array = v.get("farland", [cm.get("FARLAND_R0", 38.0), cm.get("FARLAND_R1", 85.0), cm.get("FARLAND_A", 0.0)])
+		var fcol: Color = Color(v["hill_col"]) if v.has("hill_col") else cm.get("HILL_COL", Color.GRAY)
+		_bd().call("set_farland", float(fa[0]), float(fa[1]), float(fa[2]), fcol)
+	if _bd().has_method("set_crown_own_fog") and v.has("crown_fog"):
+		var cf: Array = v["crown_fog"] # [amount, "#rrggbb"]
+		_bd().call("set_crown_own_fog", float(cf[0]), Color(cf[1]) if cf.size() > 1 else Color("#6b706e"))
+	if _bd().has_method("set_ember_size"):
+		_bd().call("set_ember_size", float(v.get("ember_q", _bd().get_script().get_script_constant_map().get("EMBER_Q", 0.08))))
 	var gl := _bd().find_child("WaystoneLamp", true, false) as CSGSphere3D
 	if gl and base.has("glass_a"):
 		var gc: Color = gl.material.get("albedo_color")
