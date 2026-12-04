@@ -1,5 +1,27 @@
 # PALE ATLAS — handoff (newest session on top)
 
+## Parallel sprint par-hub (`phub`) — hub look tuning + draw-call pass (4 Dec 13:50–15:45, shipped as 8eff51a)
+Eval 05 SHOULD 4 + 5, Thistlecombe only. Full report: `/work/pale-atlas-ops/loop/parallel/phub.md`, shots in
+`/work/pale-atlas-ops/loop/parallel/phub/shots/`.
+- **Draw calls: start view 738 → 264 natively (web before: 752; web after: see the report).** `ThistlecombeSet.build()` now ends with
+  `WorldBatch.bake(set_root, 32)` (`scripts/world/world_batch.gd`): one mesh per material + 32 m cell, one
+  positions-only shadow mesh per cell, kit nodes keep their metas / groups / colliders / lights but lose their mesh
+  (meta `batched_surfaces`). Opt out with meta `no_batch` (mill sails, washing sheets, ground, veil); `batch_as` =
+  [material, Color] bakes a tint into vertex colours (all crowns + bushes share one leaf material). One orthogonal
+  shadow map instead of two splits; trees beyond 40 m and the ground do not cast. Set surfaces 583 → 240.
+  Compare any time: `tools/assets/look.sh <out> perf` (and with `PALE_NO_BATCH=1`).
+- **Look:** saturation 1.12 → 0.8, contrast 1.14 → 1.04, cooler thicker haze, weaker paler sun with softer shadows,
+  olive / sage / ochre tree and grass tints, cobbles at half size (`cobble_scale` 0.92), new solid leaf-clump card
+  (`tools/assets/make_leaf_card.py`) with fewer larger cards and a distance cut-off (`far_solid`), washing lines
+  with a sagging rope and one folded linen sheet mesh per line (dye per vertex).
+- World B gets the new crowns too (same `WorldKit.tree/bush`); it is NOT batched yet: `WorldBatch.bake(root)` at
+  the end of `SaltgrassSet` / `BelfrySet` builds should work the same way (mark moving / object-space things `no_batch`).
+- Not done: triangles did not drop (≈430 k at the start view, the cells are coarser than per-object culling);
+  the people are now the biggest share of hub draw calls (76 surfaces, drawn again in the shadow pass);
+  combat + moth clips: see the report (queued last, the shared queue was full all sprint).
+- Gotchas: anything added to `Village` after `build()` is not batched; `world_test` now checks batches and a
+  220-surface budget for the set; vertex colours are 8-bit, so tints baked with `batch_as` must stay ≤ 1.
+
 ## Session pchr — parallel sprint "par-chars", character polish (4 Dec 13:50–15:50, roadmap item 9 pulled forward)
 Report: `/work/pale-atlas-ops/loop/parallel/pchr.md` (done / not done / tri counts), shots in
 `/work/pale-atlas-ops/loop/parallel/pchr/shots/`. Later runs: do not redo what is marked done there.
