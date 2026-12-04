@@ -87,7 +87,14 @@ Still open: by-eye tuning on a real GPU (SwiftShader runs ~2 fps). Skeletal anim
         Teo is a rigged, dressed model whose animation follows the Player state (`tests/anim_test.tscn`, 34 checks);
         wickblade slung on his back and drawn on attack, courier lantern on his belt; clothes carry own tiling
         weave/leather detail maps; textures VRAM-compressed; glow on emissives.
-  - [ ] A2 Combat animation pass (swing clips frame-matched to the LIGHT/HEAVY windows, hit reactions, mesh afterimage).
+  - [x] A2 Combat animation pass (iteration 2, run art02): each swing clip starts late enough that its measured
+        blade contact (peak tip speed) lands 35 % into the LIGHT/HEAVY active window (windows untouched, speeds
+        ≤ 1.3×, re-measured by `tests/anim_test.tscn`); swing recovery clips; Jump_Start / Jump_Land; dodge = the
+        dive of `Roll` at 2× + a short tail; cast clip when standing, `Hit_Head` on hard knocks; dodge and perfect
+        evade leave afterimages of the real mesh (pooled ghosts, rim shader); blade trail ribbon; scabbard on the
+        back (tip above the knees), shorter blade; arms pulled in (`ADDUCT` in `build_anims.py`); Teo's younger
+        proportions (bone scales) and a real scarf with a verlet tail. Open: turn-in-place, directional hit
+        reactions, cast while running (needs layered animation), younger face texture (A3).
   - [ ] A3 Mirela + Thistlecombe folk as Humanoids (own recipes), talk/sit/idle clips.
   - [ ] A4–A6 Scenery: field, hub, Belfry with PBR materials and set dressing. [ ] A7 lighting/atmosphere/post.
   - [ ] A8 Enemies as models. [ ] A9 VFX + UI. [ ] A10 perf + polish + proof.

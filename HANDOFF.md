@@ -1,5 +1,40 @@
 # PALE ATLAS — handoff (newest session on top)
 
+## Session art02 — ART loop iteration 2, "Combat animation pass" (4 Dec 08:14–08:50, developer run)
+Loop files: `/work/pale-atlas-ops/loop/iter_02/{plan,dev}.md`, web shots in `iter_02/shots/`, native look shots in
+`iter_02/native/`. Answers eval 01 (28/50): MUST 1 + SHOULD 1–4, small part of SHOULD 5.
+- **Swing timing** (`player.gd`): `ATTACK_CLIPS[key] = [clip, speed, contact time in the clip]`.
+  `Player.attack_clip_start(key)` starts the clip at `contact − speed × (windup + 0.35 × active)`, so the fastest
+  blade frame lands inside the active window. LIGHT/HEAVY tables, dodge time and i-frames are unchanged. Contact
+  times are measured, not guessed: `Humanoid.blade_contact(h, clip, grip)` (peak tip speed), dev tool
+  `godot --headless --path game -s dev/contact_times.gd`. Re-measure when a clip, the grip or `MODEL_SCALE` changes;
+  `anim_test` fails if table and measurement drift apart or a contact leaves its window.
+  `Humanoid.play(..., then)` queues a follow-up clip (`Sword_Regular_A_Rec`, `_B_Rec`).
+- **Dodge**: `Roll` from 0.26 s at 2× (the dive) + 0.14 s tail that holds unless the player sprints on.
+  **Jump**: `Jump_Start` (from 0.3 s) → `Jump`; `Jump_Land` when touching down slower than 2.5 m/s.
+  **Cast**: `Spell_Simple_Shoot` only when standing (running cast needs an AnimationTree upper-body layer).
+  **Hit**: `Hit_Head` when knockback > 6, else `Hit_Chest`.
+- **Afterimage** `scripts/actors/afterimage.gd` (class Afterimage): pool of 6 ghost copies of the character scene,
+  bone poses copied at spawn, rim-lit alpha shader (not additive: additive vanished on the white Pale), amber on a
+  dodge, brighter and longer on a perfect evade. Ghosts have no sword or scarf.
+- **Blade trail** `scripts/actors/blade_trail.gd` (ImmediateMesh ribbon, 0.16 s life, fed in `_feed_trail`).
+- **Scabbard + shorter blade** (`wickblade.gd`: `BLADE` 0.88, `build_scabbard()`, `hand_xf()`); back slot is steeper
+  and higher: sheathed tip 0.68 m, knees 0.51 m. The scabbard stays on the back when the blade is drawn.
+- **Arms in**: `ADDUCT=0.65` in `tools/assets/build_all.sh` → idle 16° → 6°, jog 27° → 14°, sprint 29° → 17°.
+- **Teo reads younger**: `Player.PROPORTIONS` bone scales (head 1.07, clavicles 0.88 with the upper arms scaled
+  back), set by `Humanoid.set_proportions()`; clips key only rotations, so the scales persist (tested).
+  The ragged scarf shell is gone from the recipe; `scripts/actors/scarf.gd` (class Scarf) builds two neck wraps, a
+  knot and a 7-point verlet tail that collides with a capsule along the spine. Tunables at the top of the file.
+- **Field mood (small)**: `main.tscn` sky gradient cooler at the top, mild contrast (`adjustment_contrast` 1.06).
+- `tools/shot_web.py` now also saves `dodge.png` + `dodge2.png` (mid-dodge, afterimages). `game/dev/look.gd` has a
+  new 18-shot plan (swing contacts, roll, jump start/top/land, cast, front/back/side sheathed).
+- Tests: `tests/anim_test.tscn` grew from 34 to ~59 checks (contact in window for every swing, afterimage spawns
+  and fades, trail segments, scabbard, arms, proportions, scarf trails and hangs, jump start/land, cast, hit).
+- Shipped: main `b7908ef` (+ this docs commit), gh-pages `e88d945`, `index.pck` 30.0 MB (unchanged size).
+- **Not done / next**: turn-in-place; directional hit reactions; cast while moving; `Sword_Regular_C` and
+  `Sword_Attack` have no recovery clip; scarf tail can clip the scabbard; Teo's face texture is still the pack's
+  adult face (iteration 3 with Mirela + the folk); scenery/lighting are roadmap items 4–7.
+
 ## Session art01 — ART loop iteration 1, "Pipeline + Teo" (4 Dec 07:00–07:50, developer run; Parvez: "go AAA")
 Loop files: `/work/pale-atlas-ops/loop/` (LOOP.md, PLAN.md, state.json, iter_01/{plan,dev,eval}.md, shots/).
 - **Art bible** `docs/ART.md` (mood, palette with hex values, character rules, animation rules, guard-rails).
