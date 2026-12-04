@@ -111,6 +111,8 @@ func _process(_d: float) -> void:
 		return
 	var g := s[1] as GeometryInstance3D
 	if ph == 0:
+		if s[0] == "navepier":
+			bel.set_process(false) # belfry.gd's own TOP-view nave fade would ease the pier back toward its rule
 		# the HUD, area card and the typing dialogue line change between frames: hide every 2D layer
 		for c in get_tree().root.find_children("*", "CanvasLayer", true, false):
 			(c as CanvasLayer).visible = false
