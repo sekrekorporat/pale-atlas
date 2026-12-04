@@ -32,7 +32,10 @@ const BEDS := {
 ## Layer levels inside a bed (each file is mastered to the same loudness; layer b is the quieter second layer).
 const LAYER_DB := {"a": 0.0, "b": -6.0}
 const STINGERS := {"bell": "sting_bell.ogg", "shimmer": "sting_shimmer.ogg"}
-const STINGER_DB := {"bell": 0.0, "shimmer": -2.0}
+## Per-stinger trim (the files are mastered to -20 LUFS short-term max). Bell +4 dB (art13b): with the -6 dB Music dip
+## alone the bell still lost to boss_full in 9 of 12 strike points (median -0.4 LU over the 3 s after the strike);
+## +4 dB puts it over the ducked score at every point (min +0.2, median +3.6 LU; bell_bounce.py in side_b.md).
+const STINGER_DB := {"bell": 4.0, "shimmer": -2.0}
 ## Stingers that must cut through the score dip the Music bus: id -> [seconds, dB] (Music.duck_for; round 13: the bell
 ## sat ~4.6 LU under the boss cue at the phase change).
 const STINGER_DUCK := {"bell": [2.5, -6.0]}
