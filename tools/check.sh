@@ -17,7 +17,15 @@ if grep -E "SCRIPT ERROR|Parse Error|ERROR:" "$PALE_CHECK_DIR/smoke.log"; then e
 for t in "$ROOT"/game/tests/*.tscn; do
   [ -e "$t" ] || continue
   n="res://tests/$(basename "$t")"
-  out="$("$GODOT" --headless --path "$ROOT/game" "$n" --fixed-fps 60 --quit-after 4000 2>&1 || true)"
+  # A long test asks for more frames with a first-lines comment "## check-frames: N" in its .gd (art13: the boss
+  # pacing test plays two whole fights, ~26000 frames); everything else keeps the 4000-frame budget.
+  frames=4000
+  gd="${t%.tscn}.gd"
+  if [ -f "$gd" ]; then
+    f="$(head -5 "$gd" | sed -n 's/^## check-frames: *\([0-9][0-9]*\).*/\1/p' | head -1)"
+    [ -n "$f" ] && frames="$f"
+  fi
+  out="$("$GODOT" --headless --path "$ROOT/game" "$n" --fixed-fps 60 --quit-after "$frames" 2>&1 || true)"
   if echo "$out" | grep -E "SCRIPT ERROR|Parse Error|ERROR:|FAIL"; then echo "test $n FAILED"; exit 1; fi
   echo "$out" | grep -q "PASS" || { echo "test $n printed no PASS"; exit 1; }
   echo "ok $n"

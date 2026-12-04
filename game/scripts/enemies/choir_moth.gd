@@ -41,8 +41,42 @@ var _blink := 0.0
 ## Live shockwaves: {"mesh": MeshInstance3D, "r": float, "hit": bool}
 var waves: Array = []
 
+## art13 (spec 13 P1 = QA12-02 / QA11-05: he died 10–16 s into the fight, phase 1 ended inside the first stun).
+## Pacing: 600 hp = three pools of 200 (thresholds stay at 2/3 and 1/3). He can only be cut inside short HIT WINDOWS:
+## phase 1 = while stunned, phase 2 = RING_WINDOW s after each bell ring, phase 3 = DIVE_WINDOW s after a dive lands
+## (he crashes into the lane and stays down for that long). Each window takes at most CAP[phase] damage and can't push
+## him past the next phase threshold; the rest is refused ("guarded", half-strength flash). After a stun the lantern
+## glare bounces off him for STUN_IMMUNE s ("it is wary of the light"), so phase 1 takes four stuns.
+## While a window is open the hull glows WINDOW_TELL pink (the existing `tell` uniform), so the player SEES when to hit.
+## `pacing = false` restores the old always-open rules (tests that push phases by hand).
+const MAX_HP := 600.0
+const CAP := [0.0, 50.0, 35.0, 45.0]
+const STUN_IMMUNE := 4.0
+const RING_WINDOW := 2.0
+const DIVE_WINDOW := 1.5
+const WINDOW_TELL := 0.35
+## art13: the fight is ~6x longer than before, so each hit he lands costs Teo less (was glyph 9, ring 10; dive 12 kept)
+const GLYPH_DMG := 7.0
+const RING_DMG := 8.0
+const DIVE_CD_P3 := 3.0    # phase 3: seconds between getting up and the next dive (was 4.0)
+var pacing := true
+var _win := 0.0            # seconds left in a phase 2/3 hit window
+var _window_dmg := 0.0     # damage taken in the current window
+var _window_floor := 0.0   # hp may not fall below this inside the current window (no phase skip)
+var _guard_said := false   # "guarded" shown once per window (and once per closed gap)
+var _stun_immune := 0.0
+var _wary_cd := 0.0
+var _recover := 0.0        # phase 3: seconds he stays down where the dive landed
+var _applied := -1.0       # damage the last hit really did (for the floating number)
+## Fight log for tests / QA: counts of stuns, bell rings, phase-3 dive landings, refused hits; phase start times (t).
+var stuns := 0
+var rings := 0
+var dives_landed := 0
+var guarded := 0
+var phase_t := [0.0, 0.0, 0.0, 0.0]
+
 func _init() -> void:
-	max_hp = 240.0
+	max_hp = MAX_HP
 	display_name = "Cantor"
 	contact_damage = 12.0
 	move_speed = 7.0
@@ -321,6 +355,15 @@ func _process(delta: float) -> void:
 		stunned -= delta
 		if stunned <= 0.0 and phase == 1:
 			health.invulnerable = true
+			if pacing:
+				_stun_immune = STUN_IMMUNE
+				_guard_said = false
+	_stun_immune = maxf(_stun_immune - delta, 0.0)
+	if _win > 0.0:
+		_win -= delta
+		if _win <= 0.0 and pacing and phase >= 2:
+			health.invulnerable = true
+			_guard_said = false
 	_pose(delta)
 	_blink -= delta
 	if _blink <= 0.0 and eyes_shut < EYES:
@@ -452,13 +495,21 @@ func _do_dive(delta: float) -> void:
 		velocity = Vector3.ZERO # wind-up: hangs, pulses pink
 		return
 	_fly_to(_dive_target, 15.0)
-	if not _dive_hit and global_position.distance_to(player.global_position) < 1.8:
+	# art13: once the swoop has arrived it is a landing, not a second hit: end the dive there (phase 3 opens its window)
+	if phase >= 3 and pacing and global_position.distance_to(_dive_target) < 0.35:
+		dive = 0.0
+	if dive > 0.0 and not _dive_hit and global_position.distance_to(player.global_position) < 1.8:
 		_dive_hit = true
 		var hb := player.get("hurtbox") as Hurtbox
 		if hb:
 			hb.take_hit(contact_damage, flat_dir_to(player.global_position) * 8.0, self, 2)
 	if dive <= 0.0:
-		dive_cd = 5.0 if phase == 1 else 4.0
+		dive_cd = 5.0 if phase == 1 else (DIVE_CD_P3 if phase >= 3 and pacing else 4.0)
+		if phase >= 3:
+			dives_landed += 1
+			if pacing:
+				_recover = DIVE_WINDOW
+				_open_window(DIVE_WINDOW)
 
 func _phase2(delta: float) -> void:
 	_fly_to(center + Vector3(0, 0.9, 0), 6.0)
@@ -475,6 +526,11 @@ func _phase2(delta: float) -> void:
 			_fire(Vector3(cos(spiral_a), 0, sin(spiral_a)), GlyphShot.DARK, 5.0, global_position + Vector3(0, 1.1, 0))
 
 func _phase3(delta: float) -> void:
+	if _recover > 0.0: # art13: down in the lane where the dive landed = the phase-3 hit window
+		_recover -= delta
+		velocity = Vector3.ZERO
+		global_position.z = lane_z
+		return
 	if dive > 0.0:
 		_do_dive(delta)
 		global_position.z = lane_z
@@ -500,7 +556,7 @@ func _fan(n: int, step_deg: float, kind: int, spread_axis: Vector3) -> void:
 		_fire(d, kind, 7.0, from + d * 1.0)
 
 func _fire(dir: Vector3, kind: int, speed: float, pos: Vector3) -> void:
-	GlyphShot.spawn(get_parent(), pos, dir, kind, speed, 9.0)
+	GlyphShot.spawn(get_parent(), pos, dir, kind, speed, GLYPH_DMG)
 
 ## Phase 2: one bell strike = one shockwave ring rolling out across the floor from the centre.
 func ring_bell() -> void:
@@ -516,6 +572,9 @@ func ring_bell() -> void:
 	get_parent().add_child(m)
 	m.global_position = Vector3(center.x, center.y + 0.15, center.z)
 	waves.append({"mesh": m, "r": 1.0, "hit": false})
+	rings += 1
+	if pacing and phase == 2:
+		_open_window(RING_WINDOW)
 	Fx.text(get_parent(), global_position + Vector3(0, 3.0, 0), "DOOOM", Color(0.95, 0.9, 0.75))
 
 func _update_waves(delta: float) -> void:
@@ -537,26 +596,85 @@ func _update_waves(delta: float) -> void:
 				w["hit"] = true
 				var hb := player.get("hurtbox") as Hurtbox
 				if hb:
-					hb.take_hit(10.0, flat.normalized() * 6.0, self, 2)
+					hb.take_hit(RING_DMG, flat.normalized() * 6.0, self, 2)
 
 # ---------- phases ----------
 var _hint_cd := 0.0
 
 func _on_evaded(source: Node) -> void:
 	if phase == 1 and source is EmberShot and stunned <= 0.0:
+		if _stun_immune > 0.0:
+			# art13: the glare just after a stun bounces off him
+			if t > _wary_cd:
+				_wary_cd = t + 1.5
+				Fx.text(get_parent(), global_position + Vector3(0, 2.4, 0), "it is wary of the light", Color(1, 0.85, 0.6))
+			(source as EmberShot)._end()
+			return
 		stun()
 		(source as EmberShot)._end()
-	elif phase == 1 and source is Player and t > _hint_cd:
-		_hint_cd = t + 4.0 # tutorial nudge: the blade can't reach it, the lantern can
-		Fx.text(get_parent(), global_position + Vector3(0, 2.4, 0), "out of reach: flare the lantern (ember)", Color(1, 0.85, 0.6))
+	elif phase == 1 and source is Player and stunned <= 0.0:
+		if t > _hint_cd:
+			_hint_cd = t + 4.0 # tutorial nudge: the blade can't reach it, the lantern can (art13: names the key)
+			Fx.text(get_parent(), global_position + Vector3(0, 2.4, 0), "out of reach: flare the lantern (E)", Color(1, 0.85, 0.6))
+	elif pacing:
+		# art13: a refused hit (window spent, or between windows in phase 2/3): half-strength flash + "guarded" once
+		guarded += 1
+		_flash = maxf(_flash, 0.125)
+		if not _guard_said:
+			_guard_said = true
+			Fx.text(get_parent(), global_position + Vector3(0, 2.4, 0), "guarded", Color(0.9, 0.88, 0.8))
+		if source is EmberShot:
+			(source as EmberShot)._end()
 
 func stun() -> void:
 	stunned = STUN_TIME
 	dive = 0.0
+	stuns += 1
 	health.invulnerable = false
+	if pacing:
+		_open_window(0.0)
 	Fx.text(get_parent(), global_position + Vector3(0, 2.4, 0), "stunned", Color(1, 0.8, 0.45))
 
-func _on_damaged(_amount: float, _source: Node) -> void:
+## art13: a hit window opens (phase 1: the stun; 2: a bell ring; 3: a dive landing). `secs` > 0 = timed (phase 2/3).
+func _open_window(secs: float) -> void:
+	_window_dmg = 0.0
+	_guard_said = false
+	_window_floor = health.max_hp * (2.0 / 3.0 if phase == 1 else (1.0 / 3.0 if phase == 2 else 0.0))
+	_win = secs
+	health.invulnerable = false
+
+func is_window_open() -> bool:
+	return pacing and not health.invulnerable and ((phase == 1 and stunned > 0.0) or _win > 0.0)
+
+## Telegraph (1.0) beats the hit-window glow (WINDOW_TELL); otherwise no pink.
+func tell_amount() -> float:
+	if _tell > 0.0:
+		return 1.0
+	return WINDOW_TELL if is_window_open() else 0.0
+
+func _on_hit(amount: float, kb: Vector3, source: Node) -> void:
+	var shown := _applied if _applied >= 0.0 else amount
+	_applied = -1.0
+	super(shown, kb, source)
+
+func _on_damaged(amount: float, _source: Node) -> void:
+	if pacing:
+		# art13: clamp to the window cap and the phase floor; refund the rest (Health already took `amount`)
+		var before := health.hp + amount
+		var take := minf(amount, maxf(CAP[clampi(phase, 1, 3)] - _window_dmg, 0.0))
+		var new_hp := maxf(before - take, _window_floor)
+		take = before - new_hp
+		health.hp = new_hp
+		_window_dmg += take
+		_applied = take
+		if take < amount - 0.01:
+			guarded += 1
+			_flash = maxf(_flash, 0.125)
+			if not _guard_said:
+				_guard_said = true
+				Fx.text(get_parent(), global_position + Vector3(0, 2.8, 0), "guarded", Color(0.9, 0.88, 0.8))
+		if new_hp > 0.0 and (_window_dmg >= CAP[clampi(phase, 1, 3)] - 0.01 or new_hp <= _window_floor + 0.01):
+			health.invulnerable = true # window spent: the rest of it is "guarded"
 	var f := health.hp / health.max_hp
 	# its eyes shut for good as it weakens: an in-world health read (the last one closes when it dies)
 	var shut := clampi(int((1.0 - f) * EYES), 0, EYES - 1 if f > 0.0 else EYES)
@@ -564,9 +682,9 @@ func _on_damaged(_amount: float, _source: Node) -> void:
 		eye_open[eye_order[eyes_shut]] = 0.0
 		eyes_shut += 1
 	_push_eyes()
-	if phase == 1 and f <= 2.0 / 3.0:
+	if phase == 1 and health.hp <= health.max_hp * 2.0 / 3.0 + 0.01:
 		set_phase(2)
-	elif phase == 2 and f <= 1.0 / 3.0:
+	elif phase == 2 and health.hp <= health.max_hp / 3.0 + 0.01:
 		set_phase(3)
 
 func set_phase(p: int) -> void:
@@ -576,7 +694,15 @@ func set_phase(p: int) -> void:
 	dive_cd = 4.0
 	beat = 1.5
 	ring_cd = 1.5
-	health.invulnerable = false
+	# art13: phases 2/3 open only in their hit windows (pacing); old rule = always open
+	_win = 0.0
+	_recover = 0.0
+	_stun_immune = 0.0
+	_window_dmg = 0.0
+	_guard_said = false
+	health.invulnerable = pacing
+	if p >= 0 and p < phase_t.size():
+		phase_t[p] = t
 	var label: String = ["", "", "it takes the bell", "the floor gives"][clampi(p, 0, 3)]
 	Fx.text(get_parent(), global_position + Vector3(0, 2.6, 0), label, Color(0.95, 0.9, 0.8))
 	phase_changed.emit(p)

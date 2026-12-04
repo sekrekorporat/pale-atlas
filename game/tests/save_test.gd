@@ -51,7 +51,10 @@ func _ready() -> void:
 	# QA11-03: a scene that is not a String (or is gone) falls back to the hub instead of a script error.
 	for c: Array in [["null scene", "{\"scene\": null, \"flags\": {\"has_lantern\": true}}"],
 			["int scene", "{\"scene\": 42, \"flags\": {\"has_lantern\": true}}"],
-			["missing scene file", "{\"scene\": \"res://scenes/nope.tscn\", \"flags\": {\"has_lantern\": true}}"]]:
+			["missing scene file", "{\"scene\": \"res://scenes/nope.tscn\", \"flags\": {\"has_lantern\": true}}"],
+			# art13 (QA12-04): a save on the title made Continue reload the title forever
+			["title scene", "{\"scene\": \"res://scenes/title.tscn\", \"flags\": {\"has_lantern\": true}}"],
+			["test scene", "{\"scene\": \"res://tests/save_test.tscn\", \"flags\": {\"has_lantern\": true}}"]]:
 		_clean()
 		_put(c[1])
 		check("%s: still a save (Continue offered)" % c[0], Save.has_save())

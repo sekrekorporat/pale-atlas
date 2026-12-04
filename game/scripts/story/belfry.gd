@@ -67,8 +67,10 @@ var _said := {}
 var _flash: ColorRect
 var _teo_key: OmniLight3D
 const STAIR_NEAR := 2.0     # art12 P3a: stair-head walls thin to 0.6 while the camera is this close to their box
+const NEAR_FADE_R := 3.0    # art13 P3: during the fight EVERY cam_fade node thins to 0.6 within this of the camera (the
+                            # west stair tower filled the left third of the round-12 fight.png)
 const TEO_KEY_POS := Vector3(0, 1.5, 0.5)
-const TEO_KEY_ENERGY := 0.9
+const TEO_KEY_ENERGY := 1.3 # art13 P3 (was 0.9: Teo 0.295 on the round-12 web fight.png, target 0.33–0.40)
 
 func _ready() -> void:
 	_build_world()
@@ -280,8 +282,13 @@ func _build_camera_walls() -> void:
 	body.name = "CameraWalls"
 	body.collision_layer = Layers.bit(Layers.CAMERA_WALL)
 	body.collision_mask = 0
-	for w in [[Vector3(-11.2, 5.5, 0), Vector3(0.5, 12, 20.9)], [Vector3(11.2, 5.5, 0), Vector3(0.5, 12, 20.9)],
-			[Vector3(0, 5.5, -10.2), Vector3(22.9, 12, 0.5)], [Vector3(0, 5.5, 10.2), Vector3(22.9, 12, 0.5)]]:
+	# art13 (QA12-05 MAJOR, QA's tested numbers): on the parapet line the slabs sat 0.3-0.65 m behind Teo's back, so
+	# with his back to a wall the arm collapsed to 0.1-0.4 m and the near-hide culled him. Now 2 m further out (arm
+	# 2.1-2.2 m at the parapets, 2.9-3.1 m in the corners); the south slab is split round the stair mouth (|x| < 1.6)
+	# so the stair-head camera keeps its 5 m. A lens out over the drop is handled by the fade rule (box holds camera).
+	for w in [[Vector3(-13.2, 5.5, 0), Vector3(0.5, 12, 24.9)], [Vector3(13.2, 5.5, 0), Vector3(0.5, 12, 24.9)],
+			[Vector3(0, 5.5, -12.2), Vector3(26.9, 12, 0.5)],
+			[Vector3(-7.525, 5.5, 12.2), Vector3(11.85, 12, 0.5)], [Vector3(7.525, 5.5, 12.2), Vector3(11.85, 12, 0.5)]]:
 		var cs := CollisionShape3D.new()
 		var bs := BoxShape3D.new()
 		bs.size = w[1]
@@ -509,6 +516,20 @@ func start_boss() -> void:
 	BelfrySet.boss_light(self)
 	_fight_camera(true)
 	say("boss")
+	# art13 (QA12-03 / QA11-06): the Cantor waits while his intro line is on screen: released when the dialogue box
+	# closes or after INTRO_HOLD s, whichever comes first. (Spec 13 said 2.5 s; the line itself stays up ~6.5 s when
+	# nobody presses F (1.7 s typing + 4.8 s hold), so 2.5 s let him attack under it: the cap is only a safety net.)
+	moth.hold = true
+	var box := get_tree().get_first_node_in_group("dialogue_box") as DialogueBox
+	if box and box.panel.visible:
+		box.finished.connect(_release_intro, CONNECT_ONE_SHOT)
+	get_tree().create_timer(INTRO_HOLD).timeout.connect(_release_intro)
+
+const INTRO_HOLD := 7.0
+
+func _release_intro() -> void:
+	if is_instance_valid(moth) and not collapsed:
+		moth.hold = false
 
 func _on_moth_phase(p: int) -> void:
 	if p == 3:
@@ -618,6 +639,7 @@ func _process(_delta: float) -> void:
 	if player == null:
 		return
 	update_pier_fade(_delta)
+	update_nave_fade(_delta)
 	var u := nearest_use() if end_card == null else ""
 	prompt.visible = u != "" and not _dialogue_busy()
 	prompt.text = "[F]  pick up the satchel" if u == "satchel" else "[F]  light the brazier (%s)" % (MARKS[int(u.substr(7))] if u.begins_with("brazier") else "")
@@ -654,6 +676,38 @@ func update_pier_fade(delta: float, cam_pos = null) -> void:
 
 var _any_faded := false
 
+## art13 (spec 13 P4 = QA11-11): in the nave's top-down view a wall pier (NavePier0..8, belfry_set.gd) whose world AABB
+## grown by 0.3 m crosses camera -> Teo (+1.2 m chest, +0.4 m knees) goes to CamFade 0.8 in 0.15 s; back to 0 (= the
+## original material) when clear or when the view is not TOP. Colliders stay. `cam_pos` lets tests drive it.
+var _nave_faded := false
+
+func update_nave_fade(delta: float, cam_pos = null) -> void:
+	var top := player != null and player.cam_mode == CameraZone.Mode.TOP
+	if not top and not _nave_faded:
+		return
+	var cp = cam_pos
+	if top and not (cp is Vector3):
+		var cam := get_viewport().get_camera_3d()
+		if cam != null:
+			cp = cam.global_position
+	var any := false
+	for n in get_tree().get_nodes_in_group("nave_pier"):
+		var gi := n as GeometryInstance3D
+		if gi == null or not gi.is_inside_tree() or not is_ancestor_of(gi):
+			continue
+		var goal := 0.0
+		if top and cp is Vector3:
+			var grown: AABB = (gi.global_transform * gi.get_aabb()).grow(0.3)
+			for h in [1.2, 0.4]:
+				if grown.intersects_segment(cp, player.global_position + Vector3(0, h, 0)) != null:
+					goal = 0.8
+					break
+		if goal > 0.0 or CamFade.current(gi) > 0.0:
+			CamFade.ease_to(gi, goal, delta)
+		if CamFade.current(gi) > 0.0:
+			any = true
+	_nave_faded = any
+
 func _update_fades(delta: float, cp) -> void:
 	var targets: Array[Vector3] = []
 	if cp is Vector3:
@@ -664,7 +718,7 @@ func _update_fades(delta: float, cp) -> void:
 	var any := false
 	for n in get_tree().get_nodes_in_group("cam_fade"):
 		var gi := n as GeometryInstance3D
-		if gi == null or not gi.is_inside_tree() or not is_ancestor_of(gi):
+		if gi == null or not gi.is_inside_tree() or not is_ancestor_of(gi) or gi.is_in_group("nave_pier"):
 			continue
 		var goal := 0.0
 		if cp is Vector3:
@@ -677,7 +731,8 @@ func _update_fades(delta: float, cp) -> void:
 					if grown.intersects_segment(cp, t) != null:
 						goal = 0.8
 						break
-			if goal < 0.6 and gi.has_meta("near_fade") and box.grow(float(gi.get_meta("near_fade"))).has_point(cp):
+			var near_r := maxf(NEAR_FADE_R, float(gi.get_meta("near_fade", 0.0)))
+			if goal < 0.6 and box.grow(near_r).has_point(cp):
 				goal = 0.6
 		CamFade.ease_to(gi, goal, delta)
 		if CamFade.current(gi) > 0.0:

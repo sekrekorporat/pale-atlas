@@ -120,14 +120,20 @@ static func dress(belfry: Node3D) -> void:
 				SaltgrassSet.add_box(st, SaltgrassSet.xf(top + off, rng.randf_range(-1.5, 1.5)), Vector3(cl if along_x else 0.58, hh, 0.58 if along_x else cl))
 			at += cl
 	# --- wall piers down both sides of the nave, broken at different heights (solid), drums fallen from them.
+	# art13 (spec 13 P4 = QA11-11): each pier is its own mesh (NavePier0..8, group nave_pier) so belfry.gd can fade the
+	# one hiding Teo from the top-down camera. Same rng calls in the same order as before: the layout is unchanged.
+	var pier_st: Array[SurfaceTool] = []
 	for p in [[-7.55, -0.6, 4.6], [-7.55, -5.2, 2.2], [-7.55, -9.6, 5.2], [-7.55, -14.0, 1.3], [-7.55, -18.6, 3.9],
 			[7.55, -0.6, 3.2], [7.55, -4.6, 5.0], [7.55, -14.4, 2.6], [7.55, -18.6, 4.8]]:
+		var ps := SurfaceTool.new()
+		ps.begin(Mesh.PRIMITIVE_TRIANGLES)
+		pier_st.append(ps)
 		var base := Vector3(p[0], 0, p[1])
-		SaltgrassSet.add_box(st, SaltgrassSet.xf(base + Vector3(0, 0.2, 0)), Vector3(1.15, 0.4, 1.15))
+		SaltgrassSet.add_box(ps, SaltgrassSet.xf(base + Vector3(0, 0.2, 0)), Vector3(1.15, 0.4, 1.15))
 		var y := 0.4
 		while y < p[2]:
 			var dh := minf(rng.randf_range(0.7, 1.1), p[2] - y)
-			_drum(st, Transform3D(Basis(Vector3.UP, rng.randf() * TAU), base + Vector3(rng.randf_range(-0.02, 0.02), y + dh * 0.5, rng.randf_range(-0.02, 0.02))), 0.44, dh)
+			_drum(ps, Transform3D(Basis(Vector3.UP, rng.randf() * TAU), base + Vector3(rng.randf_range(-0.02, 0.02), y + dh * 0.5, rng.randf_range(-0.02, 0.02))), 0.44, dh)
 			y += dh
 		_solid(root, base + Vector3(0, 2.0, 0), Vector3(1.0, 4.0, 1.0))
 	for d in [[Vector3(-6.2, 0.4, -12.6), 0.3], [Vector3(6.3, 0.4, -12.4), 1.1], [Vector3(-6.4, 0.4, -7.0), 2.0], [Vector3(2.6, 0.4, -18.9), 0.7]]:
@@ -180,6 +186,10 @@ static func dress(belfry: Node3D) -> void:
 	for sx in [-1.0, 1.0]:
 		SaltgrassSet.add_box(st, SaltgrassSet.xf(Vector3(sx * 2.7, 0.7, 6.4), rng.randf_range(-5, 5)), Vector3(0.9, 1.4 + sx * 0.3, 0.9))
 	var mesh_wall := SaltgrassSet.commit(root, st, wall, "Masonry")
+	for i in pier_st.size():
+		var pm_i := SaltgrassSet.commit(root, pier_st[i], wall, "NavePier%d" % i)
+		pm_i.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		pm_i.add_to_group("nave_pier")
 	var mesh_rb := SaltgrassSet.commit(root, rb, mossy, "Rubble")
 	SaltgrassSet.commit(root, wd, wood, "Timber")
 	mesh_wall.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON

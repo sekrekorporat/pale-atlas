@@ -6,6 +6,8 @@ extends Node
 
 var fails: Array[String] = []
 
+const CHAMBER_C := Vector3(0, 0, -33) # belfry.gd CHAMBER
+
 func check(name: String, ok: bool) -> void:
 	print(("ok   " if ok else "FAIL ") + name)
 	if not ok:
@@ -31,6 +33,22 @@ func _ready() -> void:
 	player.global_position = Vector3(0, 1, -8)
 	await frames(50)
 	check("top-down camera in the nave", player.camera_mode_name() == "top")
+	# art13 (spec 13 P4 = QA11-11): a nave wall pier between the TOP camera and Teo fades to 0.8; clear, it is solid.
+	var np5 := bel.find_child("NavePier5", true, false) as GeometryInstance3D
+	check("nave piers are their own meshes (NavePier0..8, group nave_pier: %d)" % get_tree().get_nodes_in_group("nave_pier").size(), np5 != null and get_tree().get_nodes_in_group("nave_pier").size() >= 6)
+	if np5:
+		var keep := player.global_position
+		player.global_position = Vector3(7.6, 0.9, -1.5)
+		var pc: Vector3 = (np5.global_transform * np5.get_aabb()).get_center()
+		var chest := player.global_position + Vector3(0, 1.2, 0)
+		var ncam := pc + (pc - chest).normalized() * 6.0
+		for i in 20:
+			bel.update_nave_fade(1.0 / 60.0, ncam)
+		check("nave pier between the TOP camera and Teo fades (CamFade %.2f)" % CamFade.current(np5), CamFade.current(np5) >= 0.7 and not CamFade.on_original(np5))
+		for i in 20:
+			bel.update_nave_fade(1.0 / 60.0, player.global_position + Vector3(0, 12, 0))
+		check("nave pier solid again when clear (CamFade %.2f)" % CamFade.current(np5), CamFade.current(np5) == 0.0 and CamFade.on_original(np5))
+		player.global_position = keep
 	check("3 braziers", bel.braziers.size() == 3)
 	# satchel before draining
 	bel.pick_up_satchel()
@@ -59,6 +77,8 @@ func _ready() -> void:
 	check("boss wakes in the chamber", bel.boss_started and is_instance_valid(bel.moth))
 	var moth: ChoirMoth = bel.moth
 	check("moth in boss group", moth.is_in_group("boss"))
+	# art13 (QA12-03): he waits while his intro line is on screen (released when it closes or after 2.5 s)
+	check("the Cantor holds during his intro line", moth.hold and bel._dialogue_busy())
 	# art09 (Parvez msg 36992 "not a moth"): the boss is the Cantor; nothing the player reads at the intro says moth.
 	check("boss is called Cantor", moth.display_name == "Cantor")
 	var moth_text := ""
@@ -126,13 +146,30 @@ func _ready() -> void:
 		for i in 4:
 			bel.update_pier_fade(0.1, Vector3(1.8 + 0.3 + 1.5, 1.5, -22.0))
 		check("stair wall thins to 0.6 with the camera 1.5 m away (CamFade %.2f)" % CamFade.current(east), CamFade.current(east) >= 0.55)
+	# art13 (spec 13 P3): during the fight EVERY cam_fade node thins to 0.6 with the camera within 3.0 m of it
+	# (round 12's fight.png: the west stair tower filled the left third). A tower corner, camera 2.5 m off its side.
+	var tower := bel.find_child("TowerStone0", true, false) as GeometryInstance3D
+	if tower:
+		var tb: AABB = tower.global_transform * tower.get_aabb()
+		var tc := tb.get_center()
+		var out := Vector3(tc.x - CHAMBER_C.x, 0, tc.z - CHAMBER_C.z).normalized()
+		var tcam := tc + out * (maxf(tb.size.x, tb.size.z) * 0.5 + 2.5) + Vector3(0, 0.5, 0)
+		for i in 4:
+			bel.update_pier_fade(0.1, tcam)
+		check("tower corner thins to 0.6 with the camera 2.5 m away (CamFade %.2f)" % CamFade.current(tower), CamFade.current(tower) >= 0.55)
+		for i in 4:
+			bel.update_pier_fade(0.1, CHAMBER_C + Vector3(0, 30, 0))
+	else:
+		check("TowerStone0 exists", false)
 	# art12 (spec 12 P2): the fade is drawn by the material now (QA11-01: GeometryInstance3D.transparency is not drawn
 	# by the Compatibility renderer). No fader uses the instance property; every cam_fade node has a fade copy; each one
 	# reaches >= 0.7 within 0.3 s when it stands between the camera and the Cantor and is back on its own material
 	# within 0.3 s once the camera is clear.
 	var faders: Array[GeometryInstance3D] = []
 	for n in get_tree().get_nodes_in_group("cam_fade"):
-		if n is GeometryInstance3D and bel.is_ancestor_of(n):
+		# art13: nave piers join group cam_fade when CamFade registers them, but belfry.gd fades them by the TOP-view rule
+		# (update_nave_fade, checked above), not by the boss-camera rule
+		if n is GeometryInstance3D and bel.is_ancestor_of(n) and not n.is_in_group("nave_pier"):
 			faders.append(n as GeometryInstance3D)
 	var names := []
 	for g in faders:
@@ -155,8 +192,11 @@ func _ready() -> void:
 			bel.update_pier_fade(0.1, cam)
 		if CamFade.current(g) < 0.7 or CamFade.on_original(g):
 			never.append("%s %.2f" % [g.name, CamFade.current(g)])
+		# art13: clear = 6 m past the Cantor on the line from the fader (the camera AT the Cantor was within the 3.0 m
+		# near-fade radius of the piers/posts beside him)
+		var clear := tgt + (tgt - c).normalized() * 6.0
 		for i in 3:
-			bel.update_pier_fade(0.1, tgt)
+			bel.update_pier_fade(0.1, clear)
 		if CamFade.current(g) != 0.0 or not CamFade.on_original(g):
 			stuck.append("%s %.2f" % [g.name, CamFade.current(g)])
 	check("every fader has a fade copy (%s)" % str(no_copy), no_copy.is_empty())
@@ -182,6 +222,8 @@ func _ready() -> void:
 		if not is_instance_valid(player.lock_target):
 			player.toggle_lock()
 		var worst := Vector2.ZERO
+		var arm_min := 99.0
+		var hid := false
 		for i in 60:
 			await frames(1)
 			player.global_position = C + edge[1]
@@ -190,7 +232,12 @@ func _ready() -> void:
 			if i >= 30:
 				var cp := player.view_cam.global_position - C
 				worst = Vector2(maxf(worst.x, absf(cp.x)), maxf(worst.y, absf(cp.z)))
-		check("lock-on, Teo 0.5 m from the %s parapet: camera stays over the deck (|x| %.2f <= 11.0, |z| %.2f <= 10.0)" % [edge[0], worst.x, worst.y], worst.x <= 11.0 and worst.y <= 10.0)
+				arm_min = minf(arm_min, player.view_cam.global_position.distance_to(player.head_point()))
+				hid = hid or player.near_hidden
+		# art13 (QA12-05): the camera walls stand 2 m out, so the lens may hang up to ~2 m past the parapet (13.0 / 12.0)
+		# but never collapses into Teo's back
+		check("lock-on, Teo 0.5 m from the %s parapet: camera near the deck (|x| %.2f <= 13.0, |z| %.2f <= 12.0)" % [edge[0], worst.x, worst.y], worst.x <= 13.0 and worst.y <= 12.0)
+		check("lock-on at the %s parapet: camera >= 1.5 m from Teo's head (%.2f) and Teo drawn (QA12-05)" % [edge[0], arm_min], arm_min >= 1.5 and not hid)
 	moth.global_position = mpos
 	moth.hold = false
 	# art12 (QA11-07): the north parapet has no gap: a ray at knee height from the deck northwards hits something
@@ -237,6 +284,13 @@ func _ready() -> void:
 	check("stunned: hits land", moth.hurtbox.take_hit(20.0, Vector3.ZERO, player, 1) and moth.health.hp < hp0)
 	await frames(30)
 	check("stunned moth drops low", moth.global_position.y < bel.CHAMBER.y + 2.0)
+	# art13 (spec 13 P1): one stun takes at most 50 damage and never skips a phase; the rest is "guarded"
+	moth.health.hurt(200.0, player)
+	check("per-stun cap: one stun takes at most 50 (hp %.0f of %.0f)" % [moth.health.hp, moth.health.max_hp], moth.health.max_hp == 600.0 and absf(moth.health.hp - 550.0) < 0.01 and moth.phase == 1)
+	check("window spent: further cuts are refused", not moth.hurtbox.take_hit(20.0, Vector3.ZERO, player, 1) and moth.guarded > 0)
+	# the pacing itself is boss_pace_test's job: from here on the phases are pushed by hand under the old rules
+	moth.pacing = false
+	moth.health.invulnerable = false # still stunned: the old rule leaves him open
 	# push into phase 2
 	moth.health.hurt(moth.health.hp - moth.health.max_hp * 0.6, player)
 	check("phase 2", moth.phase == 2 and not moth.health.invulnerable)

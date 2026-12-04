@@ -46,6 +46,19 @@ func _find_subjects() -> void:
 		["stairwall_up", wall, Vector3(4.75, 0.4, -17.8), Vector3(4.75, 3.0, -20.3)],
 		["roofpost", post, C + Vector3(-10.0, 3.5, 0.0), C + Vector3(0, 3.0, 0)],
 	]
+	# art13 (spec 13 P3): a west tower corner from just outside it, looking at the Cantor's spot (the near fade thins
+	# every cam_fade node within 3.0 m of the fight camera); P4 (QA11-11): nave pier 5 from the TOP-camera side of
+	# Teo's QA11-11 spot (7.6, 0.9, -1.5), looking at his chest.
+	var tower := bel.find_child("TowerStone2", true, false) as GeometryInstance3D
+	if tower:
+		var tc: Vector3 = (tower.global_transform * tower.get_aabb()).get_center()
+		var out := Vector3(tc.x - C.x, 0, tc.z - C.z).normalized()
+		subjects.append(["tower", tower, tc + out * 2.5 + Vector3(0, 0.5, 0), C + Vector3(0, 2.0, 0)])
+	var np5 := bel.find_child("NavePier5", true, false) as GeometryInstance3D
+	if np5:
+		var pc: Vector3 = (np5.global_transform * np5.get_aabb()).get_center()
+		var chest := Vector3(7.6, 2.1, -1.5)
+		subjects.append(["navepier", np5, pc + (pc - chest).normalized() * 6.0, chest])
 	# QA11-10: the camera 0.25 m behind Teo's head (spring arm squeezed against a wall); "fade" = Player's own near hide.
 	var pl := bel.get("player") as Player
 	if pl:

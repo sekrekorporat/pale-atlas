@@ -70,7 +70,9 @@ func _load_valid() -> Dictionary:
 	var d := _fresh()
 	d.merge(parsed, true)
 	var sc = d["scene"]
-	if not (sc is String) or not ResourceLoader.exists(sc):
+	# art13 (QA12-04): only the three play areas are places to continue in; anything else (the title: Continue
+	# reloaded the title forever; a missing or odd scene) falls back to the hub.
+	if not (sc is String) or not (sc in [HUB, FIELD, BELFRY]) or not ResourceLoader.exists(sc):
 		d["scene"] = HUB
 	return d
 
