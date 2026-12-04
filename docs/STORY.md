@@ -88,7 +88,7 @@ helping a forest grow back.
 
 ### Route A — "The Courier" (first playthrough, ~6–8 h for the full game; the vertical slice covers chapter 1)
 - **Act 1, Kindling.** Thistlecombe. Teo's first solo run: relight the Saltgrass waystone, clear the Drowned Belfry,
-  defeat the Choir Moth. Mirela joins. Glimpse of the Grey Walker on the horizon.
+  defeat the Cantor. Mirela joins. Glimpse of the Grey Walker on the horizon.
 - **Act 2, The Long Beam.** Hathergate, the marsh (Hob joins), the chalk quarries, an orchard that only half exists.
   Each relit waystone colours the map, and Mirela's map loses something at the far edge, which she quietly redraws.
   Teo meets Aldous, who gives him the Lamp's own ember for the last waystone.
@@ -157,15 +157,20 @@ nesting Pale-born.
 - **Lore find**: a courier's satchel, sixty years old, with the initials *N.H.*, and a letter addressed to "A." that
   breaks off mid-sentence: "If the light is the thing that's hungry, then—". (N.H. = Nell Harrow; A. = Aldous.)
 
-### 4. Boss: the Choir Moth
-In the open bell chamber at the top, under a broken roof, a huge moth sketched in white lines circles the silent
-bells. Its wings are covered in drawn eyes that blink shut one at a time.
-- **Phase 1**: it circles and dives; each wingbeat fires fans of glyph-shot (white = cut it, dark = dodge it).
-  Lantern flares stun it, and then it can be hit.
-- **Phase 2**: it hangs from the great bell and rings it. Shockwave rings spread across the floor (jump them) while it
-  fires spirals.
-- **Phase 3**: the floor collapses into the flooded nave. Camera switches to a **fixed side view** as you fight it
-  falling through the tower.
+### 4. Boss: the Cantor
+(Until art loop 9 this was the Choir Moth; Parvez asked for "something else", 4 Dec 2026 msg 36992.)
+In the open bell chamber at the top, under a broken roof, hangs the Cantor: the Belfry's choirmaster, who kept
+conducting when the water came in. The Pale drew him back in white lines: a tall hooded figure with a flat black oval
+for a face, hanging on three bell ropes that run up out of sight. A stole with drawn eyes hangs down his front, an
+open hymn book with two more eyes sits at his chest, a baton in his right hand. The eyes blink, and shut one by one
+as he weakens.
+- **Phase 1**: he circles the chamber on his ropes and swings down at Teo like a pendulum; each baton stroke fires a
+  fan of glyph-shot (white = cut it, dark = dodge it). Lantern flares stun him (he drops, book shut), and then he can
+  be hit.
+- **Phase 2**: he takes the middle rope in both hands and tolls the great bell. Shockwave rings spread across the
+  floor (jump them) while he fires spirals.
+- **Phase 3**: the floor collapses into the flooded nave and his ropes snap. Camera switches to a **fixed side view**
+  as you fight him falling through the tower.
 - **Death**: as it breaks up, the drawn lines don't vanish. They drift out through the broken roof toward the
   Pale, like seeds. Teo's lantern flickers. Mirela, on the stairs: "...Write that down. No. Don't."
 - **Chapter hook**: back outside, the Saltgrass waystone glows, and the horizon where the grey figure stood is now

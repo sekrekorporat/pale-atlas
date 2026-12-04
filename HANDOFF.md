@@ -1,5 +1,21 @@
 # PALE ATLAS — handoff (newest session on top)
 
+## Session art09 — ART loop iteration 9 (BUILDER, Opus, 4 Dec 20:55–~22:30): the Cantor replaces the moth
+Brief: `/work/pale-atlas-ops/loop/iter_09/spec.md` + `visual/` (LEAD 08). Report: `iter_09/dev.md`.
+- **The boss is the Cantor** (Parvez msg 36992): `enemies/choir_moth.gd` keeps its class/file name and every fight
+  number; new `_build_body()` (hooded robed figure 3.2 m, stole + hymn book with the same 8 eyes, baton, sleeves, hem
+  ink strokes, 3 ropes hanging from the world so they stay vertical) and `_pose()` (baton stroke per beat, pitched
+  dive, stunned slump + book shut, phase 2 hands on the middle rope with a pull per `ring_bell()`, phase 3 snapped
+  stubs). `pale_wing.gdshader` got `eye_aspect` (upright eyes on the vertical stole). Card "The Cantor", lock
+  "Cantor", Teo's intro line, `?qa=boss` (alias of `moth`, title screen + shot_web + record_clip know it).
+- **Arena ground** (`saltgrass_set.gd`): dirt term 0.12+0.2n, 4 scuffs (`SCUFFS`), mottle 0.8→0.5 globally, 2,900
+  short turf tufts inside r 8 m (Turf total 26,901), no long grass inside r 7 m.
+- **Bell chamber** (`belfry_set.gd`): `Deck` node under the chamber (puddles, 40 slates, 2 rafters, 3 bell ropes that
+  sway); `BelfrySet.boss_light()` switches sky/fog/sun to the chamber's look over 1.5 s when the Cantor wakes, so the
+  nave's top camera is unchanged.
+- **Camera in Teo's head** (eval 08 SHOULD 5b): `Player._update_near_fade` fades the model to 0.8 under 0.7 m.
+- Music side run (art09m): ACE-Step Space refused for ZeroGPU quota; needs `/secret HF_TOKEN` (iter_09/side_music.md).
+
 ## Session art08 — ART loop iteration 8, "World B polish: land + light" + the music turn (4 Dec 19:21–20:45, developer run)
 Loop files: `/work/pale-atlas-ops/loop/iter_08/{plan,dev,music_research}.md`, shots in `iter_08/shots/<view>/`, A/B clips
 in `iter_08/clips/`. Live: build 67a23bb = gh-pages 4bdb60d7 (`last_good_pages`; before it d96067b5 = build 899d43d). First load 37.2 MB over the wire (index.pck 26.9 + index.wasm 10.2), music.pck 25.7 MB; `tools/pack_proof.py` on the live build at 20:00: "Music: pack loaded (music.pck)" after 12 s.

@@ -117,12 +117,12 @@ white flash = you hit it, orange ember edge = it is burning away.
   Pale-born is a line drawing in the haze, never a white blob on white ground.
 - Parts sit on joints (MeshInstance3D at the pivot) and are posed in code from the AI state: no skeleton needed.
 
-| | Chalk Hare | Smudge | Choir Moth (boss) |
+| | Chalk Hare | Smudge | The Cantor (boss; the Choir Moth until art09) |
 |---|---|---|---|
-| Idea | a hare someone stopped drawing: **three legs**, the fourth only a scribbled outline | a blot of spilt ink with dry brush strokes orbiting it | a moth whose four wings carry **eight eye-spots** |
-| Size (measured) | ear tips at ≈ 1.1 m | ≈ 2 m across with its strokes, floats at 1.3 m | wingspan ≈ 7 m |
-| Triangles | 3,000 | 5,368 | 3,764 |
-| Tell | crouches, ears flat back, turns pink | core swells, strokes spin 2.4× faster, pink | wings and irises flush pink |
+| Idea | a hare someone stopped drawing: **three legs**, the fourth only a scribbled outline | a blot of spilt ink with dry brush strokes orbiting it | a hooded choirmaster hanging on three bell ropes; stole + hymn book carry **eight drawn eyes** (design: loop iter_09/visual/cantor_design.png) |
+| Size (measured) | ear tips at ≈ 1.1 m | ≈ 2 m across with its strokes, floats at 1.3 m | 3.2 m hood to hem, ropes 12 m up |
+| Triangles | 3,000 | 5,368 | 4,236 |
+| Tell | crouches, ears flat back, turns pink | core swells, strokes spin 2.4× faster, pink | body, stole and irises flush pink |
 | Reads its health | – | – | an eye-spot closes for every eighth of health lost and stays shut |
 | Death | burns away from noise with an ember edge in 0.55 s (all three) | | |
 
@@ -195,4 +195,4 @@ holds the counts and behaviours above.
 - Godot 4.7.2 Compatibility renderer, web export without threads; whole build ≤ 300 MB (hard cap 500), every file < 95 MB, first load ≤ ~60 MB (Parvez, msg 36605).
 - Raw downloads live outside git in `/work/pale-atlas-assets-src`; only generated/optimised files are committed.
   Rebuild everything with `tools/assets/build_all.sh`; fetch the packs with `tools/assets/itch_get.py`.
-- Five fixed QA views for before/after: `?qa=arena`, `waystone`, `hub`, `belfry`, `moth`.
+- Five fixed QA views for before/after: `?qa=arena`, `waystone`, `hub`, `belfry`, `moth` (= `boss` since art09).

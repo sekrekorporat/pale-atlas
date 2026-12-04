@@ -323,6 +323,9 @@ static func _tower(belfry: Node3D, rng: RandomNumberGenerator) -> void:
 ## the deck (no colliders; nothing taller than 0.3 m inside r < 8 m, so the fight floor stays clear), and a rope
 ## from each bell down to 1.2 m above the deck, frayed, swaying a little. Children of the chamber: they fall with it.
 static func _chamber_deck(chamber: Node3D, c: Vector3, rng: RandomNumberGenerator) -> void:
+	var deck := Node3D.new() # one level down, so worldb_test's count of the chamber's own big meshes (the bells) holds
+	deck.name = "Deck"
+	chamber.add_child(deck)
 	var pud := SurfaceTool.new()
 	pud.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for pp in [[-4.0, 3.0, 1.3], [3.0, 5.0, 0.9], [6.0, -2.0, 1.6], [-6.0, -4.0, 1.1], [0.5, -6.0, 0.8]]:
@@ -350,7 +353,7 @@ static func _chamber_deck(chamber: Node3D, c: Vector3, rng: RandomNumberGenerato
 	pmi.mesh = pud.commit()
 	pmi.material_override = pm
 	pmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	chamber.add_child(pmi)
+	deck.add_child(pmi)
 	var sl := SurfaceTool.new()
 	sl.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for k in 40:
@@ -360,12 +363,12 @@ static func _chamber_deck(chamber: Node3D, c: Vector3, rng: RandomNumberGenerato
 	var smat := StandardMaterial3D.new()
 	smat.albedo_color = Color8(0x3a, 0x3f, 0x45)
 	smat.roughness = 0.7
-	SaltgrassSet.commit(chamber, sl, smat, "Slates")
+	SaltgrassSet.commit(deck, sl, smat, "Slates")
 	var rf := SurfaceTool.new()
 	rf.begin(Mesh.PRIMITIVE_TRIANGLES)
 	SaltgrassSet.add_box(rf, SaltgrassSet.xf(c + Vector3(-7.5, 0.15, 5.0), 25.0), Vector3(0.3, 0.3, 4.5))
 	SaltgrassSet.add_box(rf, SaltgrassSet.xf(c + Vector3(7.0, 0.15, -6.0), -60.0), Vector3(0.3, 0.3, 4.5))
-	SaltgrassSet.commit(chamber, rf, surface("wood"), "Rafters")
+	SaltgrassSet.commit(deck, rf, surface("wood"), "Rafters")
 	var rmat := StandardMaterial3D.new()
 	rmat.albedo_color = Color8(0x6b, 0x5a, 0x45)
 	rmat.roughness = 0.9
@@ -382,7 +385,7 @@ static func _chamber_deck(chamber: Node3D, c: Vector3, rng: RandomNumberGenerato
 		var pivot := Node3D.new()
 		pivot.name = "BellRope%d" % i
 		pivot.position = top
-		chamber.add_child(pivot)
+		deck.add_child(pivot)
 		var cm := CylinderMesh.new()
 		cm.top_radius = 0.03
 		cm.bottom_radius = 0.03

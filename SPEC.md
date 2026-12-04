@@ -151,7 +151,7 @@ Still open: by-eye tuning on a real GPU (SwiftShader runs ~2 fps). Skeletal anim
         in place, CC0 solo cello + guitar next), a performance layer, a recorded hall, a brighter master; the two-note
         voice off exposed lines until a real recorded voice exists. Audiobox = regression alarm only. No other cue is
         re-rendered before that (docs/MUSIC.md, art loop 8).
-  - [ ] Boss of Act 1 is no longer a moth (Parvez 4 Dec 20:35, msg 36992: "can you not make the boss a moth?
+  - [x] (art09) Boss of Act 1 is no longer a moth: **the Cantor**, a hooded choirmaster on bell ropes, same fight (Parvez 4 Dec 20:35, msg 36992: "can you not make the boss a moth?
         something else"). New original body, name and lines on the same fight; candidates in
         `/work/pale-atlas-ops/loop/iter_08/dev.md` "Boss: not a moth". docs/STORY.md section 4 changes with it.
   - [x] A5 World B (Saltgrass Downs + waystone) and [x] A6 World C (Drowned Belfry): the sets were built by the
