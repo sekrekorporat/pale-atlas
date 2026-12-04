@@ -43,7 +43,7 @@ const TALK := {
 		["Mirela", "West gate. The waystone won't walk to you."],
 	],
 	"Oona": [
-		["Oona", "You're going down to the marsh? Then keep an ear open for me."],
+		["Oona", "Out past the west gate, are you? If your road ever runs down to the marsh, keep an ear open for me."],
 		["Oona", "Tamsin's boat bell. Brass, green at the lip, a crack shaped like a heron. The marsh took it with him."],
 		["Oona", "I don't need it back. I'd just like to know it's still ringing somewhere."],
 	],

@@ -123,6 +123,21 @@ func _ready() -> void:
 	hud.toast_t = -1.0
 	await frames(2)
 
+	# --- art15 P1c (QA14-04): Tamsin's bell makes no "Quest updated" toast ---
+	var shown_b: int = hud.toasts_shown
+	Save.set_flag("bell_quest")
+	await frames(4)
+	var allb := [hud.toast_text] + Array(hud.toast_queue)
+	check("P1c: no 'Quest updated' toast for Tamsin's bell (%s)" % [allb], hud.toasts_shown == shown_b and not str(allb).contains("Tamsin"))
+	wf.open_map("quests")
+	await frames(3)
+	var detb: Array = wf.details()
+	check("P1c: the Quests page lists the bell last, under LATER", detb[detb.size() - 1].get("later", false))
+	wf.close_map()
+	await frames(3)
+	hud.toast_queue.clear()
+	hud.toast_t = -1.0
+
 	# --- prompts: once per save, one line at the bottom centre ---
 	check("prompt queued once", hud.tip("lock") and not hud.tip("lock"))
 	await frames(3)
@@ -130,6 +145,20 @@ func _ready() -> void:
 	await secs(6.3)
 	check("prompt gone after 6 s and never again", not hud.prompt.visible and not hud.tip("lock"))
 	check("the old controls card never shows (debug read-out only)", not hud.info.visible)
+
+	# --- art15 P1g (QA14-06): the pause card's rest-point button is an unstuck, never a heal ---
+	player.spawn_point = Vector3(0, 0, 4)
+	player.global_position = Vector3(6, player.global_position.y, 10)
+	player.health.hp = 10.0
+	hud.open_menu()
+	await frames(3)
+	check("P1g: rest-point button enabled in the hub, label 'Back to the last rest point'", not hud.waystone_btn.disabled and hud.waystone_btn.text == "Back to the last rest point")
+	hud.return_to_waystone()
+	await frames(3)
+	check("P1g: it moves Teo to the rest point (%.1f m off)" % player.global_position.distance_to(Vector3(0, 0.5, 4)), player.global_position.distance_to(Vector3(0, 0.5, 4)) < 1.0)
+	check("P1g: it does NOT heal (hp %.0f, want 10)" % player.health.hp, is_equal_approx(player.health.hp, 10.0))
+	check("P1g: card closed, game resumed", not get_tree().paused and not hud.is_menu_open())
+	player.health.hp = player.health.max_hp
 
 	# --- boss bar + lock label ---
 	var gs := GDScript.new()
@@ -156,6 +185,16 @@ func _ready() -> void:
 	await frames(2)
 	check("guarded -> fill at 55 % alpha (flag)", bb.guarded)
 	h.invulnerable = false
+	# art15 P1g: with the boss alive and let go the rest-point button is disabled and does nothing
+	player.health.hp = 10.0
+	var before := player.global_position
+	hud.open_menu()
+	await frames(3)
+	check("P1g: rest-point button disabled while the boss is alive", hud.waystone_btn.disabled)
+	hud.return_to_waystone()
+	await frames(3)
+	check("P1g: no move and no heal mid-boss (hp %.0f)" % player.health.hp, is_equal_approx(player.health.hp, 10.0) and player.global_position.distance_to(before) < 0.6)
+	player.health.hp = player.health.max_hp
 	player.lock_target = fake
 	await frames(3)
 	check("no lock label for a boss (the bar names him)", hud.status.text == "")
@@ -176,7 +215,8 @@ func _ready() -> void:
 	wf.open_map("quests")
 	await frames(3)
 	var det: Array = wf.details()
-	check("Quests page open, open quests first", wf.map.page == "quests" and wf.map.visible and not det[0]["done"] and det[det.size() - 1]["done"])
+	var det_main := det.filter(func(q): return not q.get("later", false))
+	check("Quests page open, open quests first", wf.map.page == "quests" and wf.map.visible and not det_main[0]["done"] and det_main[det_main.size() - 1]["done"])
 	check("each open quest has one sentence with a landmark", String(det[0]["detail"]).length() > 20 and String(det[0]["detail"]).ends_with("."))
 	wf.close_map()
 	await frames(3)

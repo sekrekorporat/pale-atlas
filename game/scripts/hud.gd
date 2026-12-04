@@ -227,6 +227,8 @@ func _check_quests() -> void:
 		var l := now[i]
 		if (_quest_prev as PackedStringArray).has(l):
 			continue
+		if l == Wayfinder.BELL_LINE:
+			continue # art15 P1c (QA14-04): a later-chapter note, never a quest toast
 		if l.ends_with("✓"):
 			done.append("Quest complete: " + _clean(l))
 		else:
@@ -235,6 +237,8 @@ func _check_quests() -> void:
 		var prev := _quest_prev as PackedStringArray
 		for i in range(1, prev.size()):
 			if not prev[i].ends_with("✓") and not now.has(prev[i]):
+				if prev[i] == Wayfinder.WAVE_LINE and not Save.flag("downs_cleared"):
+					continue # art15 P1b: walking off from the waves is not finishing them
 				done.append("Quest complete: " + _clean(prev[i]))
 	for t in done + upd:
 		toast(t)
@@ -380,7 +384,7 @@ func _build_menu() -> void:
 	quests_btn.pressed.connect(open_map_page.bind("quests"))
 	v.add_child(quests_btn)
 	waystone_btn = Button.new()
-	waystone_btn.text = "Return to the last waystone"
+	waystone_btn.text = "Back to the last rest point"
 	waystone_btn.pressed.connect(return_to_waystone)
 	v.add_child(waystone_btn)
 	var keys := Label.new()
@@ -396,6 +400,7 @@ func is_menu_open() -> bool:
 
 func open_menu() -> void:
 	_forced = true
+	waystone_btn.disabled = _fight_on() # art15 P1g
 
 ## The pause card's Map / Quests buttons: the paper map on that page; closing it comes back to the card.
 func open_map_page(page: String) -> void:
@@ -410,10 +415,38 @@ func resume() -> void:
 		get_tree().paused = false
 	pause_card.visible = false
 
+## art15 P1g (QA14-06): "Back to the last rest point" is an unstuck, never a heal: Teo is moved to the spawn point
+## with zero velocity, no health reset and no i-frames, and the button is disabled while a fight is on. Resting AT a
+## lit waystone stays the heal (prologue.gd). Real game: neither pause menu heals or moves you (automata GUIDE §6).
 func return_to_waystone() -> void:
-	if is_instance_valid(player) and not player.health.is_dead():
-		player.respawn()
+	if is_instance_valid(player) and not player.health.is_dead() and not _fight_on():
+		player.global_position = player.spawn_point + Vector3(0, 0.5, 0)
+		player.velocity = Vector3.ZERO
 	resume()
+
+## A fight is on: a node of group "boss" is alive and let go (not held by the Belfry intro), or a living node of
+## group "enemies" is within 20 m of Teo.
+func _fight_on() -> bool:
+	if not is_instance_valid(player):
+		return false
+	if boss_bar != null and boss_bar.active:
+		return true # the bar stays up through a later hold (phase breaks)
+	for b in get_tree().get_nodes_in_group("boss"):
+		var h = b.get("health")
+		if h != null and is_instance_valid(h) and h.is_dead():
+			continue
+		if not bool(b.get("hold")):
+			return true
+	var pp := player.global_position
+	for e in get_tree().get_nodes_in_group("enemies"):
+		if not (e is Node3D) or not e.is_inside_tree() or e.is_in_group("boss"):
+			continue
+		var h = e.get("health")
+		if h != null and is_instance_valid(h) and h.is_dead():
+			continue
+		if (e as Node3D).global_position.distance_to(pp) < 20.0:
+			return true
+	return false
 
 ## Pause when the mouse is released (Esc, or the browser tab losing pointer lock) after it was captured once,
 ## or when Esc / Start is pressed (pads never capture the mouse). Esc / Start again resumes.
@@ -440,6 +473,8 @@ func _process(delta: float) -> void:
 		if want_pause and not map_up:
 			resume_btn.grab_focus.call_deferred() # pads/keyboard can pick an option
 	pause_card.visible = want_pause and not map_up
+	if pause_card.visible:
+		waystone_btn.disabled = _fight_on() # art15 P1g: also when the card opens by losing the mouse
 	_t += delta
 	if not is_instance_valid(player):
 		player = get_tree().get_first_node_in_group("player") as Player

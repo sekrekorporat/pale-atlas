@@ -14,6 +14,7 @@ signal wave_cleared(wave: int)
 var wave := 0
 var _enemies: Array[Node] = []
 var _pending := false
+var _cleared := 0
 
 func _ready() -> void:
 	add_to_group("arena")
@@ -46,8 +47,13 @@ func _process(_delta: float) -> void:
 			_next_wave_later(first_wave_delay)
 		return
 	if wave > 0 and not _pending and alive_count() == 0:
-		wave_cleared.emit(wave)
-		_next_wave_later(4.0)
+		if _cleared != wave:
+			_cleared = wave
+			wave_cleared.emit(wave)
+		# QA14: the next wave only wakes while Teo is near the arena (the lit waystone 18 m away stays a safe rest spot)
+		var p := get_tree().get_first_node_in_group("player") as Node3D
+		if p == null or p.global_position.distance_to(global_position) < wake_distance:
+			_next_wave_later(4.0)
 
 func _next_wave_later(t: float) -> void:
 	_pending = true

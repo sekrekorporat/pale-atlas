@@ -198,9 +198,21 @@ func _draw_quests() -> void:
 	draw_string(_title_font, Vector2(90, 70 + 34), "QUESTS", HORIZONTAL_ALIGNMENT_LEFT, -1, 40, INK)
 	var list: Array = wayfinder.details() if wayfinder else Wayfinder.quest_details()
 	var y := 150.0
+	var later_head := false
 	for q in list:
 		var done: bool = q["done"]
 		var col := Color(INK, 0.45) if done else INK
+		if q.get("later", false):
+			# art15 P1c: later-chapter notes under a last heading "LATER", ink at 55 %, no ember mark
+			if not later_head:
+				later_head = true
+				y += 8.0
+				draw_string(_bold, Vector2(90, y + 20), "LATER", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(INK, 0.55))
+				y += 34.0
+			draw_string(_bold, Vector2(118, y + 20), q["name"], HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(INK, 0.55))
+			draw_string(_font, Vector2(118, y + 42), q["detail"], HORIZONTAL_ALIGNMENT_LEFT, 1080, 16, Color(INK, 0.55))
+			y += 62.0
+			continue
 		if done:
 			draw_string(_bold, Vector2(90, y + 20), "✓", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, col)
 		else:
@@ -284,7 +296,7 @@ func _draw_map() -> void:
 	var q := ""
 	var list: Array = wayfinder.details() if wayfinder else Wayfinder.quest_details()
 	for d in list:
-		if not d["done"]:
+		if not d["done"] and not d.get("later", false):
 			q = "› " + d["name"]
 			break
 	draw_string(_font, Vector2(90, 600), q, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, INK)

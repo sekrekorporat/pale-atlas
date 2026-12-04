@@ -63,7 +63,7 @@ static func target_for(key: String, flags: Dictionary) -> Dictionary:
 		"downs":
 			if not lit:
 				return {"id": "waystone", "label": "Saltgrass waystone", "short": "Saltgrass waystone", "pos": Vector3(0, 0, -8), "group": "waystones"}
-			if not done and flags.get("waves_over", false):
+			if not done: # QA14 (QA13-07): the road is open once the stone is lit; no blink at every wave
 				return {"id": "north_road", "label": "North road · Drowned Belfry", "short": "North road", "pos": Vector3(0, 0, -56)}
 		"belfry":
 			# QA13-04: until the boss starts, the stair to the bell chamber; the braziers' order is on the minimap
@@ -81,6 +81,9 @@ static func quest_lines(state: Dictionary = {}) -> PackedStringArray:
 	elif not Save.flag("saltgrass_lit"):
 		out.append("· Light the Saltgrass waystone (west gate)")
 	else:
+		if state.get("wave_up", false):
+			# art15 P1b (QA13-07): while the Downs waves are on Teo the fight is the first line, the road under it
+			out.append(WAVE_LINE)
 		out.append("· Saltgrass waystone lit ✓")
 		if Save.flag("chapter1_done"):
 			out.append("· Drowned Belfry cleared ✓")
@@ -95,8 +98,14 @@ static func quest_lines(state: Dictionary = {}) -> PackedStringArray:
 		else:
 			out.append("· Climb the Drowned Belfry (north road, past the waystone)")
 	if Save.flag("bell_quest"):
-		out.append("· Find Tamsin's boat bell (the marsh: a later chapter)")
+		out.append(BELL_LINE)
 	return out
+
+## art15 P1b: the Downs fight line (shown only while a wave is up near Teo and the waves aren't cleared).
+const WAVE_LINE := "· Drive the Pale-born off the waystone"
+## art15 P1c (QA14-04): Tamsin's bell is a later-chapter note, never a first quest: no "Quest updated" toast, never
+## the minimap goal, listed last under "LATER" on the Quests page. Real game: side quests stay apart from the main line.
+const BELL_LINE := "· Tamsin's boat bell (noted for later)"
 
 ## The Quests page: one entry per quest {name, detail, done}; detail = ONE sentence saying where to go in words with
 ## landmarks (the real games say it in words: ref_gameplay/MASTER.md "Overall" 2).
@@ -110,6 +119,9 @@ static func quest_details(state: Dictionary = {}) -> Array:
 	if lantern:
 		out.append({"name": "Light the Saltgrass waystone", "done": lit,
 			"detail": "Out the west gate past the washing lines, then the cart track over the Downs to the stone pillar with the dead lamp."})
+	if lit and state.get("wave_up", false):
+		out.append({"name": "Drive the Pale-born off the waystone", "done": false,
+			"detail": "They came for the new light; stay by the stone until the last of them is chalk."})
 	if lit:
 		if state.get("belfry", false) and not done:
 			var drained: bool = state.get("drained", false)
@@ -120,13 +132,14 @@ static func quest_details(state: Dictionary = {}) -> Array:
 					"detail": "The stair rises from the far end of the nave, between the two narrow walls."})
 		out.append({"name": "Climb the Drowned Belfry", "done": done,
 			"detail": "West gate again, then the north road past the waystone; the Belfry is the tower standing in the water."})
-	if Save.flag("bell_quest"):
-		out.append({"name": "Find Tamsin's boat bell", "done": false,
-			"detail": "It went down with the boat in the marsh; that road opens in a later chapter."})
-	# open quests first, done ones after (stable order otherwise)
+	# open quests first, done ones after (stable order otherwise); later-chapter notes last (art15 P1c)
 	var open := out.filter(func(q): return not q["done"])
 	var shut := out.filter(func(q): return q["done"])
-	return open + shut
+	var later := []
+	if Save.flag("bell_quest"):
+		later.append({"name": "Tamsin's boat bell", "done": false, "later": true,
+			"detail": "Oona's brother's bell went down with his boat; that road opens in a later chapter."})
+	return open + shut + later
 
 static func bearing_of(d: Vector3) -> float:
 	return rad_to_deg(atan2(d.x, -d.z))
@@ -209,6 +222,8 @@ func brazier_lit() -> Array:
 
 ## The scene state the quest lines and the Belfry target need ({} outside the Belfry).
 func scene_state() -> Dictionary:
+	if scene_key == "downs":
+		return {"wave_up": downs_wave_up()}
 	if scene_key != "belfry":
 		return {}
 	var b := belfry_node()
@@ -359,3 +374,14 @@ func _process(delta: float) -> void:
 	minimap.want = shown
 	minimap.heading = heading
 	minimap.locked = boss_fighting()
+
+## art15 P1b: a Downs wave is "up" from the first wave until Mirela's third-wave line (downs_cleared), while Teo is
+## within 20 m of the arena; steady between waves (no flip at every clear), gone when he walks off up the road.
+func downs_wave_up() -> bool:
+	if not Save.flag("saltgrass_lit") or Save.flag("downs_cleared"):
+		return false
+	var arena := get_tree().get_first_node_in_group("arena") as Node3D
+	var p := get_tree().get_first_node_in_group("player") as Node3D
+	if arena == null or p == null or int(arena.get("wave")) <= 0:
+		return false
+	return p.global_position.distance_to(arena.global_position) < 20.0
