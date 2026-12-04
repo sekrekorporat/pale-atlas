@@ -107,8 +107,18 @@ func _physics_process(_d: float) -> void:
 			hare2.velocity = Vector3.ZERO
 			hare2.global_position = Vector3(1.6, 0, 0)
 			hare2.t = 99.0
-		55: _shot("hare_states")
-		56:
+		55:
+			_shot("hare_states")
+			# from above: the chalk lane on the ground and the two kinds of glyph shot
+			_look(Vector3(0, 0.1, 1.5), Vector3(-1.6, 2.6, -1.7))
+			GlyphShot.spawn(self, Vector3(-0.9, 0.5, 1.2), Vector3(0, 0, 1), GlyphShot.WHITE, 0.01)
+			GlyphShot.spawn(self, Vector3(0.9, 0.5, 1.2), Vector3(0, 0, 1), GlyphShot.DARK, 0.01)
+		56, 57, 58, 59, 60:
+			hare.t = 0.05
+			if f == 60:
+				_shot("hare_lane")
+		61:
+			_look(Vector3(1.6, 0.5, 0), Vector3(1.2, 1.0, 4.2))
 			hare2.state = ChalkHare.RECOVER
 			hare3.health.hurt(999.0, null)
 		70: _shot("hare_dissolve")

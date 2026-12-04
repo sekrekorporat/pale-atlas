@@ -182,7 +182,10 @@ func _build_ui() -> void:
 	ui.layer = 4
 	add_child(ui)
 	prompt = Label.new()
-	prompt.position = Vector2(560, 480)
+	# Bottom centre, same place as in the Belfry: it used to sit across Teo's legs.
+	prompt.position = Vector2(0, 600)
+	prompt.size = Vector2(1280, 40)
+	prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	prompt.add_theme_font_size_override("font_size", 20)
 	prompt.add_theme_color_override("font_color", Color(0.98, 0.96, 0.9))
 	prompt.add_theme_color_override("font_outline_color", Color(0.1, 0.1, 0.12))

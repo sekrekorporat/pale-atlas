@@ -45,26 +45,33 @@ func _ready() -> void:
 static func _mesh_for(k: int) -> Mesh:
 	if _mesh_cache.has(k):
 		return _mesh_cache[k]
-	var s := SphereMesh.new()
-	s.radius = 0.24
-	s.height = 0.48
-	s.radial_segments = 10
-	s.rings = 5
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	# Drawn like the Pale-born that throw them (art04): WHITE = a chalk ball with an ink line (cut it),
+	# DARK = a wobbling ink blot inside a boiling pink line (dodge it). Same sizes as before.
+	var s := PaleMesh.new().ellipsoid(Vector3.ZERO, Vector3(0.24, 0.24, 0.24), 0.0, 12, 7).commit()
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://shaders/pale_chalk.gdshader")
+	var hull := ShaderMaterial.new()
+	hull.shader = preload("res://shaders/pale_hull.gdshader")
 	if k == WHITE:
-		mat.albedo_color = Color(1.0, 0.97, 0.88)
+		mat.set_shader_parameter("paper", Color(1.0, 0.97, 0.88))
+		mat.set_shader_parameter("hatch", 0.55)
+		mat.set_shader_parameter("hatch_scale", 60.0)
+		mat.set_shader_parameter("rim", 0.5)
+		mat.set_shader_parameter("wobble", 0.015)
+		hull.set_shader_parameter("width", 0.016)
+		hull.set_shader_parameter("wobble", 0.015)
 	else:
-		mat.albedo_color = Color(0.2, 0.05, 0.25)
-		# Dark shots get a bright rim so they stay visible against the pale world.
-		var rim := StandardMaterial3D.new()
-		rim.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		rim.albedo_color = Color(0.95, 0.35, 0.55)
-		rim.cull_mode = BaseMaterial3D.CULL_FRONT
-		rim.grow = true
-		rim.grow_amount = 0.05
-		mat.next_pass = rim
-	s.material = mat
+		mat.set_shader_parameter("paper", Color(0.2, 0.05, 0.25))
+		mat.set_shader_parameter("ink", Color(0.05, 0.02, 0.08))
+		mat.set_shader_parameter("hatch", 0.0)
+		mat.set_shader_parameter("rim", 0.6)
+		mat.set_shader_parameter("wobble", 0.07)
+		# Dark shots keep a bright rim so they stay visible against the pale world.
+		hull.set_shader_parameter("ink", Color(0.95, 0.35, 0.55))
+		hull.set_shader_parameter("width", 0.05)
+		hull.set_shader_parameter("wobble", 0.07)
+	mat.next_pass = hull
+	s.surface_set_material(0, mat)
 	_mesh_cache[k] = s
 	return s
 

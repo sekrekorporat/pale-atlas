@@ -12,7 +12,7 @@ var _hit_done := false
 ## Lunge lane: a pink strip on the ground showing where the lunge will go, drawn during the wind-up (P1 gap:
 ## readable telegraphs). It fills in as the wind-up runs out, so the dodge timing can be read from it.
 var lane: MeshInstance3D
-var _lane_mat: StandardMaterial3D
+var _lane_mat: ShaderMaterial
 const LANE_LEN := 3.1 # 11 m/s * 0.28 s lunge
 
 func _init() -> void:
@@ -103,11 +103,9 @@ func _build_body() -> Shape3D:
 		[Vector3(0, -0.2, -0.11), 0.006, 0.006, 1.0], [Vector3(0.01, -0.27, -0.08), 0.003, 0.003, 1.0],
 	], 5, 4)
 	scribble = part(torso, sc.commit(), Vector3(-0.13, -0.02, -0.2), chalk({"hatch": 0.0, "rim": 0.0}, 0.006))
-	_lane_mat = StandardMaterial3D.new()
-	_lane_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_lane_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_lane_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_lane_mat.albedo_color = Color(TELL_COLOR, 0.0)
+	_lane_mat = ShaderMaterial.new()
+	_lane_mat.shader = preload("res://shaders/pale_lane.gdshader")
+	_lane_mat.set_shader_parameter("len", LANE_LEN)
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(0.75, LANE_LEN)
 	lane = MeshInstance3D.new()
@@ -129,7 +127,7 @@ func _update_lane() -> void:
 		# Lane follows the aim, not the squashed body; alpha ramps up so the last moment is the brightest.
 		lane.rotation.y = atan2(lunge_dir.x, lunge_dir.z)
 		lane.position = Vector3(lunge_dir.x, 0, lunge_dir.z) * (LANE_LEN * 0.5 + 0.2) + Vector3(0, 0.04, 0)
-		_lane_mat.albedo_color.a = lerpf(0.25, 0.75, clampf(1.0 - t / 0.45, 0.0, 1.0))
+		_lane_mat.set_shader_parameter("alpha", lerpf(0.4, 1.0, clampf(1.0 - t / 0.45, 0.0, 1.0)))
 
 func _think(delta: float) -> void:
 	var p := find_player()

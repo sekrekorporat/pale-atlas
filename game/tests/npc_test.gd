@@ -144,6 +144,42 @@ func _ready() -> void:
 		check("the name tag shows again from a distance", (tags[0] as NameTag).visible and (tags[0] as NameTag).modulate.a > 0.5)
 	check("and stops looking", absf(mirela.look.yaw) < deg_to_rad(6))
 
+	# --- two-shot beside a wall: the camera must take the free side instead of pressing into Teo's head ---
+	var spot_ok := false
+	for cand: Vector3 in [Vector3(0, 0, 0), Vector3(4, 0, 4), Vector3(-4, 0, 4), Vector3(4, 0, -4), Vector3(-4, 0, -4), Vector3(0, 0, 8), Vector3(8, 0, 0), Vector3(-8, 0, 0)]:
+		player.global_position = cand + Vector3(0, 1, 0)
+		player.velocity = Vector3.ZERO
+		await _wait(25)
+		if player.is_on_floor() and player._talk_room(Player.TALK_ANGLE) > 3.2 and player._talk_room(-Player.TALK_ANGLE) > 3.2:
+			spot_ok = true
+			break
+	check("found open ground in the hub for the wall test", spot_ok)
+	if spot_ok:
+		var dummy := Node3D.new()
+		hub_scene.add_child(dummy)
+		dummy.global_position = player.global_position + Vector3(0, 0, -1.5) # base yaw 0
+		player.cam_yaw.rotation.y = 0.3 # the camera starts on the + side...
+		var wall := StaticBody3D.new()
+		wall.collision_layer = Layers.bit(Layers.WORLD)
+		var wall_shape := CollisionShape3D.new()
+		var wall_box := BoxShape3D.new()
+		wall_box.size = Vector3(1.2, 4.0, 1.2)
+		wall_shape.shape = wall_box
+		wall.add_child(wall_shape)
+		hub_scene.add_child(wall)
+		wall.global_position = player.arm.global_position + Vector3(sin(Player.TALK_ANGLE), 0.1, cos(Player.TALK_ANGLE)) * 2.2 # ...which is walled off
+		await _wait(3)
+		player.set_talk_focus(dummy)
+		await _wait(90)
+		var cam_dist := player.camera.global_position.distance_to(player.arm.global_position)
+		print("     two-shot beside a wall: side %.0f, camera %.2f m from Teo" % [player._talk_side, cam_dist])
+		check("two-shot takes the free side when a wall is beside Teo", player._talk_side == -1.0)
+		check("and the camera keeps its distance", cam_dist > 2.4)
+		player.set_talk_focus(null)
+		wall.queue_free()
+		dummy.queue_free()
+		await _wait(70)
+
 	# --- children: each one talks on their own line ---
 	player.global_position = pip.global_position + Vector3(0.5, 1, 1.6)
 	hub.talk("Children")
