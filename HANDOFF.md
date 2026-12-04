@@ -59,7 +59,10 @@ Loop files: `/work/pale-atlas-ops/loop/iter_06/{plan,dev}.md`, shots in `iter_06
   with `game/dev/pack_music.gd` and fails if a stem is still inside `index.pck` or any file is ≥ 95 MB; the
   `Music` autoload (`scripts/music_director.gd::_init_pack`) downloads it after start and calls
   `ProjectSettings.load_resource_pack`. `tools/shot_web.py` prints the console line "Music: pack loaded".
-  index.pck went 56.4 → 36.5 MB (27 MB gzip), music.pck ~19 MB.
+  index.pck went 56.4 → 36.6 MB (27.3 MB over the wire; first load with the wasm 37.6 MB, was ~56.9), music.pck ~19 MB.
+  Lesson: on a host that gzips (GitHub Pages) the browser already unpacks the body, so the `HTTPRequest` must have
+  `accept_gzip = false`, else it fails with result 8 (BODY_DECOMPRESS_FAILED) and the game is silent; a plain local
+  `python3 -m http.server` does not show this. Always check the shot_web log of the LIVE build for the pack line.
 - **HUD (eval 05 MUST 1)**: the controls hint and the hub quest log are light text on a dark rounded plate
   (`hud.gd::plate()`); `demo_test` checks it.
 - Not done here (other runs / later): hub look tuning + draw calls (parallel run phub), PWA app mode (see dev.md),
