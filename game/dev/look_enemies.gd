@@ -134,8 +134,13 @@ func _physics_process(_d: float) -> void:
 		95: _look(Vector3(-30, 2.6, 0), Vector3(2.5, 4.5, 7.5))
 		110: _shot("boss_top")
 		111: _look(Vector3(-30, 2.6, 0), Vector3(0.0, 0.6, 8.0))
-		120: _shot("boss_front")
-		121: _look(Vector3(-30, 2.8, 0.3), Vector3(-1.6, 1.6, 3.2))
+		120:
+			_shot("boss_front")
+			# art11 (spec 11 P5): one measurable fight frame: 9 m from the Cantor, at the lock-on camera's height (~2.5 m)
+			_look(Vector3(-30, 2.6, 0), Vector3(0.0, -0.1, 9.0))
+		125:
+			_shot("cantor_fight")
+			_look(Vector3(-30, 2.8, 0.3), Vector3(-1.6, 1.6, 3.2))
 		130: _shot("boss_close")
 		131:
 			moth.telegraph(5.0)
