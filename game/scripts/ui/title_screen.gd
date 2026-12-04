@@ -78,7 +78,7 @@ func _ready() -> void:
 	var paper := TextureRect.new()
 	paper.name = "Paper"
 	var grad := Gradient.new()
-	grad.offsets = PackedFloat32Array([0.0, 0.30, 0.56, 1.0])
+	grad.offsets = PackedFloat32Array([0.0, 0.32, 0.58, 1.0]) # art12: the dusk sky is darker; the title's surround stays paper
 	grad.colors = PackedColorArray([Color(PAPER, 0.94), Color(PAPER, 0.94), Color(PAPER, 0.0), Color(PAPER, 0.0)])
 	var gt := GradientTexture2D.new()
 	gt.gradient = grad

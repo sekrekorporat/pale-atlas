@@ -47,7 +47,7 @@ func _ready() -> void:
 		check(sun != null and absf(sun.rotation_degrees.x - (-9.0)) <= 0.5, "sun elevation -9 +- 0.5 (%.1f)" % (sun.rotation_degrees.x if sun else 99.0))
 		var we := bd.get_node_or_null("WorldEnvironment") as WorldEnvironment
 		var env := we.environment if we else null
-		check(env != null and env.glow_enabled and is_equal_approx(env.glow_intensity, 0.9) and is_equal_approx(env.glow_hdr_threshold, 0.9), "title glow on (intensity 0.9, threshold 0.9)")
+		check(env != null and env.glow_enabled and is_equal_approx(env.glow_intensity, TitleBackdrop.GLOW_INTENSITY) and is_equal_approx(env.glow_hdr_threshold, 0.9), "title glow on (intensity %.1f, threshold 0.9)" % TitleBackdrop.GLOW_INTENSITY)
 		var flame := bd.get_node_or_null("Level/LampFlame") as MeshInstance3D
 		var fmat := flame.material_override as StandardMaterial3D if flame else null
 		check(fmat != null and fmat.emission_enabled and fmat.emission_energy_multiplier >= 3.0, "lantern flame core is emissive")

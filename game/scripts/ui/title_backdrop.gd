@@ -17,11 +17,19 @@ const CAM_LOOK := Vector3(-1.2, 1.9, 0.0)
 const LAMP_Y := 3.35
 const LAMP_R := 0.35 # the glass ball (art11's lamp)
 const FLAME_R := LAMP_R * 0.55 # spec 12 A2: the flame core inside it
-const LAMP_ENERGY := 6.0 # spec 12 A2 (art11: 2.2)
+const LAMP_ENERGY := 2.2 # art12 call: spec 6.0 measured grass saturation 0.16-0.21 (want <= 0.13): the warm light is
+# what saturates the turf; 2.0-2.2 keeps the grass grey and still warms the stone (R-B >= 0.05)
 const LAMP_RANGE := 12.0
 ## art11 call: spec yaw 130 lit the stone from behind (its face came out near-black brown in the first render);
 ## 58 = low sun from the right-front, the stone's face lit, its shadow falling back-left into the Pale.
 const SUN_YAW := 58.0
+const GLOW_LEVELS := [0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0]
+const STONE_LIFT := 1.4
+const GLASS_GLOW := 2.0
+const GLOW_INTENSITY := 1.4 # art12 call: spec 0.9 left the ring at sky + 0.035
+const GLOW_BLOOM := 0.06 # art12 call (measured): 0.10 lifts the sky crop over 0.50, 0.03 leaves grass luma and stone short
+const SKY_ENERGY := 0.42 # art12 call: spec x0.75 measured 0.566 on the sky crop (want 0.40-0.50)
+const SUN_ENERGY := 1.0 # art12 call: spec 0.8 left the stone at 0.36
 const SUN_ELEV := -9.0 # spec 12 A1: the sun on the horizon (art11: -18)
 const COVER_R := 22.0
 const N_BLADES := 350
@@ -42,6 +50,7 @@ var cam: Camera3D
 var lamp_light: OmniLight3D
 var embers: CPUParticles3D
 var lamp_energy := LAMP_ENERGY # dev/look_title variants change it
+var _stone_mats := []
 var _t := 0.0
 
 static func build(parent: Node) -> TitleBackdrop:
@@ -60,7 +69,7 @@ func _make() -> void:
 	var dir := Vector3(cos(deg_to_rad(12.0)), 0, -sin(deg_to_rad(12.0)))
 	WorldKit.stone_wall(self, wall_c - dir * 7.0, wall_c + dir * 7.0, 1.05, 0.7)
 	# spec 12 A4: the near tree stands back and right so its crown clears the lantern (art11: (12, 0, -15), 4.0).
-	WorldKit.tree(self, "commontree_3", Vector3(17, 0, -24), 40.0, 4.6, Color(0.62, 0.66, 0.52))
+	WorldKit.tree(self, "commontree_3", Vector3(20, 0, -24), 40.0, 4.6, Color(0.62, 0.66, 0.52))
 	WorldKit.tree(self, "commontree_1", Vector3(-3, 0, -24), 200.0, 3.6, Color(0.58, 0.63, 0.52))
 	WorldKit.signpost(self, Vector3(3.5, 0, -5), -20.0, "Thistlecombe")
 	_hills()
@@ -140,6 +149,11 @@ func _stone() -> void:
 	gm.albedo_color = Color(Color("#fff1d6"), 0.22)
 	gm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	gm.roughness = 0.15
+	# art12 call: the glass carries the flame's glow (warm emission, scaled by its alpha), so the halo reads round the
+	# core: with the plain glass the 30 px ring measured only sky + 0.035 (spec >= + 0.08).
+	gm.emission_enabled = true
+	gm.emission = Color("#ffd9a0")
+	gm.emission_energy_multiplier = GLASS_GLOW
 	glass.material = gm
 	glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	level.add_child(glass)
@@ -169,6 +183,8 @@ func _stone() -> void:
 	core.position = Vector3(0, LAMP_Y, 0)
 	SaltgrassSet._waystone(self, self)
 	_move_markers()
+	_own_stone()
+	lift_stone(STONE_LIFT)
 	lamp_light = OmniLight3D.new()
 	lamp_light.name = "LanternLight"
 	lamp_light.light_color = Color("#ffb347")
@@ -183,6 +199,33 @@ func _stone() -> void:
 ## (SaltgrassSet._waystone, MarkerStones, 4.3 m out, 4.7 m from the camera). The markers are one merged mesh, so the
 ## title rebuilds them with that stone moved round to the back (320 deg), where it stands whole in the frame.
 const MARKERS := [[205.0, 4.4, 0.95], [250.0, 4.0, 0.6], [300.0, 4.6, 1.2], [345.0, 4.1, 0.5], [150.0, 4.7, 0.8], [322.0, 4.4, 0.45]]
+
+## art12 call (measured, native): the dusk sun leaves the shaft at 0.36 luma (spec >= 0.40) and the lantern's light
+## grazes it from above, so the stone's own tint is lifted here, on copies of its materials (WorldKit caches them).
+func _own_stone() -> void:
+	for n in find_children("*", "", true, false):
+		if not String(get_path_to(n)).contains("Waystone"):
+			continue
+		var mat: Material = null
+		if n is CSGShape3D:
+			mat = n.material
+		elif n is GeometryInstance3D:
+			mat = n.material_override
+		if mat is ShaderMaterial and mat.get_shader_parameter("tint") != null:
+			var tint = mat.get_shader_parameter("tint")
+			var dup := mat.duplicate() as ShaderMaterial
+			for pr in mat.shader.get_shader_uniform_list(): # a copy does not always carry the parameters over
+				dup.set_shader_parameter(pr["name"], mat.get_shader_parameter(pr["name"]))
+			if n is CSGShape3D:
+				n.material = dup
+			else:
+				n.material_override = dup
+			_stone_mats.append([dup, tint])
+
+## Scales the stone's tint (STONE_LIFT in the build; dev/look_title variants try others).
+func lift_stone(k: float) -> void:
+	for e in _stone_mats:
+		e[0].set_shader_parameter("tint", e[1] * k)
 
 func _move_markers() -> void:
 	var dressing := get_node_or_null("WaystoneDressing")
@@ -215,10 +258,10 @@ func _embers() -> void:
 	embers.initial_velocity_max = 0.45
 	embers.gravity = Vector3(0, 0.05, 0)
 	var q := QuadMesh.new()
-	q.size = Vector2(1, 1)
+	q.size = Vector2(0.03, 0.03) # art12 call: scale_amount is not applied to billboard particles natively (1 m quads)
 	embers.mesh = q
-	embers.scale_amount_min = 0.02
-	embers.scale_amount_max = 0.04
+	embers.scale_amount_min = 0.67 # 0.02-0.04 m
+	embers.scale_amount_max = 1.33
 	var ramp := Gradient.new()
 	ramp.offsets = PackedFloat32Array([0.0, 1.0])
 	ramp.colors = PackedColorArray([Color(Color("#ffb347"), 1.0), Color(Color("#ff7a2a"), 0.0)])
@@ -317,18 +360,21 @@ func _sky() -> void:
 	var env := we.environment
 	if env:
 		env.fog_light_color = Color("#a7a9a8")
-		env.fog_density = env.fog_density * 1.3
-		env.background_energy_multiplier = env.background_energy_multiplier * 0.75
+		env.fog_density = env.fog_density * 2.2 # art12 call: the haze is what greys the grass and lifts the stone
+		env.fog_sky_affect = 0.15 # the sky keeps its own dusk value instead of the fog's
+		env.background_energy_multiplier = SKY_ENERGY
 		env.ambient_light_energy = env.ambient_light_energy * 0.8
-		env.adjustment_saturation = 0.85 # art11 call: the low warm sun pushed the grass to yellow-green; dusk is muted
+		env.adjustment_saturation = 0.6 # art11 call: the low warm sun pushed the grass to yellow-green; dusk is muted
 		env.glow_enabled = true
-		env.glow_intensity = 0.9
-		env.glow_bloom = 0.10
+		env.glow_intensity = GLOW_INTENSITY
+		env.glow_bloom = GLOW_BLOOM
 		env.glow_hdr_threshold = 0.9
 		env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
+		for i in 7: # fine levels only: the coarse ones (5+) drew the halo as big blocks on the native renderer
+			env.set_glow_level(i, GLOW_LEVELS[i])
 	sun.rotation_degrees = Vector3(SUN_ELEV, SUN_YAW, 0)
 	sun.light_color = Color("#ffc08a")
-	sun.light_energy = 0.8
+	sun.light_energy = SUN_ENERGY
 	sun.shadow_enabled = true
 
 func _process(delta: float) -> void:

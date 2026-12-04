@@ -6,8 +6,12 @@ extends Node
 # and saved as <name>_v<i>.png, so several candidate values cost one render run. Keys (all optional):
 #   tree [x, z], tree_size, sky (background_energy_multiplier), ambient, sat (adjustment_saturation), exposure,
 #   sun (energy), lamp (energy), glow (intensity), bloom, grass_k (extra pull of every cover colour toward grey, 1 = none),
-#   grass_v (extra value scale of the cover colours), credits (true: Credits open, rolled to the last line; put it last).
-const VSTEP := 5
+#   grass_v (extra value scale of the cover colours), credits (true: Credits open, rolled to the last line; put it last),
+#   fog_sky (fog_sky_affect), fog_d (x the code's fog density), fog_col "#rrggbb", glow_levels [7 floats], threshold,
+#   flame (emission energy of LampFlame), glass_a (alpha of the lantern glass), ground_k (pull of the terrain tints toward
+#   grey, 1 = none), sun_col "#rrggbb", stone_v (TitleBackdrop.lift_stone factor), hide [node names], glass_e (emission
+#   energy of the lantern glass), strength (glow_strength).
+const VSTEP := 4
 var out_dir := "/tmp"
 var out_name := "title_native"
 var variants: Array = []
@@ -15,6 +19,7 @@ var f := 0
 var vi := -1
 var title: Control
 var base := {}
+var hidden: Array[Node3D] = []
 
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
@@ -46,9 +51,9 @@ func _process(_d: float) -> void:
 		vi = (f - 60) / VSTEP - 1
 		if vi < variants.size():
 			_apply(variants[vi])
-	if f > 60 and (f - 60) % VSTEP == 3 and vi >= 0 and vi < variants.size():
+	if f > 60 and (f - 60) % VSTEP == 2 and vi >= 0 and vi < variants.size():
 		_save("%s_v%d" % [out_name, vi])
-	if f >= 62 + VSTEP * variants.size():
+	if f >= 61 + VSTEP * (variants.size() + 1):
 		get_tree().quit()
 
 func _bd() -> Node:
@@ -73,12 +78,33 @@ func _remember() -> void:
 	base = {"sky": env.background_energy_multiplier, "ambient": env.ambient_light_energy, "sat": env.adjustment_saturation,
 		"exposure": env.tonemap_exposure, "glow": env.glow_intensity, "bloom": env.glow_bloom,
 		"sun": (_bd().get_node("Sun") as DirectionalLight3D).light_energy, "tree_pos": t.position if t else Vector3.ZERO,
-		"tree_scale": t.scale if t else Vector3.ONE, "cols": {}}
+		"tree_scale": t.scale if t else Vector3.ONE, "cols": {}, "fog_sky": env.fog_sky_affect, "fog_d": env.fog_density,
+		"fog_col": env.fog_light_color, "threshold": env.glow_hdr_threshold, "strength": env.glow_strength, "levels": [], "terrain": {},
+		"sun_col": (_bd().get_node("Sun") as DirectionalLight3D).light_color, "lamp": _bd().get("lamp_energy")}
+	for i in 7:
+		base["levels"].append(env.get_glow_level(i))
+	base["stone_v"] = _bd().get_script().get_script_constant_map().get("STONE_LIFT", 1.0)
+	var fl := _bd().find_child("LampFlame", true, false) as MeshInstance3D
+	if fl:
+		base["flame"] = _flame_mat(fl).get("emission_energy_multiplier")
+	var gl := _bd().find_child("WaystoneLamp", true, false) as CSGSphere3D
+	if gl and gl.material:
+		base["glass_a"] = (gl.material.get("albedo_color") as Color).a
+		base["glass_e"] = gl.material.get("emission_energy_multiplier")
+	var gr := _bd().get_node_or_null("Ground") as MeshInstance3D
+	if gr:
+		for k in ["grass_tint", "grass_tint2", "dirt_tint", "cobble_tint"]:
+			base["terrain"][k] = gr.material_override.get_shader_parameter(k)
 	for mm: MultiMeshInstance3D in _bd().find_children("*", "MultiMeshInstance3D", true, false):
 		var arr := PackedColorArray()
 		for i in mm.multimesh.instance_count:
 			arr.append(mm.multimesh.get_instance_color(i))
 		base["cols"][mm.get_path()] = arr
+
+func _flame_mat(fl: MeshInstance3D) -> Material:
+	if fl.material_override:
+		return fl.material_override
+	return fl.get_surface_override_material(0) if fl.get_surface_override_material(0) else fl.mesh.surface_get_material(0)
 
 func _apply(v: Dictionary) -> void:
 	var env := _env()
@@ -89,7 +115,8 @@ func _apply(v: Dictionary) -> void:
 	env.glow_intensity = v.get("glow", base["glow"])
 	env.glow_bloom = v.get("bloom", base["bloom"])
 	(_bd().get_node("Sun") as DirectionalLight3D).light_energy = v.get("sun", base["sun"])
-	_bd().set("lamp_energy", v.get("lamp", TitleBackdrop.LAMP_ENERGY))
+	if base.get("lamp") != null:
+		_bd().set("lamp_energy", v.get("lamp", base["lamp"]))
 	var t := _tree()
 	if t:
 		var tp: Array = v.get("tree", [base["tree_pos"].x, base["tree_pos"].z])
@@ -99,6 +126,41 @@ func _apply(v: Dictionary) -> void:
 		if not title.call("_credits_open"):
 			title.call("_on_credits")
 		title.set("_roll_t", 1000.0) # the roll at its end: the last line shows
+	env.fog_sky_affect = v.get("fog_sky", base["fog_sky"])
+	env.fog_density = base["fog_d"] * float(v.get("fog_d", 1.0))
+	env.fog_light_color = Color(v["fog_col"]) if v.has("fog_col") else base["fog_col"]
+	env.glow_hdr_threshold = v.get("threshold", base["threshold"])
+	env.glow_strength = v.get("strength", base["strength"])
+	var lv: Array = v.get("glow_levels", base["levels"])
+	for i in 7:
+		env.set_glow_level(i, float(lv[i]))
+	(_bd().get_node("Sun") as DirectionalLight3D).light_color = Color(v["sun_col"]) if v.has("sun_col") else base["sun_col"]
+	var fl := _bd().find_child("LampFlame", true, false) as MeshInstance3D
+	if fl and base.has("flame"):
+		_flame_mat(fl).set("emission_energy_multiplier", v.get("flame", base["flame"]))
+	var gl := _bd().find_child("WaystoneLamp", true, false) as CSGSphere3D
+	if gl and base.has("glass_a"):
+		var gc: Color = gl.material.get("albedo_color")
+		gc.a = v.get("glass_a", base["glass_a"])
+		gl.material.set("albedo_color", gc)
+		gl.material.set("emission_energy_multiplier", v.get("glass_e", base["glass_e"]))
+	var gr := _bd().get_node_or_null("Ground") as MeshInstance3D
+	var gk: float = v.get("ground_k", 1.0)
+	if gr:
+		for key in base["terrain"]:
+			var c: Vector3 = base["terrain"][key]
+			var l := c.x * 0.2126 + c.y * 0.7152 + c.z * 0.0722
+			gr.material_override.set_shader_parameter(key, Vector3(lerpf(l, c.x, gk), lerpf(l, c.y, gk), lerpf(l, c.z, gk)))
+	if _bd().has_method("lift_stone"):
+		_bd().call("lift_stone", v.get("stone_v", base["stone_v"]))
+	for n in hidden:
+		n.visible = true
+	hidden.clear()
+	for nm in v.get("hide", []):
+		var hn := _bd().find_child(nm, true, false)
+		if hn is Node3D:
+			hn.visible = false
+			hidden.append(hn)
 	var k: float = v.get("grass_k", 1.0)
 	var gv: float = v.get("grass_v", 1.0)
 	for mm: MultiMeshInstance3D in _bd().find_children("*", "MultiMeshInstance3D", true, false):
