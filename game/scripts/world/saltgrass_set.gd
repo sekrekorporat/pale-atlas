@@ -472,7 +472,7 @@ static func _tuft_mesh(planes := 2, width := 1.0, tall := 0.55) -> ArrayMesh:
 ## leaning outward 8-28 deg and curving (the middle row is pushed out by 35 % of the tip's offset). Same footprint as
 ## `_tuft_mesh()` at scale 1 (<= 1.0 m wide, 0.55 m tall), so the instance transforms stay as they are. 3 tris a blade.
 ## COLOR.a = height fraction (0 root, 1 tip) for the sway; UV.y 1 at the root -> 0 at the tip (root_dark uses it).
-static func _blade_tuft_mesh(blades := 12, width := 1.0, tall := 0.55) -> ArrayMesh:
+static func _blade_tuft_mesh(blades := 20, width := 1.0, tall := 0.55) -> ArrayMesh:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 4242
 	var st := SurfaceTool.new()
@@ -490,10 +490,10 @@ static func _blade_tuft_mesh(blades := 12, width := 1.0, tall := 0.55) -> ArrayM
 		var mid := root + dir * (out * (0.55 + 0.35)) + Vector3(0, h * 0.55, 0) # bowed: pushed out by 35 % of the tip's offset
 		var tw := deg_to_rad(rng.randf_range(-30.0, 30.0))
 		var tan_ := Vector3(-dir.z, 0, dir.x).rotated(Vector3.UP, tw)
-		var r_l := root - tan_ * 0.030
-		var r_r := root + tan_ * 0.030
-		var m_l := mid - tan_ * 0.021
-		var m_r := mid + tan_ * 0.021
+		var r_l := root - tan_ * 0.018 # art11: thinner (0.030 / 0.021 in art10), 20 blades a tuft
+		var r_r := root + tan_ * 0.018
+		var m_l := mid - tan_ * 0.013
+		var m_r := mid + tan_ * 0.013
 		var vs := [r_l, r_r, m_r, r_l, m_r, m_l, m_l, m_r, tip]
 		var fy := [0.0, 0.0, 0.55, 0.0, 0.55, 0.55, 0.55, 0.55, 1.0]
 		var fx := [0.0, 1.0, 1.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.5]
@@ -626,7 +626,7 @@ static func _grass(root: Node3D) -> void:
 		tcols.append(cover_tint(p.x, p.z, rng))
 		ring += 1
 	var box := AABB(Vector3(-50, -2, -80), Vector3(130, 14, 160))
-	var blade := WorldKit.foliage("grass_card", Color(0.7, 0.72, 0.52), 0.1, {"root_dark": 0.35, "solid": 1.0})
+	var blade := WorldKit.foliage("grass_card", Color(0.7, 0.72, 0.52), 0.1, {"root_dark": 0.0, "solid": 1.0})
 	var low := WorldKit.foliage("grass_card", Color(0.68, 0.72, 0.53), 0.05, {"root_dark": 0.3, "cutoff": 0.32}) # close to the ground's own green: one cover, not lime dots
 	var grass := _cover(root, "Grass", _blade_tuft_mesh(), tf, cols, blade, box)
 	_cover(root, "Turf", _tuft_mesh(3, 0.62, 0.5), turf, tcols, low, box)

@@ -14,6 +14,9 @@ uniform float pale_x = -100000.0;
 uniform float pale_w = 14.0;
 uniform float root_dark = 0.0; // grass: darker at the root (uv.y = 1)
 uniform float solid = 0.0; // art10: 1 = real blade geometry, no card texture and no alpha test
+// art11: blade colour ramp root -> tip (spec 11 P3): blades belong to the turf they grow from, pale at the tip.
+uniform vec3 root_col = vec3(0.33, 0.37, 0.24); // tuned from spec start 0.36/0.39/0.26 (native: grass +12 % over turf, straw-ish)
+uniform vec3 tip_col = vec3(0.54, 0.58, 0.40); // spec start 0.60/0.62/0.44
 
 varying vec3 vn;
 varying float px;
@@ -31,10 +34,9 @@ void vertex() {
 void fragment() {
 	vec4 c = texture(card, UV);
 	if (solid > 0.5) {
-		// lit like the cards it replaces: the card's mean opaque colour is sRGB 0.295/0.383/0.162, but a card is mostly seen
-		// through its brighter mip/edge pixels, so this was matched by eye to round 9's olive cards (look.sh field).
-		// spec 10 said vec3(0.86, 0.88, 0.80): straw-white blades, ~4x too bright; the card mean (0.08/0.13/0.03 linear): near-black.
-		c = vec4(vec3(0.27, 0.30, 0.19) * (0.80 + 0.30 * (1.0 - UV.y)), 1.0);
+		// art11: root -> tip ramp replaces round 10's single olive (read as dark thorns: grass -17 % under the turf).
+		float t = 1.0 - UV.y;
+		c = vec4(mix(root_col, tip_col, pow(t, 0.8)), 1.0);
 	}
 	float far = clamp((length(VERTEX) - 14.0) / 30.0, 0.0, 1.0) * far_solid;
 	if (solid < 0.5 && c.a < cutoff * (1.0 - 0.72 * far)) {
