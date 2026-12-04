@@ -14,7 +14,7 @@ art13b (spec 13 B3, title lantern; with --b3):
   flame16    16x16 crop centred on (760,211) (or --flame): luma 0.80-0.93, mean R - B >= 0.12 (amber, not white)
   embers     crop 200x200+660+20: >= 6 separate ember spots (R - B >= 0.25, luma >= their 11x11 surround + 0.06) of
              >= 3 px; spots within 40 px of the flame centre (flame, glass glow, cage) are not counted
-  hills      crop 300x40+950+310 = sky - 0.08 +- 0.03
+  hills      crop 300x20+950+400 = sky - 0.08 +- 0.03
   crown      crop 200x150+900+60 <= sky - 0.10 and mean G >= mean R + 0.015
 """
 import json
@@ -133,7 +133,7 @@ def b3(a, r, flame):
     r["flame16_r_minus_b"] = float((f[..., 0] - f[..., 2]).mean())
     bl = blobs(a, flame)
     r["ember_blobs"] = len(bl)
-    r["hills_luma"] = luma(crop(a, "300x40+950+310"))
+    r["hills_luma"] = luma(crop(a, "300x20+950+400"))
     r["hills_minus_sky"] = r["hills_luma"] - r["sky_luma"]
     cr = crop(a, "200x150+900+60")
     r["crown_luma"] = luma(cr)
