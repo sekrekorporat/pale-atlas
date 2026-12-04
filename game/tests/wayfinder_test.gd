@@ -98,6 +98,7 @@ func _ready() -> void:
 	var box := DialogueBox.say(get_tree(), [["Mirela", "test line"]])
 	await frames(2)
 	check("hidden while a DialogueBox is open", not wf.shown and wf.hide_reason() == "dialogue")
+	check("quest box hidden while someone talks (the quest line shows after the explanation)", not hud.quest_box.visible)
 	check("map refused in dialogue", not wf.open_map() and not wf.map_open)
 	await press_map()
 	check("M in dialogue does nothing", not wf.map_open)
@@ -176,6 +177,12 @@ func _ready() -> void:
 	add_child(bel)
 	await frames(20)
 	var bh := bel.get_node("HUD")
+	var bbox := get_tree().get_first_node_in_group("dialogue_box") as DialogueBox
+	if bbox != null and bbox.panel.visible: # the Belfry opens with Teo's line; the quest box waits for it
+		check("Belfry: quest box waits while the arrival line is open", not bh.quest_box.visible)
+		bbox.queue.clear()
+		bbox._next()
+		await frames(2)
 	check("Belfry: quest box present with the Belfry line", bh.quest_box != null and bh.quest_box.visible and bh.quest_label.text.contains("Climb the Drowned Belfry"))
 	check("Belfry: no marker yet (round 14), no ember line", bh.wayfinder.target.is_empty() and not bh.target_label.visible)
 	bel.queue_free()

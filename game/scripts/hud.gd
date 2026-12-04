@@ -158,7 +158,9 @@ func _refresh_quests() -> void:
 	var map_up := wayfinder != null and wayfinder.map_open
 	# the boss fight keeps the screen clear (and the boss name card prints at the top right)
 	var fight := wayfinder != null and wayfinder.boss_fighting()
-	quest_box.visible = not on_title and not map_up and not fight
+	# no quest box while someone talks: the new quest line shows once Mirela has said what a waystone is (hub_notes)
+	var talking := wayfinder != null and wayfinder.dialogue_open()
+	quest_box.visible = not on_title and not map_up and not fight and not talking
 	map_hint.visible = not on_title and not map_up and not fight and wayfinder.can_open_map()
 
 ## Soft dark backing plate behind a HUD label (drawn by the label itself, so it fades with it).
