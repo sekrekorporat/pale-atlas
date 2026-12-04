@@ -30,7 +30,7 @@ func _ready() -> void:
 			Save.data["flags"] = {"has_lantern": true, "intro_seen": true, "saltgrass_lit": true}
 		"waystone":
 			Save.data["flags"] = {"has_lantern": true, "intro_seen": true}
-		"belfry", "moth", "shaft", "cantor5":
+		"belfry", "moth", "shaft", "cantor5", "dodgecam":
 			Save.data["flags"] = {"has_lantern": true, "intro_seen": true, "saltgrass_lit": true}
 	_run.call_deferred()
 
@@ -268,6 +268,8 @@ func _run() -> void:
 			await _moth(true)
 		"cantor5":
 			await _cantor5()
+		"dodgecam":
+			await _dodgecam()
 		_:
 			push_warning("unknown demo " + demo)
 	await finish()
@@ -539,3 +541,46 @@ func _cantor5() -> void:
 		t += 1.0 / 60.0
 	stop()
 	note("clip end")
+
+## art13: the web boss shot lost Teo after a no-stick dodge (backstep) at the stair head (shots/boss/dodge.png).
+## Headless check: from several spots on the deck's south side, lock on, backstep, and log the camera's distance to
+## Teo's head (near-hide below Player.NEAR_FADE_IN) and where he ends up.
+func _dodgecam() -> void:
+	await find_player()
+	await wait(0.6)
+	for z in [-23.0, -24.0, -25.0, -26.0, -27.5]:
+		await walk_to(Vector3(0, 0, z), 0.3)
+		stop()
+		await wait(1.2)
+		if not is_instance_valid(player.lock_target):
+			player.toggle_lock()
+		await wait(0.8)
+		var head := player.head_point()
+		note("z %.1f before: teo %s cam %s d %.2f arm %.2f hit %.2f lock %s" % [z, player.global_position, player.view_cam.global_position, player.view_cam.global_position.distance_to(head), player.arm.spring_length, player.arm.get_hit_length(), is_instance_valid(player.lock_target)])
+		_arm_blocker(z)
+		player.press("dodge")
+		var dmin := 99.0
+		var hid := 0
+		for i in 90:
+			await get_tree().physics_frame
+			var d := player.view_cam.global_position.distance_to(player.head_point())
+			dmin = minf(dmin, d)
+			if player.near_hidden:
+				hid += 1
+		note("z %.1f after 1.5 s: teo %s cam %s d %.2f (min %.2f) hit %.2f near_hidden frames %d/90 now %s" % [z, player.global_position, player.view_cam.global_position, player.view_cam.global_position.distance_to(player.head_point()), dmin, player.arm.get_hit_length(), hid, player.near_hidden])
+		_arm_blocker(z)
+
+## Which collider shortens the camera arm right now (ray from the arm's origin along its length).
+func _arm_blocker(z: float) -> void:
+	var a := player.arm
+	var from := a.global_position
+	var to := from + a.global_transform.basis.z * a.spring_length
+	var q := PhysicsRayQueryParameters3D.create(from, to, a.collision_mask)
+	q.exclude = [player.get_rid()]
+	var hit := player.get_world_3d().direct_space_state.intersect_ray(q)
+	if hit.is_empty():
+		note("z %.1f arm clear (mask %d)" % [z, a.collision_mask])
+	else:
+		var c: Node = hit.collider
+		var lay: int = c.get("collision_layer") if c.get("collision_layer") != null else -1
+		note("z %.1f arm blocked by %s (%s, layer %d) at %s, %.2f m from the arm origin" % [z, str(c.get_path()), c.get_class(), lay, hit.position, from.distance_to(hit.position)])
