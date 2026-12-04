@@ -17,7 +17,7 @@ dest_files=["res://.godot/imported/plaster_ar.webp-ec2b4a05e5d361f982913d9de862d
 
 compress/mode=1
 compress/high_quality=false
-compress/lossy_quality=0.82
+compress/lossy_quality=0.6
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1

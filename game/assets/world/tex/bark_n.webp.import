@@ -17,7 +17,7 @@ dest_files=["res://.godot/imported/bark_n.webp-d7a341a021580e1b3b84ee6e2cef452c.
 
 compress/mode=1
 compress/high_quality=false
-compress/lossy_quality=0.88
+compress/lossy_quality=0.72
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1

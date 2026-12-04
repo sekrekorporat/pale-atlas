@@ -17,7 +17,7 @@ dest_files=["res://.godot/imported/cobble_ar.webp-588eba3776b3e934f6a5471b20522a
 
 compress/mode=1
 compress/high_quality=false
-compress/lossy_quality=0.82
+compress/lossy_quality=0.6
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1

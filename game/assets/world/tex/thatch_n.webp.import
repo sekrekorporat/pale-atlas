@@ -17,7 +17,7 @@ dest_files=["res://.godot/imported/thatch_n.webp-f538b3d941f49f61f711186ab2e9c55
 
 compress/mode=1
 compress/high_quality=false
-compress/lossy_quality=0.88
+compress/lossy_quality=0.72
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1

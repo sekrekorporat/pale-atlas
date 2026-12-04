@@ -17,7 +17,7 @@ dest_files=["res://.godot/imported/beam_n.webp-2a3a42e875a7d0181cb6e2d2e981b878.
 
 compress/mode=1
 compress/high_quality=false
-compress/lossy_quality=0.88
+compress/lossy_quality=0.72
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1

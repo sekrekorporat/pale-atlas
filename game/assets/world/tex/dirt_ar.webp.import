@@ -17,7 +17,7 @@ dest_files=["res://.godot/imported/dirt_ar.webp-bea6a5c4c2c167d35d1d93db0ccdf588
 
 compress/mode=1
 compress/high_quality=false
-compress/lossy_quality=0.82
+compress/lossy_quality=0.6
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1

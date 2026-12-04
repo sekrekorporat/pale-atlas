@@ -118,7 +118,7 @@ static func _ground(root: Node3D) -> void:
 		m.set_shader_parameter(s + "_n", WorldKit.tex(s + "_n"))
 	m.set_shader_parameter("grass_tint", Vector3(0.74, 0.86, 0.5))
 	m.set_shader_parameter("dirt_tint", Vector3(0.95, 0.88, 0.76))
-	m.set_shader_parameter("cobble_tint", Vector3(0.92, 0.9, 0.86))
+	m.set_shader_parameter("cobble_tint", Vector3(0.8, 0.79, 0.78))
 	m.set_shader_parameter("pale_x", PALE_X)
 	m.set_shader_parameter("pale_w", PALE_W)
 	mi.material_override = m
@@ -243,7 +243,7 @@ static func _green(root: Node3D) -> void:
 			continue
 		p.y = _height(p.x, p.z) - 0.1
 		placed.append(p)
-		WorldKit.tree(root, kinds[rng.randi() % kinds.size()], p, rng.randf() * 360.0, rng.randf_range(2.6, 4.2), tints[rng.randi() % tints.size()])
+		WorldKit.tree(root, kinds[rng.randi() % kinds.size()], p, rng.randf() * 360.0, rng.randf_range(2.6, 4.2), tints[rng.randi() % tints.size()], placed.size() > 22)
 	var n := 0
 	tries = 0
 	while n < 34 and tries < 600:
@@ -269,8 +269,8 @@ static func _green(root: Node3D) -> void:
 static func _tuft_mesh() -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for k in 3:
-		var a := k * PI / 3.0 + 0.2
+	for k in 2:
+		var a := k * PI / 2.0 + 0.2
 		var ax := Vector3(cos(a), 0, sin(a)) * 0.5
 		var c := [-ax, ax, ax + Vector3(0, 0.55, 0), -ax + Vector3(0, 0.55, 0)]
 		var uv := [Vector2(0, 1), Vector2(1, 1), Vector2(1, 0), Vector2(0, 0)]
@@ -290,9 +290,9 @@ static func _grass(root: Node3D) -> void:
 	var fcols: Array[Color] = []
 	var heads := [Color(0.96, 0.95, 0.9), Color(0.95, 0.82, 0.3), Color(0.62, 0.55, 0.9), Color(0.92, 0.6, 0.7), Color(0.96, 0.95, 0.9)]
 	var tries := 0
-	while xf.size() < 11000 and tries < 60000:
+	while xf.size() < 9000 and tries < 60000:
 		tries += 1
-		var p := Vector3(rng.randf_range(-38, 50), 0, rng.randf_range(-40, 40))
+		var p := Vector3(rng.randf_range(-38, 46), 0, rng.randf_range(-36, 36))
 		var g := ground_at(p.x, p.z)
 		if g.x > 0.25 or g.y > 0.3 or g.z > 0.75:
 			continue
@@ -361,7 +361,7 @@ static func _light(root: Node3D) -> void:
 		var env := Environment.new()
 		var sky_mat := PanoramaSkyMaterial.new()
 		sky_mat.panorama = WorldKit.tex("sky_overcast")
-		sky_mat.energy_multiplier = 1.0
+		sky_mat.energy_multiplier = 1.35
 		var sky := Sky.new()
 		sky.sky_material = sky_mat
 		sky.radiance_size = Sky.RADIANCE_SIZE_64
@@ -369,7 +369,7 @@ static func _light(root: Node3D) -> void:
 		env.sky = sky
 		env.sky_rotation = Vector3(0, deg_to_rad(120), 0)
 		env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-		env.ambient_light_energy = 0.9
+		env.ambient_light_energy = 0.7
 		env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 		env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 		env.tonemap_exposure = 1.0
@@ -387,18 +387,18 @@ static func _light(root: Node3D) -> void:
 		env.fog_height = -4.0
 		env.fog_height_density = 0.02
 		env.adjustment_enabled = true
-		env.adjustment_contrast = 1.1
+		env.adjustment_contrast = 1.14
 		env.adjustment_saturation = 1.12
 		env.adjustment_brightness = 1.0
 		we.environment = env
 	var sun := scene.get_node_or_null("Sun") as DirectionalLight3D
 	if sun:
-		sun.rotation_degrees = Vector3(-36, 38, 0)
-		sun.light_color = Color(1.0, 0.9, 0.76)
+		sun.rotation_degrees = Vector3(-37, 12, 0)
+		sun.light_color = Color(1.0, 0.93, 0.82)
 		sun.light_energy = 1.35
 		sun.shadow_enabled = true
 		sun.shadow_blur = 1.6
 		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-		sun.directional_shadow_max_distance = 70.0
+		sun.directional_shadow_max_distance = 48.0
 		sun.shadow_bias = 0.06
 		sun.shadow_normal_bias = 1.5

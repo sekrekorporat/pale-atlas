@@ -117,8 +117,28 @@ holds the counts and behaviours above.
   with macro variation; no flat untextured greybox left visible in a fixed view.
 - Fog always on (depth + height), sky a soft overcast gradient, sun low and pale; glow on emissives only.
 
+### World kit (iteration 5, "World A": Thistlecombe)
+- `game/scripts/world/world_kit.gd` (class WorldKit) turns the CC0 kit models in `game/assets/world/kit/` into set
+  pieces: `WorldKit.spawn(parent, "house_1", pos, yaw_deg, size, {"roof": "thatch", "lit": true})` replaces every
+  material slot of the flat-colour kit (Plaster, Wood, RoofTiles, Stone, Windows ...) with a Poly Haven surface and
+  adds a box collider; `WorldKit.tree()` / `bush()` add bark and a crown of swaying leaf cards scattered on the kit's
+  crown blob; `lantern_post()`, `washing_line()`, `stone_wall()`, `box()` are our own small pieces.
+- Surfaces need **no UVs**: `shaders/world_surface.gdshader` maps by world position along the face's main axis
+  (face normal from screen derivatives), with roughness in the albedo alpha, grime rising from the ground, large-scale
+  colour variation and moss on up-facing parts. Kit scale: houses x2.6, props x2.4-3.6, trees x2.6-4.2
+  (check with the 1.7 m posts in `tools/assets/look.sh <out> world`).
+- Ground: `shaders/world_terrain.gdshader` blends grass / dirt / cobbles by a mask painted in code
+  (`ThistlecombeSet.ground_at(x, z)`: x = cobbles, y = dirt, z = shade under houses). The same function decides where
+  grass tufts and wildflowers (two MultiMeshes, `world_foliage` / `world_flower` shaders) may grow.
+- Light: Poly Haven overcast sky as panorama (ambient + reflections from it), low warm sun from the south-east with
+  soft shadows, thin blue-grey haze, filmic tonemap, contrast 1.1, saturation 1.12, glow on lit windows and lanterns.
+- The Pale: `WorldKit.pale_x / pale_w` (set before building) make every surface, the ground, grass and trees drain
+  to paper white west of that line; `shaders/world_veil.gdshader` is the soft white curtain behind it.
+- Textures are lossy WebP with hand-written `.import` files (`tools/assets/build_world.py` writes them; fetch the
+  sources with `tools/assets/fetch_world.py`). To use a set elsewhere: `WorldKit.surface("stone", 0.5, tint, opts)`.
+
 ## Technical guard-rails
-- Godot 4.7.2 Compatibility renderer, web export without threads; .pck ≤ 120 MB (aim ≤ 80).
+- Godot 4.7.2 Compatibility renderer, web export without threads; whole build ≤ 300 MB (hard cap 500), every file < 95 MB, first load ≤ ~60 MB (Parvez, msg 36605).
 - Raw downloads live outside git in `/work/pale-atlas-assets-src`; only generated/optimised files are committed.
   Rebuild everything with `tools/assets/build_all.sh`; fetch the packs with `tools/assets/itch_get.py`.
 - Five fixed QA views for before/after: `?qa=arena`, `waystone`, `hub`, `belfry`, `moth`.

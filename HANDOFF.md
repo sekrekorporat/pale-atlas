@@ -1,5 +1,41 @@
 # PALE ATLAS — handoff (newest session on top)
 
+## Session art05 — ART loop iteration 5, "World A: Thistlecombe" (4 Dec 11:48–13:40, developer run)
+Loop files: `/work/pale-atlas-ops/loop/iter_05/{plan,dev}.md`, web shots in `iter_05/shots/`, native renders in
+`iter_05/native/`. Owner re-priority (William msg 36600: "why the world scenery is so bad please make it AAA style
+world") + eval 04 (32/50) MUST 1 and 2.
+- **The hub is a real place now; no CSG block is left in it.** `scripts/story/thistlecombe.gd::_build_world()` only
+  calls `ThistlecombeSet.build(self)` (`scripts/world/thistlecombe_set.gd`): ground mesh (flat where Teo walks,
+  rolling downs beyond the walls) with the painted cobble / dirt / grass blend, ten houses + bell tower (`HOUSES`
+  table: piece, position, extra yaw, size, style; doors turn to the well by themselves), well, two market stalls,
+  cart, barrels, crates, hay, bench, five lantern posts (OmniLights without shadows), shop sign "MAPS", two
+  washing lines, fences along the west road, dry-stone walls on the old boundary lines (z = +-34, x = 44), 46
+  trees, bushes, rocks, 11k grass tufts + wildflowers, sky + sun + haze + grade (`_light`, replaces the scene's
+  Environment at run time), the Pale fade (`PALE_X = -22`) and the white veil behind the road.
+- **`WorldKit`** (`scripts/world/world_kit.gd`): `spawn()` any kit piece re-surfaced + box collider
+  (`"collide": false`, `"shrink"`), `surface(set, tile, tint, opts)`, `tree()`, `bush()`, `lantern_post()`,
+  `washing_line()`, `stone_wall()`, `box()`. Details and the shader list: docs/ART.md "World kit".
+  Kit models: `game/assets/world/kit/*.glb` (Quaternius, CC0); textures `game/assets/world/tex/*.webp` (Poly Haven,
+  CC0) built by `tools/assets/fetch_world.py` + `build_world.py` (raw files in /work/pale-atlas-assets-src/polyhaven).
+- **Look check**: `tools/assets/look.sh <out> world` (native, ~1.5 min) renders nine hub views + a parade of every
+  kit piece beside 1.7 m posts (`dev/look_world.gd`). Use it before the slow web shots.
+- **Dialogue camera (eval 04 MUST 1)**: `Player._talk_spot_ok(yaw)` accepts a two-shot side only if the arm has room,
+  a 0.8 m ball at the camera spot touches nothing but the speaker, the speaker is within 0.5 rad of the view centre
+  from there and in line of sight (`_sees_talker`). Teo moving or attacking drops the two-shot; the fallback pulls
+  back to the normal arm, tips down and swings behind Teo facing the speaker whenever the speaker is off-axis or
+  hidden. npc_test: on each of Mirela's waystone lines Teo is moved and swings, then her head must be on screen,
+  in line of sight, and the camera >= 1 m from the stone.
+- **Lock-on camera (eval 04 MUST 2)**: `Player.lock_pitch()` tips the camera up to the target's height (never below
+  `LOCK_PITCH`), and when the arm is squeezed below 60 % the view shifts over Teo's shoulder (`LOCK_SHOULDER`).
+  belfry_test locks the Moth from the stairwell mouth and inside the stairwell: on screen 100/100 frames.
+- Tests: new `tests/world_test.tscn` (set pieces present, nothing flat-coloured, grass off the cobbles, sky/sun/
+  haze on, talk spots free, walk legs start -> Mirela -> west road clear, walls solid). npc_test's wall test no
+  longer starts on the well.
+- HUD and quest log text in the hub are light with a dark outline (the sky is no longer white).
+- Not done / next: Saltgrass Downs and the Belfry still have their old look (World B and C: reuse `WorldKit`,
+  `world_terrain`, the grass MultiMesh and `_light`); the waypoint wedge; flat VFX; no chimney smoke, birds or
+  cloth movement on the washing; grass does not bend around Teo; the hub's first-load share (see iter_05/dev.md).
+
 ## Session art04 — ART loop iteration 4, "The Pale-born" (4 Dec 10:33–11:30, developer run)
 Loop files: `/work/pale-atlas-ops/loop/iter_04/{plan,dev}.md`, web shots in `iter_04/shots/`, native close-ups in
 `iter_04/native/en_*.png`. Answers eval 03 (33/50): SHOULD 1 (enemies), 2 (dialogue camera), 3 (name tags).

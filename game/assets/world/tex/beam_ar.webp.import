@@ -17,7 +17,7 @@ dest_files=["res://.godot/imported/beam_ar.webp-6621f9c58656bbf9a614204d0c2b983b
 
 compress/mode=1
 compress/high_quality=false
-compress/lossy_quality=0.82
+compress/lossy_quality=0.6
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1

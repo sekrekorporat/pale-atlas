@@ -71,6 +71,7 @@ var _exit_warned := false
 
 func _ready() -> void:
 	set_meta("music_cue", "hub")
+	_perf_on = Arena._qa_flag("hub") or Arena._qa_flag("perf")
 	_build_world()
 	for n in NPCS:
 		_make_npc(n, NPCS[n]["pos"], NPCS[n]["color"])
@@ -167,7 +168,9 @@ func _area_card(text: String) -> void:
 	l.size = Vector2(1280, 60)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.add_theme_font_size_override("font_size", 40)
-	l.add_theme_color_override("font_color", Color(0.15, 0.15, 0.17))
+	l.add_theme_color_override("font_color", Color(0.97, 0.95, 0.9))
+	l.add_theme_color_override("font_outline_color", Color(0.08, 0.08, 0.1))
+	l.add_theme_constant_override("outline_size", 8)
 	ui.add_child(l)
 	var t := create_tween()
 	t.tween_interval(2.0)
@@ -249,7 +252,15 @@ func _unhandled_input(event: InputEvent) -> void:
 			talk(n)
 			get_viewport().set_input_as_handled()
 
+var _perf_t := 0.0
+var _perf_on := false
+
 func _process(_delta: float) -> void:
+	if _perf_on: # ?qa=hub: frame cost in the console every 4 s (read by tools/shot_web.py: lines with "Godot")
+		_perf_t += _delta
+		if _perf_t > 4.0:
+			_perf_t = 0.0
+			print("Godot perf hub: %d fps, %d draw calls, %d k tris" % [Engine.get_frames_per_second(), Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000.0)])
 	if player == null:
 		return
 	var n := nearest_npc()

@@ -17,7 +17,7 @@ dest_files=["res://.godot/imported/linen_n.webp-48de1c0380cf34d4ca6a43dd1e257c34
 
 compress/mode=1
 compress/high_quality=false
-compress/lossy_quality=0.88
+compress/lossy_quality=0.72
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1

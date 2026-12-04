@@ -80,10 +80,10 @@ static func metal(c: Color) -> StandardMaterial3D:
 ## The kit's material slots by name -> our surfaces. `style`: roof ("slate" | "thatch" | "cloth"), plaster (Color),
 ## lit (bool), wood (Color), cloth (Color).
 static func kit_material(slot: String, style: Dictionary) -> Material:
-	var wood: Color = style.get("wood", Color(0.86, 0.8, 0.74))
+	var wood: Color = style.get("wood", Color(1.02, 0.9, 0.78))
 	match slot:
 		"Plaster", "Beige":
-			return surface("plaster", 0.36, style.get("plaster", Color(1.22, 1.17, 1.06)), {"grime": 0.5, "grime_height": 1.7, "macro": 0.16, "moss": 0.12})
+			return surface("plaster", 0.36, style.get("plaster", Color(1.3, 1.24, 1.12)), {"grime": 0.5, "grime_height": 1.7, "macro": 0.16, "moss": 0.12})
 		"Wood", "Wood_Side", "DarkWood":
 			return surface("beam", 0.55, wood, {"grime": 0.25, "macro": 0.25})
 		"Wood_Light":
@@ -261,7 +261,8 @@ static func _crown_mesh(src: Mesh, leaf_slots: Array, count: int, card_size: flo
 	return st.commit()
 
 ## A kit tree with bark and a leafy crown. kinds: commontree_1, commontree_3, birchtree_1, willow_2.
-static func tree(parent: Node3D, kind: String, pos: Vector3, yaw_deg := 0.0, size := 3.0, tint := Color(0.78, 0.84, 0.62)) -> Node3D:
+## `far`: a cheaper crown (fewer, bigger cards) for trees Teo never walks up to.
+static func tree(parent: Node3D, kind: String, pos: Vector3, yaw_deg := 0.0, size := 3.0, tint := Color(0.78, 0.84, 0.62), far := false) -> Node3D:
 	var ps := load(KIT + kind + ".glb") as PackedScene
 	if ps == null:
 		return null
@@ -285,14 +286,18 @@ static func tree(parent: Node3D, kind: String, pos: Vector3, yaw_deg := 0.0, siz
 				mi.set_surface_override_material(s, surface("bark", 0.7, Color(1.7, 1.7, 1.66), {"grime": 0.2, "turn": true}))
 			else:
 				mi.set_surface_override_material(s, surface("bark", 0.55, Color(0.8, 0.76, 0.72), {"grime": 0.3, "moss": 0.3, "turn": true}))
-		if not _crowns.has(kind):
+		var ckey := kind + ("|far" if far else "")
+		if not _crowns.has(ckey):
 			var unit := 0.01 / 3.0 # mesh units per metre at the usual tree size
-			_crowns[kind] = _crown_mesh(mi.mesh, leaf_slots, 300 if birch else 620, (1.1 if birch else 1.7) * unit, hash(kind))
-		if _crowns[kind] != null:
+			_crowns[ckey] = _crown_mesh(mi.mesh, leaf_slots, 130 if far else 340, (2.5 if far else 1.9) * unit, hash(kind))
+		if _crowns[ckey] != null:
 			var crown := MeshInstance3D.new()
 			crown.name = "Crown"
-			crown.mesh = _crowns[kind]
+			crown.mesh = _crowns[ckey]
 			crown.material_override = foliage("leaf_card", tint, 0.1)
+			# The kit's crown blob under the cards throws the tree's shadow; the cards themselves stay out of the
+			# shadow pass (hundreds of alpha-tested quads per tree, drawn again per shadow split).
+			crown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			mi.add_child(crown)
 	# Trunk collider.
 	var body := StaticBody3D.new()
@@ -323,12 +328,13 @@ static func bush(parent: Node3D, kind: String, pos: Vector3, yaw_deg := 0.0, siz
 		mi.material_override = surface("grass", 0.5, Color(0.2, 0.34, 0.1), {"grime": 0.0, "macro": 0.4, "rough": 4.0})
 		var key := "bush|" + kind
 		if not _crowns.has(key):
-			_crowns[key] = _crown_mesh(mi.mesh, ["Green", "DarkGreen"], 150, 0.7 * 0.01 / 1.2, hash(key))
+			_crowns[key] = _crown_mesh(mi.mesh, ["Green", "DarkGreen"], 90, 0.85 * 0.01 / 1.2, hash(key))
 		if _crowns[key] != null:
 			var crown := MeshInstance3D.new()
 			crown.name = "Crown"
 			crown.mesh = _crowns[key]
 			crown.material_override = foliage("leaf_card", tint, 0.05)
+			crown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			mi.add_child(crown)
 	return n
 

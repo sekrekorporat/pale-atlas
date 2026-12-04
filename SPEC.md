@@ -110,7 +110,19 @@ Still open: by-eye tuning on a real GPU (SwiftShader runs ~2 fps). Skeletal anim
         Also: dialogue two-shot camera (`Player.set_talk_focus`), name tags that fade near Teo and in dialogue
         (`NameTag`). Open: the Moth's ground telegraphs and glyph shots are still the old flat shapes (A9);
         enemies have no sound of their own.
-  - [ ] A9 VFX + UI. [ ] A10 perf + polish + proof.
+  - [x] A4 World A, Thistlecombe hub + light (iteration 5, run art05; owner re-priority, William msg 36600):
+        no greybox block left in the hub. Timber houses with lit windows round the well, market stalls, cart,
+        barrels, crates, hay, bench, lantern posts, washing lines, shop sign, fences down the west road, dry-stone
+        boundary walls: CC0 kit models re-surfaced with Poly Haven PBR sets through `WorldKit` + `world_surface`
+        shader. Ground = cobbles / dirt paths / grass blended by a painted mask, 11k swaying grass tufts and
+        wildflowers (MultiMesh), trees and bushes with leaf-card crowns, rolling downs beyond the walls. Poly Haven
+        overcast sky, low warm sun with soft shadows, haze, glow, filmic grade. Everything drains to white on
+        the west road (the Pale). Same play footprint as the greybox (`tests/world_test.tscn`).
+        Also (eval 04 MUSTs): the dialogue camera keeps the speaker in frame (spot test: clearance, line of
+        sight, framing; pull-back when Teo moves) and the lock-on camera keeps the target on screen in narrow
+        spaces (pitch follows the target, over-the-shoulder when squeezed); both under test.
+  - [ ] A5 World B (Saltgrass Downs + waystone). [ ] A6 World C (Drowned Belfry). [ ] A7 props/markers
+        (waypoint wedge). [ ] A9 VFX + UI. [ ] A10 perf + polish + proof.
 - Music track (see docs/MUSIC.md): original, composed in code (MIDI via `mido`) and rendered with FluidSynth + a free
   soundfont, or synthesized. Adaptive layers per area (quiet / full / vocal-like). Cues: title, Thistlecombe,
   Saltgrass Downs, Drowned Belfry, Choir Moth boss, chapter end.

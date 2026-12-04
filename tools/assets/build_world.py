@@ -52,7 +52,7 @@ process/hdr_clamp_exposure=false
 process/size_limit=0
 detect_3d/compress_to=0
 """
-def save(img, name, q=90, lossy=0.82, mips=True, fix_alpha=False):
+def save(img, name, q=90, lossy=0.6, mips=True, fix_alpha=False):
     p = os.path.join(TEX, name)
     img.save(p, "WEBP", quality=q, method=4, exact=True)
     if not os.path.exists(p + ".import"):
@@ -65,7 +65,7 @@ for name, (pid, asz, nsz) in SETS.items():
     a.putalpha(r)
     save(a, name + "_ar.webp")
     n = Image.open(os.path.join(d, "normal.jpg")).convert("RGB").resize((nsz, nsz), Image.LANCZOS)
-    save(n, name + "_n.webp", q=92, lossy=0.88)
+    save(n, name + "_n.webp", q=92, lossy=0.72)
 sky = Image.open(os.path.join(SRC, "polyhaven", "overcast_soil_puresky", "tonemapped.jpg")).convert("RGB").resize((4096, 2048), Image.LANCZOS)
 save(sky, "sky_overcast.webp", q=88, lossy=0.85, mips=False)
 # --- our own: leaf cluster card (RGBA) and grass tuft card ---

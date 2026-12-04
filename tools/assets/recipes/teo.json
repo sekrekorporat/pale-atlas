@@ -4,6 +4,8 @@
  "materials": {
   "skin": {
    "name": "teo_skin",
+   "tex": "folk_m_skin",
+   "shared": true,
    "albedo": "ubc/Universal Base Characters[Standard]/Base Characters/Textures/T_Superhero_Male_Ligh.png",
    "normal": "ubc/Universal Base Characters[Standard]/Base Characters/Godot - UE/T_Superhero_Male_Normal.png",
    "orm": "ubc/Universal Base Characters[Standard]/Base Characters/Godot - UE/T_Superhero_Male_Roughness.png",
