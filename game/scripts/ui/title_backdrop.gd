@@ -1,0 +1,198 @@
+class_name TitleBackdrop
+extends Node3D
+## Title screen backdrop (art loop 11, spec 11 P2): the Saltgrass waystone at dusk with its lantern lit, grass moving,
+## fog behind; everything west of x = PALE_X drains to white (WorldKit.pale_x) and melts into the title's blank map
+## paper. A SMALL set built from the Downs' own pieces (SaltgrassSet is far too heavy for a menu): a 90 m ground plane
+## with the Downs terrain material, the dressed waystone, ~350 blade tufts / ~1500 turf tufts / ~60 rosettes in front of
+## the camera, one dry-stone wall, two trees, a finger post, the Downs sky + haze with a low warm sun.
+## The title resets WorldKit.pale_x when it leaves (static: a stale value drains every later scene).
+
+const PALE_X := -1.5
+const CAM_POS := Vector3(-3.4, 1.5, 8.5)
+const CAM_LOOK := Vector3(-1.2, 1.9, 0.0)
+const LAMP_Y := 3.35
+## art11 call: spec yaw 130 lit the stone from behind (its face came out near-black brown in the first render);
+## 58 = low sun from the right-front, the stone's face lit, its shadow falling back-left into the Pale.
+const SUN_YAW := 58.0
+const COVER_R := 22.0
+const N_BLADES := 350
+const N_TURF := 1500
+const N_ROSETTES := 60
+
+var cam: Camera3D
+var lamp_light: OmniLight3D
+var _t := 0.0
+
+static func build(parent: Node) -> TitleBackdrop:
+	WorldKit.pale_x = PALE_X
+	var b := TitleBackdrop.new()
+	b.name = "TitleBackdrop"
+	parent.add_child(b)
+	b._make()
+	return b
+
+func _make() -> void:
+	_ground()
+	_stone()
+	_cover()
+	var wall_c := Vector3(0.6, 0, -9.0)
+	var dir := Vector3(cos(deg_to_rad(12.0)), 0, -sin(deg_to_rad(12.0)))
+	WorldKit.stone_wall(self, wall_c - dir * 7.0, wall_c + dir * 7.0, 1.05, 0.7)
+	WorldKit.tree(self, "commontree_3", Vector3(12, 0, -15), 40.0, 4.0, Color(0.62, 0.66, 0.52))
+	WorldKit.tree(self, "commontree_1", Vector3(-3, 0, -24), 200.0, 3.6, Color(0.58, 0.63, 0.52))
+	WorldKit.signpost(self, Vector3(3.5, 0, -5), -20.0, "Thistlecombe")
+	_sky()
+	cam = Camera3D.new()
+	cam.name = "TitleCamera"
+	cam.fov = 42.0
+	add_child(cam)
+	cam.position = CAM_POS
+	cam.look_at(CAM_LOOK)
+	cam.current = true
+
+## Field coordinates: the title's origin is the Downs waystone (field 0, -8), so the ground mask matches the field.
+static func _field(x: float, z: float) -> Vector2:
+	return Vector2(x + SaltgrassSet.STONE_POS.x, z + SaltgrassSet.STONE_POS.y)
+
+func _ground() -> void:
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(320, 320) # art11 call: 90 m (spec) ended in a hard white horizon line; the mask still covers 90 m
+	pm.subdivide_width = 16
+	pm.subdivide_depth = 16
+	var mi := MeshInstance3D.new()
+	mi.name = "Ground"
+	mi.mesh = pm
+	var px := 96
+	var img := Image.create(px, px, false, Image.FORMAT_RGB8)
+	for py in px:
+		for qx in px:
+			var f := _field(-45.0 + (qx + 0.5) * 90.0 / px, -45.0 + (py + 0.5) * 90.0 / px)
+			var g := SaltgrassSet.ground_at(f.x, f.y)
+			img.set_pixel(qx, py, Color(g.x, g.y, g.z))
+	var m := ShaderMaterial.new()
+	m.shader = SaltgrassSet.TERRAIN
+	m.set_shader_parameter("mask_tex", ImageTexture.create_from_image(img))
+	m.set_shader_parameter("mask_rect", Vector4(-45, -45, 90, 90))
+	for s in ["grass", "dirt", "cobble"]:
+		m.set_shader_parameter(s + "_tex", WorldKit.tex(s + "_ar"))
+		m.set_shader_parameter(s + "_n", WorldKit.tex(s + "_n"))
+	m.set_shader_parameter("grass_tint", Vector3(0.43, 0.5, 0.33))
+	m.set_shader_parameter("grass_tint2", Vector3(0.56, 0.54, 0.37))
+	m.set_shader_parameter("mottle", 0.5)
+	m.set_shader_parameter("dirt_tint", Vector3(0.8, 0.76, 0.68))
+	m.set_shader_parameter("cobble_tint", Vector3(0.74, 0.75, 0.76))
+	m.set_shader_parameter("pale_x", PALE_X)
+	m.set_shader_parameter("pale_w", WorldKit.pale_w)
+	mi.material_override = m
+	add_child(mi)
+
+## The same dressing as the Downs stone (SaltgrassSet._waystone needs a "Level/Waystone" CSG shaft), lit as after
+## prologue.gd::_kindle_waystone(true), plus the lantern's own warm light (#ffb347, flickering in _process).
+func _stone() -> void:
+	var level := Node3D.new()
+	level.name = "Level"
+	add_child(level)
+	var w := CSGCylinder3D.new()
+	w.name = "Waystone"
+	w.radius = 0.7
+	w.height = 3.0
+	w.sides = 6
+	level.add_child(w)
+	w.position = Vector3(0, 1.5, 0)
+	var lamp := CSGSphere3D.new()
+	lamp.name = "WaystoneLamp"
+	lamp.radius = 0.35
+	var lm := StandardMaterial3D.new()
+	lm.albedo_color = Color(1, 0.82, 0.5)
+	lm.emission_enabled = true
+	lm.emission = Color(1, 0.75, 0.4)
+	lm.emission_energy_multiplier = 2.0
+	lamp.material = lm
+	level.add_child(lamp)
+	lamp.position = Vector3(0, LAMP_Y, 0)
+	SaltgrassSet._waystone(self, self)
+	lamp_light = OmniLight3D.new()
+	lamp_light.name = "LanternLight"
+	lamp_light.light_color = Color("#ffb347")
+	lamp_light.light_energy = 2.2
+	lamp_light.omni_range = 9.0
+	lamp_light.shadow_enabled = false
+	add_child(lamp_light)
+	lamp_light.position = Vector3(0, LAMP_Y + 0.05, 0)
+
+func _cover() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1111
+	var fwd := (CAM_LOOK - CAM_POS) * Vector3(1, 0, 1)
+	fwd = fwd.normalized()
+	var blades: Array[Transform3D] = []
+	var bcols: Array[Color] = []
+	var turf: Array[Transform3D] = []
+	var tcols: Array[Color] = []
+	var ros: Array[Transform3D] = []
+	var rcols: Array[Color] = []
+	var tries := 0
+	while (turf.size() < N_TURF or blades.size() < N_BLADES or ros.size() < N_ROSETTES) and tries < 40000:
+		tries += 1
+		var a := rng.randf() * TAU
+		var r := sqrt(rng.randf()) * COVER_R
+		var p := Vector3(CAM_POS.x + cos(a) * r, 0, CAM_POS.z + sin(a) * r)
+		if (p - CAM_POS * Vector3(1, 0, 1)).dot(fwd) < 1.0:
+			continue # behind or right under the camera
+		if Vector2(p.x, p.z).length() < SaltgrassSet.WAYSTONE_BAND_R + 1.0:
+			continue # the paved step round the stone
+		var f := _field(p.x, p.z)
+		var g := SaltgrassSet.ground_at(f.x, f.y)
+		var patch := SaltgrassSet._n(f.x * 2.4 + 90.0, f.y * 2.4) * 0.5 + 0.5
+		var kind := rng.randf()
+		if kind < 0.05 and ros.size() < N_ROSETTES and g.x <= 0.25 and g.y <= 0.4:
+			var rs := rng.randf_range(0.55, 1.25)
+			ros.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(rs, rs, rs)), p))
+			var rc := SaltgrassSet.cover_tint(f.x, f.y, rng)
+			rcols.append(Color(rc.r * 0.92, rc.g * 0.96, rc.b * 0.9, 1.0))
+		elif kind < 0.25 and blades.size() < N_BLADES and g.x <= 0.2 and g.y <= 0.32:
+			var s2 := rng.randf_range(0.6, 1.2) * (0.7 + patch * 0.6)
+			blades.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s2, s2 * rng.randf_range(0.9, 1.5), s2)), p - Vector3(0, 0.02, 0)))
+			var c2 := SaltgrassSet.cover_tint(f.x, f.y, rng)
+			bcols.append(Color(c2.r * (1.0 + patch * 0.14), c2.g, c2.b * (0.94 + patch * 0.08), 1.0))
+		elif turf.size() < N_TURF and g.x <= 0.25 and g.y <= 0.4:
+			var s := rng.randf_range(0.55, 0.95) * (0.8 + patch * 0.4)
+			turf.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(0.8, 1.25), s)), p - Vector3(0, 0.02, 0)))
+			tcols.append(SaltgrassSet.cover_tint(f.x, f.y, rng))
+	var box := AABB(Vector3(-30, -2, -20), Vector3(60, 8, 40))
+	var blade := WorldKit.foliage("grass_card", Color(0.7, 0.72, 0.52), 0.1, {"root_dark": 0.0, "solid": 1.0})
+	var low := WorldKit.foliage("grass_card", Color(0.68, 0.72, 0.53), 0.05, {"root_dark": 0.3, "cutoff": 0.32})
+	SaltgrassSet._cover(self, "Grass", SaltgrassSet._blade_tuft_mesh(), blades, bcols, blade, box)
+	SaltgrassSet._cover(self, "Turf", SaltgrassSet._tuft_mesh(3, 0.62, 0.5), turf, tcols, low, box)
+	SaltgrassSet._cover(self, "Rosettes", SaltgrassSet._rosette_mesh(), ros, rcols, low, box)
+
+## The Downs sky, haze and grade (SaltgrassSet._light on our own nodes), then the title's dusk: low warm sun from
+## the right-front, the haze a touch thicker and greyer so the world fades into the paper.
+func _sky() -> void:
+	var we := WorldEnvironment.new()
+	we.name = "WorldEnvironment"
+	add_child(we)
+	var sun := DirectionalLight3D.new()
+	sun.name = "Sun"
+	add_child(sun)
+	SaltgrassSet._light(self)
+	var env := we.environment
+	if env:
+		env.fog_light_color = Color("#b9bcb4")
+		env.fog_density = env.fog_density * 1.3
+		env.adjustment_saturation = 0.85 # art11 call: the low warm sun pushed the grass to yellow-green; dusk is muted
+	sun.rotation_degrees = Vector3(-18, SUN_YAW, 0)
+	sun.light_color = Color("#ffe2b8")
+	sun.light_energy = 1.1
+	sun.shadow_enabled = true
+
+func _process(delta: float) -> void:
+	_t += delta
+	if cam:
+		cam.position.x = CAM_POS.x + 0.35 * sin(TAU * _t / 24.0)
+		cam.look_at(CAM_LOOK)
+	if lamp_light:
+		lamp_light.light_energy = 2.2 * (1.0 + 0.05 * sin(TAU * 5.3 * _t) + 0.03 * sin(TAU * 8.1 * _t + 1.3))
+
+func _exit_tree() -> void:
+	WorldKit.pale_x = -100000.0

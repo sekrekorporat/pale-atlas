@@ -1,0 +1,99 @@
+## Headless title test (art loop 11, spec 11 P2): the title loads with no ?qa flag and builds its 3D backdrop
+## (TitleBackdrop, a current Camera3D, the lit lantern), the four text-only buttons exist with no box drawn, the first
+## enabled one has focus, leaving the title resets the static WorldKit.pale_x, and with a QA flag the backdrop is NOT
+## built (old QA URLs skip the title exactly as before).
+extends Node
+
+const TITLE := preload("res://scenes/title.tscn")
+var fails := 0
+
+
+func check(ok: bool, what: String) -> void:
+	print(("ok   " if ok else "FAIL ") + what)
+	if not ok:
+		fails += 1
+
+
+func frames(n: int) -> void:
+	for i in n:
+		await get_tree().process_frame
+
+
+func mesh_tris(m: Mesh) -> int:
+	var n := 0
+	for s in m.get_surface_count():
+		var a := m.surface_get_arrays(s)
+		var idx = a[Mesh.ARRAY_INDEX]
+		n += (idx.size() if idx != null and idx.size() > 0 else a[Mesh.ARRAY_VERTEX].size()) / 3
+	return n
+
+
+func _ready() -> void:
+	var t: Control = TITLE.instantiate()
+	add_child(t)
+	await frames(3)
+	var bd := t.get_node_or_null("TitleBackdrop")
+	check(bd != null, "TitleBackdrop built without a QA flag")
+	var cam := get_viewport().get_camera_3d()
+	check(cam != null and cam.current and bd != null and bd.is_ancestor_of(cam), "the backdrop's Camera3D is current")
+	check(is_equal_approx(WorldKit.pale_x, TitleBackdrop.PALE_X), "WorldKit.pale_x = %.1f while the title shows" % WorldKit.pale_x)
+	if bd:
+		check(bd.get_node_or_null("Level/Waystone") != null and bd.get_node_or_null("WaystoneDressing") != null, "dressed waystone")
+		var ll := bd.get_node_or_null("LanternLight") as OmniLight3D
+		check(ll != null and ll.light_energy > 1.9 and ll.light_energy < 2.5 and not ll.shadow_enabled, "lantern light lit, no shadow")
+		var tris := 0
+		var draws := 0
+		for mm: MultiMeshInstance3D in bd.find_children("*", "MultiMeshInstance3D", true, false):
+			check(mm.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "no shadow from cover " + mm.name)
+			var m := mm.multimesh
+			tris += m.instance_count * mesh_tris(m.mesh)
+			draws += 1
+		for mi: MeshInstance3D in bd.find_children("*", "MeshInstance3D", true, false):
+			if mi.mesh and mi.is_visible_in_tree():
+				tris += mesh_tris(mi.mesh)
+				draws += mi.mesh.get_surface_count()
+		print("title backdrop: %d tris, %d mesh surfaces" % [tris, draws])
+		check(tris <= 60000, "backdrop <= 60k triangles (%d)" % tris)
+		check(draws <= 60, "backdrop <= 60 draw calls (%d mesh surfaces)" % draws)
+	var names := ["New game", "Continue", "Options", "Credits"]
+	var buttons: Array[Button] = []
+	for b: Button in t.find_children("*", "Button", true, false):
+		if b.text in names:
+			buttons.append(b)
+	check(buttons.size() == 4, "four menu buttons")
+	for b in buttons:
+		var boxed := false
+		for st in ["normal", "hover", "pressed", "focus", "disabled"]:
+			if b.get_theme_stylebox(st) is StyleBoxFlat:
+				boxed = true
+		check(not boxed, "no box behind '%s'" % b.text)
+	var first: Button = null
+	for b in buttons:
+		if not b.disabled:
+			first = b
+			break
+	var fo := get_viewport().gui_get_focus_owner()
+	check(first != null and (fo == first or (t.cont_btn and not t.cont_btn.disabled and fo == t.cont_btn)), "first enabled button has focus (%s)" % (fo.name if fo else "none"))
+	var ember := t.get_node_or_null("Ember") as Control
+	check(ember != null and ember.visible, "ember dot beside the focused button")
+	t.queue_free()
+	await frames(2)
+	check(WorldKit.pale_x == -100000.0, "pale_x reset when the title leaves the tree")
+	# with a QA flag the title redirects before building anything (qa_test = a flag without the scene change)
+	var t3: Control = TITLE.instantiate()
+	t3.qa_test = true
+	add_child(t3)
+	await frames(2)
+	check(t3.get_node_or_null("TitleBackdrop") == null, "QA flag: no backdrop built")
+	check(WorldKit.pale_x == -100000.0, "QA flag: pale_x untouched")
+	t3.queue_free()
+	await frames(2)
+	# last: New game resets the Pale at once (it then changes scene to the hub, so nothing runs after this)
+	var t4: Control = TITLE.instantiate()
+	add_child(t4)
+	await frames(2)
+	check(is_equal_approx(WorldKit.pale_x, TitleBackdrop.PALE_X), "pale_x set again by a new title")
+	t4._on_new()
+	check(WorldKit.pale_x == -100000.0, "pale_x reset by _on_new()")
+	print("PASS" if fails == 0 else "FAIL title_test: %d checks failed" % fails)
+	get_tree().quit(0 if fails == 0 else 1)

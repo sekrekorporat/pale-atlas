@@ -10,6 +10,19 @@ var options: VBoxContainer
 var vol: HSlider
 var credits_btn: Button
 var credits: Label
+var credits_plate: ColorRect
+var title_lbl: Label
+var ember: Panel
+var veil: ColorRect
+var fade: Tween
+var backdrop: Node3D
+var _marked: Button
+## Test hook (tests/title_test): behave as if a ?qa= flag were set, but stay on the title.
+var qa_test := false
+## art11: the live 3D backdrop behind the title (TitleBackdrop). false = the plain paper page (fallback if it ever
+## breaks the load budget on the web).
+const BACKDROP := true
+const PAPER := Color("#e6e3d9")
 const IDLE_SONG_AFTER := 60.0 # seconds without input before the title sings (MUSIC_BRIEF: "Lantern Hymn")
 var _idle := 0.0
 var _sang := false
@@ -50,30 +63,58 @@ func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	if _qa_redirect():
 		return
-	var bg := ColorRect.new()
-	bg.color = Color(0.9, 0.89, 0.85)
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(bg)
-	# A faint "blank map" edge: grey bands fading into white paper on the right.
-	for i in 14:
-		var band := ColorRect.new()
-		band.color = Color(0.62, 0.62, 0.6, 0.05 + 0.012 * (14 - i))
-		band.position = Vector2(0, 80 + i * 44)
-		band.size = Vector2(1280 - i * 52, 2)
-		add_child(band)
+	# art11 (spec 11 P2): a live backdrop instead of the beige page: the lit waystone on the Downs, the ground west of
+	# it drained to white (WorldKit.pale_x), melting into blank map paper that carries the title and the menu.
+	if BACKDROP:
+		backdrop = TitleBackdrop.build(self)
+	var paper := TextureRect.new()
+	paper.name = "Paper"
+	var grad := Gradient.new()
+	grad.offsets = PackedFloat32Array([0.0, 0.30, 0.56, 1.0])
+	grad.colors = PackedColorArray([Color(PAPER, 0.94), Color(PAPER, 0.94), Color(PAPER, 0.0), Color(PAPER, 0.0)])
+	var gt := GradientTexture2D.new()
+	gt.gradient = grad
+	gt.width = 512
+	gt.height = 4
+	paper.texture = gt
+	paper.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	paper.stretch_mode = TextureRect.STRETCH_SCALE
+	paper.set_anchors_preset(Control.PRESET_FULL_RECT)
+	paper.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if not BACKDROP:
+		paper.texture = null
+		var flat := ColorRect.new()
+		flat.color = PAPER
+		flat.set_anchors_preset(Control.PRESET_FULL_RECT)
+		flat.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(flat)
+	add_child(paper)
 	var col := VBoxContainer.new()
 	col.position = Vector2(120, 170)
-	col.add_theme_constant_override("separation", 10)
+	col.add_theme_constant_override("separation", 6)
 	add_child(col)
-	var title := Label.new()
-	title.text = "PALE ATLAS"
-	title.add_theme_font_size_override("font_size", 64)
-	title.add_theme_color_override("font_color", Color(0.16, 0.16, 0.18))
-	col.add_child(title)
+	title_lbl = Label.new()
+	title_lbl.name = "TitleLabel"
+	title_lbl.text = "PALE ATLAS"
+	var fv := FontVariation.new()
+	fv.base_font = ThemeDB.fallback_font
+	fv.spacing_glyph = 6
+	title_lbl.add_theme_font_override("font", fv)
+	title_lbl.add_theme_font_size_override("font_size", 72)
+	title_lbl.add_theme_color_override("font_color", Color("#29292e"))
+	col.add_child(title_lbl)
+	var rule_box := Control.new()
+	rule_box.custom_minimum_size = Vector2(220, 13)
+	var rule := ColorRect.new()
+	rule.color = Color(Color("#29292e"), 0.5)
+	rule.position = Vector2(0, 0)
+	rule.size = Vector2(220, 1)
+	rule_box.add_child(rule)
+	col.add_child(rule_box)
 	var sub := Label.new()
 	sub.text = "Chapter 1 — Kindling"
 	sub.add_theme_font_size_override("font_size", 20)
-	sub.add_theme_color_override("font_color", Color(0.4, 0.38, 0.35))
+	sub.add_theme_color_override("font_color", Color("#66615a"))
 	col.add_child(sub)
 	var gap := Control.new()
 	gap.custom_minimum_size = Vector2(0, 40)
@@ -82,6 +123,7 @@ func _ready() -> void:
 	cont_btn = _button(col, "Continue", _on_continue)
 	opt_btn = _button(col, "Options", _on_options)
 	credits_btn = _button(col, "Credits", _on_credits)
+	credits_plate = _plate(Rect2(470 - 16, 120 - 16, 760 + 32, 500 + 32))
 	credits = Label.new()
 	credits.text = CREDITS_TEXT
 	credits.position = Vector2(470, 120)
@@ -111,28 +153,103 @@ func _ready() -> void:
 	var hint := Label.new()
 	hint.text = "Move WASD / left stick · Attack J K / mouse · Dodge Shift · Talk F"
 	hint.position = Vector2(120, 650)
-	hint.add_theme_color_override("font_color", Color(0.45, 0.44, 0.42))
+	hint.add_theme_color_override("font_color", Color("#55524c"))
 	add_child(hint)
+	# One ember dot, moved to whichever button has focus / the mouse.
+	ember = Panel.new()
+	ember.name = "Ember"
+	var es := StyleBoxFlat.new()
+	es.bg_color = Color("#ff9a3c")
+	es.set_corner_radius_all(3)
+	ember.add_theme_stylebox_override("panel", es)
+	ember.size = Vector2(6, 6)
+	ember.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ember.visible = false
+	add_child(ember)
+	_fade_in(col)
 	(cont_btn if not cont_btn.disabled else new_btn).grab_focus.call_deferred()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+## A paper plate behind text that sits over the world side (credits, options): stays readable on any frame.
+func _plate(r: Rect2) -> ColorRect:
+	var p := ColorRect.new()
+	p.color = Color(PAPER, 0.92)
+	p.position = r.position
+	p.size = r.size
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.visible = false
+	add_child(p)
+	return p
+
+## Fade-in (spec 11 P2.6): paper over everything 1 -> 0 in 1.2 s, the title 0.3 -> 1.1 s, buttons 0.12 s apart from
+## 1.0 s. Never blocks input; any key or click jumps to the end.
+func _fade_in(col: Control) -> void:
+	veil = ColorRect.new()
+	veil.name = "Veil"
+	veil.color = PAPER
+	veil.set_anchors_preset(Control.PRESET_FULL_RECT)
+	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(veil)
+	title_lbl.modulate.a = 0.0
+	fade = create_tween().set_parallel(true)
+	fade.tween_property(veil, "color:a", 0.0, 1.2)
+	fade.tween_property(title_lbl, "modulate:a", 1.0, 0.8).set_delay(0.3)
+	var i := 0
+	for b in [new_btn, cont_btn, opt_btn, credits_btn]:
+		b.modulate.a = 0.0
+		fade.tween_property(b, "modulate:a", 1.0, 0.3).set_delay(1.0 + 0.12 * i)
+		i += 1
+
+func _skip_fade() -> void:
+	if fade and fade.is_valid() and fade.is_running():
+		fade.custom_step(10.0)
 
 func _button(parent: Node, text: String, cb: Callable) -> Button:
 	var b := Button.new()
 	b.text = text
-	b.custom_minimum_size = Vector2(260, 40)
+	b.custom_minimum_size = Vector2(260, 38)
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	b.add_theme_font_size_override("font_size", 22)
+	b.add_theme_font_size_override("font_size", 24)
+	for st in ["normal", "hover", "pressed", "focus", "disabled", "hover_pressed"]:
+		b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+	b.add_theme_color_override("font_color", Color("#55524c"))
+	b.add_theme_color_override("font_hover_color", Color("#1a1a1e"))
+	b.add_theme_color_override("font_focus_color", Color("#1a1a1e"))
+	b.add_theme_color_override("font_pressed_color", Color("#1a1a1e"))
+	b.add_theme_color_override("font_hover_pressed_color", Color("#1a1a1e"))
+	b.add_theme_color_override("font_disabled_color", Color("#a9a69e"))
 	b.pressed.connect(cb)
+	b.focus_entered.connect(_mark.bind(b))
+	b.mouse_entered.connect(_mark.bind(b))
 	parent.add_child(b)
 	return b
+
+func _mark(b: Button) -> void:
+	if b.disabled:
+		return
+	_marked = b
+
+## The ember sits 14 px left of the marked button's text, vertically centred (placed every frame: layout settles late).
+func _place_ember() -> void:
+	if ember == null or _marked == null or not is_instance_valid(_marked) or not _marked.is_visible_in_tree():
+		if ember:
+			ember.visible = false
+		return
+	ember.visible = true
+	ember.modulate.a = _marked.modulate.a
+	var r := _marked.get_global_rect()
+	ember.global_position = Vector2(r.position.x - 14 - 3, r.position.y + r.size.y * 0.5 - 3)
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventKey or event is InputEventMouseButton or event is InputEventJoypadButton:
 		_idle = 0.0
+		if event.is_pressed():
+			_skip_fade()
 
 
 ## Left alone for a minute, the title plays the Lantern Hymn once over its (ducked) cue.
 func _process(delta: float) -> void:
+	_place_ember()
 	_idle += delta
 	if _idle >= IDLE_SONG_AFTER and not _sang and has_node("/root/Music"):
 		_sang = get_node("/root/Music").play_song("lantern", true)
@@ -141,6 +258,8 @@ func _process(delta: float) -> void:
 
 
 func _qa_redirect() -> bool:
+	if qa_test:
+		return true
 	for f in ["belfry", "moth", "boss"]:
 		if Arena._qa_flag(f):
 			get_tree().call_deferred("change_scene_to_file", Save.BELFRY)
@@ -155,17 +274,23 @@ func _qa_redirect() -> bool:
 	return false
 
 func _on_new() -> void:
+	WorldKit.pale_x = -100000.0 # static: never carry the title's Pale into the game
 	Save.new_game()
 	get_tree().call_deferred("change_scene_to_file", Save.HUB)
 
 func _on_continue() -> void:
+	WorldKit.pale_x = -100000.0
 	Save.continue_game()
+
+func _exit_tree() -> void:
+	WorldKit.pale_x = -100000.0
 
 func _on_options() -> void:
 	options.visible = not options.visible
 
 func _on_credits() -> void:
 	credits.visible = not credits.visible
+	credits_plate.visible = credits.visible
 
 func _on_volume(v: float) -> void:
 	var bus := AudioServer.get_bus_index("Music")
