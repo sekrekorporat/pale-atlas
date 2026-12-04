@@ -31,7 +31,10 @@ void vertex() {
 void fragment() {
 	vec4 c = texture(card, UV);
 	if (solid > 0.5) {
-		c = vec4(vec3(0.86, 0.88, 0.80) * (0.80 + 0.20 * (1.0 - UV.y)), 1.0);
+		// lit like the cards it replaces: the card's mean opaque colour is sRGB 0.295/0.383/0.162, but a card is mostly seen
+		// through its brighter mip/edge pixels, so this was matched by eye to round 9's olive cards (look.sh field).
+		// spec 10 said vec3(0.86, 0.88, 0.80): straw-white blades, ~4x too bright; the card mean (0.08/0.13/0.03 linear): near-black.
+		c = vec4(vec3(0.27, 0.30, 0.19) * (0.80 + 0.30 * (1.0 - UV.y)), 1.0);
 	}
 	float far = clamp((length(VERTEX) - 14.0) / 30.0, 0.0, 1.0) * far_solid;
 	if (solid < 0.5 && c.a < cutoff * (1.0 - 0.72 * far)) {
