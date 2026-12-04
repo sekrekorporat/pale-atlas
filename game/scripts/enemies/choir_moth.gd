@@ -164,8 +164,10 @@ func _build_body() -> Shape3D:
 		var trail := []
 		for k in 7:
 			var y := 1.02 - 2.3 * k / 6.0
-			lead.append(Vector3(0.005 - 0.135, y - top.y, _front_z(0.005, y) + 0.025 - top.z))
-			trail.append(Vector3(0.265 - 0.135, y - top.y, _front_z(0.265, y) + 0.025 - top.z))
+			# 0.15 m at the collar widening to 0.26 m by a third of the way down (a 0.26 m band stood out flat at the shoulders)
+			var hw := lerpf(0.075, 0.13, clampf(k / 2.0, 0.0, 1.0))
+			lead.append(Vector3(0.135 - hw - 0.135, y - top.y, _front_z(0.135 - hw, y) + 0.025 - top.z))
+			trail.append(Vector3(0.135 + hw - 0.135, y - top.y, _front_z(0.135 + hw, y) + 0.025 - top.z))
 		var m := track(_wing_material(Vector2(2.3, 0.26), 3.0, [Vector3(0.45, 0.5, 0.109), Vector3(0.63, 0.5, 0.109), Vector3(0.81, 0.5, 0.109)])) # art10: eyes x1.6 (0.22 m tall)
 		m.set_shader_parameter("eye_aspect", 1.7)
 		wing_mats.append(m)
