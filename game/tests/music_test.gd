@@ -157,6 +157,17 @@ func _ready() -> void:
 	M.stop_song(0.1)
 	await frames(int((M.DUCK_FADE + 1.2) * 60))
 	check(M._set["quiet"].volume_linear > 0.98, "after the credits song the end cue is back")
+	# the title screen sings the Lantern Hymn after a minute without input
+	var title: Node = load("res://scenes/title.tscn").instantiate()
+	add_child(title)
+	await frames(3)
+	check(M.song == "", "title: no song at once")
+	title._idle = title.IDLE_SONG_AFTER - 0.05
+	await frames(8)
+	check(M.song == "lantern", "title: left alone for %d s -> Lantern Hymn" % int(title.IDLE_SONG_AFTER))
+	M.stop_song(0.0)
+	title.queue_free()
+	await frames(2)
 	M.stop(0.0)
 	print("music checks failed: ", fails)
 	print("PASS" if fails == 0 else "FAIL")
