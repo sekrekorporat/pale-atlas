@@ -199,14 +199,37 @@ static func foliage(card: String, tint: Color, sway: float, opts := {}) -> Shade
 	m.set_shader_parameter("cutoff", opts.get("cutoff", 0.42))
 	m.set_shader_parameter("far_solid", opts.get("far_solid", 0.0))
 	m.set_shader_parameter("solid", opts.get("solid", 0.0))
+	m.set_shader_parameter("crown_under", opts.get("under", 1.0))
 	m.set_shader_parameter("pale_x", pale_x)
 	m.set_shader_parameter("pale_w", pale_w)
 	_mats[key] = m
 	return m
 
+## art15a (spec 15 A1) crown look numbers: up-bias of the rounded normals, depth colour, hue jitter, near-crown card count
+## and size (far crowns keep 70 cards at 3.7 m), underside darkening in world_foliage.gdshader (`crown_under`).
+const CROWN_UP_MIX := 0.3
+const CROWN_CORE_R := 0.55
+const CROWN_CORE_SHADE := 0.72
+const CROWN_OUTER_SHADE := Vector2(1.0, 1.12)
+const CROWN_HUE := 0.04
+const CROWN_NEAR_CARDS := 220
+const CROWN_NEAR_SIZE := 2.9 * 0.85
+const CROWN_LIFT := Vector2(-0.1, 0.25)
+const CROWN_HEIGHT_SHADE := Vector2(0.78, 1.1)
+const CROWN_UNDER := 0.62 # art15a: spec 0.78 measured too weak on the render (crown top/bot 1.12 on commontree_1)
+## art15a: the kit blob inside the crown, much darker than before (0.2, 0.34, 0.1): with smaller cards its sunlit grey
+## facets showed through as flat polygons; dark, it reads as the shade inside the crown.
+const CROWN_BLOB := Color(0.09, 0.15, 0.045)
+
 ## Leaf cards scattered over the kit tree's crown surfaces (the green blobs): `count` quads of `card_size` (in the
 ## mesh's own units), each facing roughly outward with a random lean, normals rounded over the crown.
-static func _crown_mesh(src: Mesh, leaf_slots: Array, count: int, card_size: float, seed_n: int) -> ArrayMesh:
+## art15a (spec 15 A1, "crowns as soft volumes"): every VERTEX of a card gets the crown's rounded normal
+## normalize(mix(normalize(v - centre), up, CROWN_UP_MIX)), so a crown shades as ONE mass (sky-lit top, shaded underside)
+## instead of a pile of flat cards; cards deep inside the crown (< CROWN_CORE_R of its radius) are darker in their vertex
+## colour (CROWN_CORE_SHADE), outer cards CROWN_OUTER_SHADE, hue jitter CROWN_HUE per channel. `up` = world up in the
+## mesh's own space: the kit glbs are Z-up (mesh +Z = world up, mesh +Y = world north), so Vector3.UP would tip every
+## crown's light toward the north.
+static func _crown_mesh(src: Mesh, leaf_slots: Array, count: int, card_size: float, seed_n: int, up := Vector3.UP) -> ArrayMesh:
 	var tris: Array[PackedVector3Array] = []
 	var areas := PackedFloat32Array()
 	var total := 0.0
@@ -237,6 +260,12 @@ static func _crown_mesh(src: Mesh, leaf_slots: Array, count: int, card_size: flo
 	if tris.is_empty():
 		return null
 	centre /= float(nv)
+	# crown radius: the farthest blob vertex from the centre (the cards sit on the blob surface, +-25 % of a card)
+	var radius := 0.0
+	for t3 in tris:
+		for q in t3:
+			radius = maxf(radius, q.distance_to(centre))
+	up = up.normalized()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_n
 	var st := SurfaceTool.new()
@@ -259,7 +288,9 @@ static func _crown_mesh(src: Mesh, leaf_slots: Array, count: int, card_size: flo
 			v = 1.0 - v
 		var p := t[0] + (t[1] - t[0]) * u + (t[2] - t[0]) * v
 		var out := (p - centre).normalized()
-		p += out * card_size * rng.randf_range(-0.25, 0.12)
+		# art15a: -0.1..+0.25 of a card off the blob surface (was -0.25..+0.12): the smaller near cards (A1.3) sunk into
+		# the opaque blob left its flat facets showing in the middle of the crown (85 px straight edges at 8 m).
+		p += out * card_size * rng.randf_range(CROWN_LIFT.x, CROWN_LIFT.y)
 		# Card plane: faces outward, tipped by a random lean so crowns are not a shell of parallel cards.
 		var face := (out + Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(-1, 1)) * 0.8).normalized()
 		var ax := face.cross(Vector3(0.3, 0.2, 1.0).normalized())
@@ -268,17 +299,35 @@ static func _crown_mesh(src: Mesh, leaf_slots: Array, count: int, card_size: flo
 		ax = ax.normalized().rotated(face, rng.randf() * TAU)
 		var ay := face.cross(ax).normalized()
 		var h := card_size * rng.randf_range(0.75, 1.25) * 0.5
-		var shade := rng.randf_range(0.72, 1.12)
-		var col := Color(shade, shade * rng.randf_range(0.94, 1.05), shade * 0.95, 1.0)
-		var nrm := (out * 0.85 + face * 0.15).normalized()
+		# art15a A1.2: depth colour (inner cards darker, outer cards a little lighter) + hue jitter per card.
+		var rf := p.distance_to(centre) / maxf(radius, 1e-6)
+		var shade := CROWN_CORE_SHADE if rf < CROWN_CORE_R else rng.randf_range(CROWN_OUTER_SHADE.x, CROWN_OUTER_SHADE.y)
+		# art15a: plus a height ramp (bottom of the crown x CROWN_HEIGHT_SHADE.x .. top x .y): sky-lit top, shaded belly
+		var hk := clampf((p - centre).dot(up) / maxf(radius, 1e-6) * 0.5 + 0.5, 0.0, 1.0)
+		shade *= lerpf(CROWN_HEIGHT_SHADE.x, CROWN_HEIGHT_SHADE.y, hk)
+		var col := Color(shade * (1.0 + rng.randf_range(-CROWN_HUE, CROWN_HUE)), shade * (1.0 + rng.randf_range(-CROWN_HUE, CROWN_HUE)),
+				shade * 0.95 * (1.0 + rng.randf_range(-CROWN_HUE, CROWN_HUE)), 1.0)
 		var corners := [p - ax * h - ay * h, p + ax * h - ay * h, p + ax * h + ay * h, p - ax * h + ay * h]
 		var uvs := [Vector2(0, 1), Vector2(1, 1), Vector2(1, 0), Vector2(0, 0)]
 		for i in [0, 1, 2, 0, 2, 3]:
-			st.set_normal(nrm)
+			# art15a A1.1: one rounded normal field per crown, per vertex.
+			var cv: Vector3 = corners[i]
+			st.set_normal(((cv - centre).normalized().lerp(up, CROWN_UP_MIX)).normalized())
 			st.set_uv(uvs[i])
 			st.set_color(col)
-			st.add_vertex(corners[i])
+			st.add_vertex(cv)
 	return st.commit()
+
+## art15a: world up in a kit mesh's own space (the kit glbs are Z-up), from the transforms between `mi` and the kit
+## root `root` (the root itself only turns about Y and scales evenly, so it keeps "up").
+static func _up_in(mi: Node3D, root: Node3D) -> Vector3:
+	var b := Basis.IDENTITY
+	var x: Node = mi
+	while x != null and x != root:
+		if x is Node3D:
+			b = (x as Node3D).transform.basis * b
+		x = x.get_parent()
+	return (b.inverse() * Vector3.UP).normalized()
 
 ## A kit tree with bark and a leafy crown. kinds: commontree_1, commontree_3, birchtree_1, willow_2.
 ## `far`: a cheaper crown (fewer, bigger cards) for trees Teo never walks up to.
@@ -301,7 +350,7 @@ static func tree(parent: Node3D, kind: String, pos: Vector3, yaw_deg := 0.0, siz
 			var slot: String = src.resource_name if src else ""
 			if leaf_slots.has(slot):
 				# The kit's crown blob stays as the dark inside of the crown; the leaf cards sit on and around it.
-				mi.set_surface_override_material(s, surface("grass", 0.5, Color(0.2, 0.34, 0.1), {"grime": 0.0, "macro": 0.4, "rough": 4.0}))
+				mi.set_surface_override_material(s, surface("grass", 0.5, CROWN_BLOB, {"grime": 0.0, "macro": 0.4, "rough": 4.0}))
 			elif birch and slot == "White":
 				mi.set_surface_override_material(s, surface("bark", 0.7, Color(1.7, 1.7, 1.66), {"grime": 0.2, "turn": true}))
 			else:
@@ -311,14 +360,16 @@ static func tree(parent: Node3D, kind: String, pos: Vector3, yaw_deg := 0.0, siz
 			var unit := 0.01 / 3.0 # mesh units per metre at the usual tree size
 			# par-hub (4 Dec): fewer, larger clumps (the card is a solid clump of leaves now), so crowns read as masses
 			# instead of a dither of thin leaves, at about half the triangles.
-			_crowns[ckey] = _crown_mesh(mi.mesh, leaf_slots, 70 if far else 170, (3.7 if far else 2.9) * unit, hash(kind))
+			# art15a A1.3: near crowns 170 -> 220 cards at 0.85x size (more, smaller clumps: no long flat card edge up
+			# close); far crowns unchanged (70 cards at 3.7 m).
+			_crowns[ckey] = _crown_mesh(mi.mesh, leaf_slots, 70 if far else CROWN_NEAR_CARDS, (3.7 if far else CROWN_NEAR_SIZE) * unit, hash(kind), _up_in(mi, n))
 		if _crowns[ckey] != null:
 			var crown := MeshInstance3D.new()
 			crown.name = "Crown"
 			crown.mesh = _crowns[ckey]
-			crown.material_override = foliage("leaf_card", tint, 0.1, {"far_solid": 1.0})
+			crown.material_override = foliage("leaf_card", tint, 0.1, {"far_solid": 1.0, "under": CROWN_UNDER})
 			# For WorldBatch: all crowns share one white leaf material, the tint goes into the vertex colours.
-			crown.set_meta("batch_as", [foliage("leaf_card", Color.WHITE, 0.1, {"far_solid": 1.0}), Color(tint.r, tint.g, tint.b, 1.0)])
+			crown.set_meta("batch_as", [foliage("leaf_card", Color.WHITE, 0.1, {"far_solid": 1.0, "under": CROWN_UNDER}), Color(tint.r, tint.g, tint.b, 1.0)])
 			# The kit's crown blob under the cards throws the tree's shadow; the cards themselves stay out of the
 			# shadow pass (hundreds of alpha-tested quads per tree, drawn again per shadow split).
 			crown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -349,16 +400,16 @@ static func bush(parent: Node3D, kind: String, pos: Vector3, yaw_deg := 0.0, siz
 	n.scale = Vector3.ONE * size
 	n.set_meta("kit", kind)
 	for mi: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
-		mi.material_override = surface("grass", 0.5, Color(0.2, 0.34, 0.1), {"grime": 0.0, "macro": 0.4, "rough": 4.0})
+		mi.material_override = surface("grass", 0.5, CROWN_BLOB, {"grime": 0.0, "macro": 0.4, "rough": 4.0})
 		var key := "bush|" + kind
 		if not _crowns.has(key):
-			_crowns[key] = _crown_mesh(mi.mesh, ["Green", "DarkGreen"], 46, 1.25 * 0.01 / 1.2, hash(key))
+			_crowns[key] = _crown_mesh(mi.mesh, ["Green", "DarkGreen"], 46, 1.25 * 0.01 / 1.2, hash(key), _up_in(mi, n))
 		if _crowns[key] != null:
 			var crown := MeshInstance3D.new()
 			crown.name = "Crown"
 			crown.mesh = _crowns[key]
-			crown.material_override = foliage("leaf_card", tint, 0.05, {"far_solid": 1.0})
-			crown.set_meta("batch_as", [foliage("leaf_card", Color.WHITE, 0.1, {"far_solid": 1.0}), Color(tint.r, tint.g, tint.b, 0.5)])
+			crown.material_override = foliage("leaf_card", tint, 0.05, {"far_solid": 1.0, "under": CROWN_UNDER})
+			crown.set_meta("batch_as", [foliage("leaf_card", Color.WHITE, 0.1, {"far_solid": 1.0, "under": CROWN_UNDER}), Color(tint.r, tint.g, tint.b, 0.5)])
 			crown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			mi.add_child(crown)
 	return n
