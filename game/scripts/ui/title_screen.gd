@@ -23,6 +23,8 @@ var qa_test := false
 ## breaks the load budget on the web).
 const BACKDROP := true
 const PAPER := Color("#e6e3d9")
+const TITLE_SIZE := 76 # art12 (art11: 72)
+const TITLE_EMBOLDEN := 0.8
 const IDLE_SONG_AFTER := 60.0 # seconds without input before the title sings (MUSIC_BRIEF: "Lantern Hymn")
 var _idle := 0.0
 var _sang := false
@@ -96,11 +98,14 @@ func _ready() -> void:
 	title_lbl = Label.new()
 	title_lbl.name = "TitleLabel"
 	title_lbl.text = "PALE ATLAS"
+	# art12 (spec 12 A6): a heavier wordmark: emboldened, wider spaced, 72 -> 76 px. The rule and the subtitle stay
+	# the same distance under it; the menu below keeps its place (the gap shrinks by the line's extra height).
 	var fv := FontVariation.new()
 	fv.base_font = ThemeDB.fallback_font
-	fv.spacing_glyph = 6
+	fv.variation_embolden = TITLE_EMBOLDEN
+	fv.spacing_glyph = 10
 	title_lbl.add_theme_font_override("font", fv)
-	title_lbl.add_theme_font_size_override("font_size", 72)
+	title_lbl.add_theme_font_size_override("font_size", TITLE_SIZE)
 	title_lbl.add_theme_color_override("font_color", Color("#29292e"))
 	col.add_child(title_lbl)
 	var rule_box := Control.new()
@@ -117,7 +122,7 @@ func _ready() -> void:
 	sub.add_theme_color_override("font_color", Color("#66615a"))
 	col.add_child(sub)
 	var gap := Control.new()
-	gap.custom_minimum_size = Vector2(0, 40)
+	gap.custom_minimum_size = Vector2(0, 40 - (fv.get_height(TITLE_SIZE) - fv.get_height(72)))
 	col.add_child(gap)
 	new_btn = _button(col, "New game", _on_new)
 	cont_btn = _button(col, "Continue", _on_continue)

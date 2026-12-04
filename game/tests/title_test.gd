@@ -1,7 +1,8 @@
 ## Headless title test (art loop 11, spec 11 P2): the title loads with no ?qa flag and builds its 3D backdrop
 ## (TitleBackdrop, a current Camera3D, the lit lantern), the four text-only buttons exist with no box drawn, the first
 ## enabled one has focus, leaving the title resets the static WorldKit.pale_x, and with a QA flag the backdrop is NOT
-## built (old QA URLs skip the title exactly as before).
+## built (old QA URLs skip the title exactly as before). art12 (spec 12 A): the dusk sun at -9 deg, the title glow on, the
+## lantern = an emissive flame core in a glass ball, embers, three far hills.
 extends Node
 
 const TITLE := preload("res://scenes/title.tscn")
@@ -40,7 +41,26 @@ func _ready() -> void:
 	if bd:
 		check(bd.get_node_or_null("Level/Waystone") != null and bd.get_node_or_null("WaystoneDressing") != null, "dressed waystone")
 		var ll := bd.get_node_or_null("LanternLight") as OmniLight3D
-		check(ll != null and ll.light_energy > 1.9 and ll.light_energy < 2.5 and not ll.shadow_enabled, "lantern light lit, no shadow")
+		check(ll != null and absf(ll.light_energy / TitleBackdrop.LAMP_ENERGY - 1.0) <= 0.09 and ll.omni_range >= 11.9 and not ll.shadow_enabled, "lantern light lit (energy %.2f, +-8 %% flicker), range 12, no shadow" % (ll.light_energy if ll else 0.0))
+		# art12 (spec 12 A1/A2/A5/A7): dusk sun, title glow, flame core in glass, embers, far hills
+		var sun := bd.get_node_or_null("Sun") as DirectionalLight3D
+		check(sun != null and absf(sun.rotation_degrees.x - (-9.0)) <= 0.5, "sun elevation -9 +- 0.5 (%.1f)" % (sun.rotation_degrees.x if sun else 99.0))
+		var we := bd.get_node_or_null("WorldEnvironment") as WorldEnvironment
+		var env := we.environment if we else null
+		check(env != null and env.glow_enabled and is_equal_approx(env.glow_intensity, 0.9) and is_equal_approx(env.glow_hdr_threshold, 0.9), "title glow on (intensity 0.9, threshold 0.9)")
+		var flame := bd.get_node_or_null("Level/LampFlame") as MeshInstance3D
+		var fmat := flame.material_override as StandardMaterial3D if flame else null
+		check(fmat != null and fmat.emission_enabled and fmat.emission_energy_multiplier >= 3.0, "lantern flame core is emissive")
+		var glass := bd.get_node_or_null("Level/WaystoneLamp") as CSGSphere3D
+		var gmat := glass.material as StandardMaterial3D if glass else null
+		check(gmat != null and gmat.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA and gmat.albedo_color.a < 0.3, "lantern ball is glass (alpha %.2f)" % (gmat.albedo_color.a if gmat else 1.0))
+		var em := bd.get_node_or_null("Embers") as CPUParticles3D
+		check(em != null and em.emitting and em.amount == 24, "embers rise from the lantern")
+		var hills := 0
+		for c in bd.get_children():
+			if c.name.begins_with("FarHill"):
+				hills += 1
+		check(hills == 3, "three far hills (%d)" % hills)
 		var tris := 0
 		var draws := 0
 		for mm: MultiMeshInstance3D in bd.find_children("*", "MultiMeshInstance3D", true, false):

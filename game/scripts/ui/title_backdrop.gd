@@ -5,22 +5,42 @@ extends Node3D
 ## paper. A SMALL set built from the Downs' own pieces (SaltgrassSet is far too heavy for a menu): a 90 m ground plane
 ## with the Downs terrain material, the dressed waystone, ~350 blade tufts / ~1500 turf tufts / ~60 rosettes in front of
 ## the camera, one dry-stone wall, two trees, a finger post, the Downs sky + haze with a low warm sun.
+## art12 (spec 12 PARALLEL A, "title at dusk"): darker sky and a sun on the horizon, the lantern = a flame core in a
+## glass ball that really lights its stone and blooms (title-only glow), the grass in the Downs' muted colours, the
+## near tree moved off the lantern, three far hills in the fog, embers rising from the lantern, and no marker stone
+## cut by the bottom edge.
 ## The title resets WorldKit.pale_x when it leaves (static: a stale value drains every later scene).
 
 const PALE_X := -1.5
 const CAM_POS := Vector3(-3.4, 1.5, 8.5)
 const CAM_LOOK := Vector3(-1.2, 1.9, 0.0)
 const LAMP_Y := 3.35
+const LAMP_R := 0.35 # the glass ball (art11's lamp)
+const FLAME_R := LAMP_R * 0.55 # spec 12 A2: the flame core inside it
+const LAMP_ENERGY := 6.0 # spec 12 A2 (art11: 2.2)
+const LAMP_RANGE := 12.0
 ## art11 call: spec yaw 130 lit the stone from behind (its face came out near-black brown in the first render);
 ## 58 = low sun from the right-front, the stone's face lit, its shadow falling back-left into the Pale.
 const SUN_YAW := 58.0
+const SUN_ELEV := -9.0 # spec 12 A1: the sun on the horizon (art11: -18)
 const COVER_R := 22.0
 const N_BLADES := 350
 const N_TURF := 1500
 const N_ROSETTES := 60
+## spec 12 A3: the Downs' muted grass. Every cover colour and the terrain's grass tints are pulled this far toward
+## their own grey (1 = as the Downs field set, 0 = grey) and scaled by GRASS_VALUE (tuned on the native frame).
+const GRASS_SAT := 0.45
+const GRASS_VALUE := 1.0
+## spec 12 A5: far hills in the fog (position, scale) of a unit sphere.
+const HILLS := [
+	[Vector3(60, -8, -260), Vector3(160, 30, 70)],
+	[Vector3(150, -5, -190), Vector3(90, 16, 50)],
+	[Vector3(10, -7, -300), Vector3(140, 26, 60)],
+]
 
 var cam: Camera3D
 var lamp_light: OmniLight3D
+var embers: CPUParticles3D
 var _t := 0.0
 
 static func build(parent: Node) -> TitleBackdrop:
@@ -38,9 +58,11 @@ func _make() -> void:
 	var wall_c := Vector3(0.6, 0, -9.0)
 	var dir := Vector3(cos(deg_to_rad(12.0)), 0, -sin(deg_to_rad(12.0)))
 	WorldKit.stone_wall(self, wall_c - dir * 7.0, wall_c + dir * 7.0, 1.05, 0.7)
-	WorldKit.tree(self, "commontree_3", Vector3(12, 0, -15), 40.0, 4.0, Color(0.62, 0.66, 0.52))
+	# spec 12 A4: the near tree stands back and right so its crown clears the lantern (art11: (12, 0, -15), 4.0).
+	WorldKit.tree(self, "commontree_3", Vector3(17, 0, -24), 40.0, 4.6, Color(0.62, 0.66, 0.52))
 	WorldKit.tree(self, "commontree_1", Vector3(-3, 0, -24), 200.0, 3.6, Color(0.58, 0.63, 0.52))
 	WorldKit.signpost(self, Vector3(3.5, 0, -5), -20.0, "Thistlecombe")
+	_hills()
 	_sky()
 	cam = Camera3D.new()
 	cam.name = "TitleCamera"
@@ -53,6 +75,15 @@ func _make() -> void:
 ## Field coordinates: the title's origin is the Downs waystone (field 0, -8), so the ground mask matches the field.
 static func _field(x: float, z: float) -> Vector2:
 	return Vector2(x + SaltgrassSet.STONE_POS.x, z + SaltgrassSet.STONE_POS.y)
+
+## spec 12 A3: a colour pulled toward its own grey (Rec.709 luma) by GRASS_SAT, then scaled by GRASS_VALUE.
+static func _mute(c: Color, k := GRASS_SAT, v := GRASS_VALUE) -> Color:
+	var l := c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722
+	return Color(lerpf(l, c.r, k) * v, lerpf(l, c.g, k) * v, lerpf(l, c.b, k) * v, c.a)
+
+static func _mute3(t: Vector3) -> Vector3:
+	var c := _mute(Color(t.x, t.y, t.z))
+	return Vector3(c.r, c.g, c.b)
 
 func _ground() -> void:
 	var pm := PlaneMesh.new()
@@ -76,8 +107,8 @@ func _ground() -> void:
 	for s in ["grass", "dirt", "cobble"]:
 		m.set_shader_parameter(s + "_tex", WorldKit.tex(s + "_ar"))
 		m.set_shader_parameter(s + "_n", WorldKit.tex(s + "_n"))
-	m.set_shader_parameter("grass_tint", Vector3(0.43, 0.5, 0.33))
-	m.set_shader_parameter("grass_tint2", Vector3(0.56, 0.54, 0.37))
+	m.set_shader_parameter("grass_tint", _mute3(Vector3(0.43, 0.5, 0.33)))
+	m.set_shader_parameter("grass_tint2", _mute3(Vector3(0.56, 0.54, 0.37)))
 	m.set_shader_parameter("mottle", 0.5)
 	m.set_shader_parameter("dirt_tint", Vector3(0.8, 0.76, 0.68))
 	m.set_shader_parameter("cobble_tint", Vector3(0.74, 0.75, 0.76))
@@ -88,6 +119,8 @@ func _ground() -> void:
 
 ## The same dressing as the Downs stone (SaltgrassSet._waystone needs a "Level/Waystone" CSG shaft), lit as after
 ## prologue.gd::_kindle_waystone(true), plus the lantern's own warm light (#ffb347, flickering in _process).
+## art12 (spec 12 A2): the lamp = a small emissive flame core inside the old ball, now thin glass; the light is the
+## one warm light of the dusk (energy 6, range 12) and the title's glow blooms the core; embers rise from it (A7).
 func _stone() -> void:
 	var level := Node3D.new()
 	level.name = "Level"
@@ -99,26 +132,129 @@ func _stone() -> void:
 	w.sides = 6
 	level.add_child(w)
 	w.position = Vector3(0, 1.5, 0)
-	var lamp := CSGSphere3D.new()
-	lamp.name = "WaystoneLamp"
-	lamp.radius = 0.35
-	var lm := StandardMaterial3D.new()
-	lm.albedo_color = Color(1, 0.82, 0.5)
-	lm.emission_enabled = true
-	lm.emission = Color(1, 0.75, 0.4)
-	lm.emission_energy_multiplier = 2.0
-	lamp.material = lm
-	level.add_child(lamp)
-	lamp.position = Vector3(0, LAMP_Y, 0)
+	var glass := CSGSphere3D.new()
+	glass.name = "WaystoneLamp"
+	glass.radius = LAMP_R
+	var gm := StandardMaterial3D.new()
+	gm.albedo_color = Color(Color("#fff1d6"), 0.22)
+	gm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	gm.roughness = 0.15
+	glass.material = gm
+	glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	level.add_child(glass)
+	glass.position = Vector3(0, LAMP_Y, 0)
+	var core := MeshInstance3D.new()
+	core.name = "LampFlame"
+	var sm := SphereMesh.new()
+	sm.radius = FLAME_R
+	sm.height = FLAME_R * 2.0
+	sm.radial_segments = 16
+	sm.rings = 8
+	core.mesh = sm
+	# art12 call: "unshaded-emissive" built as a black, lit material + emission: an unshaded material outputs only its
+	# albedo (no EMISSION), and the emission (x3.5) is what has to go over the glow threshold.
+	var fm := StandardMaterial3D.new()
+	fm.albedo_color = Color.BLACK
+	fm.roughness = 1.0
+	fm.metallic_specular = 0.0
+	fm.disable_receive_shadows = true
+	fm.emission_enabled = true
+	fm.emission = Color("#ffd9a0")
+	fm.emission_energy_multiplier = 3.5
+	fm.disable_fog = true
+	core.material_override = fm
+	core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	level.add_child(core)
+	core.position = Vector3(0, LAMP_Y, 0)
 	SaltgrassSet._waystone(self, self)
+	_move_markers()
 	lamp_light = OmniLight3D.new()
 	lamp_light.name = "LanternLight"
 	lamp_light.light_color = Color("#ffb347")
-	lamp_light.light_energy = 2.2
-	lamp_light.omni_range = 9.0
+	lamp_light.light_energy = LAMP_ENERGY
+	lamp_light.omni_range = LAMP_RANGE
 	lamp_light.shadow_enabled = false
 	add_child(lamp_light)
 	lamp_light.position = Vector3(0, LAMP_Y + 0.05, 0)
+	_embers()
+
+## spec 12 A8: the dark block cut by the bottom edge at ~(930, 650) px is the waystone's marker stone at 100 deg
+## (SaltgrassSet._waystone, MarkerStones, 4.3 m out, 4.7 m from the camera). The markers are one merged mesh, so the
+## title rebuilds them with that stone moved round to the back (320 deg), where it stands whole in the frame.
+const MARKERS := [[205.0, 4.4, 0.95], [250.0, 4.0, 0.6], [300.0, 4.6, 1.2], [345.0, 4.1, 0.5], [150.0, 4.7, 0.8], [322.0, 4.4, 0.45]]
+
+func _move_markers() -> void:
+	var dressing := get_node_or_null("WaystoneDressing")
+	var old := dressing.get_node_or_null("MarkerStones") as MeshInstance3D if dressing else null
+	if old == null:
+		return
+	var mat := old.material_override
+	dressing.remove_child(old)
+	old.free()
+	var lean := SurfaceTool.new()
+	lean.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for m in MARKERS:
+		var a := deg_to_rad(m[0])
+		var hh: float = m[2]
+		SaltgrassSet.add_box(lean, Transform3D(Basis.from_euler(Vector3(sin(a * 3.0) * 0.18, a, cos(a * 5.0) * 0.14)), Vector3(cos(a) * m[1], hh * 0.45, sin(a) * m[1])), Vector3(0.5, hh, 0.36))
+	SaltgrassSet.commit(dressing, lean, mat, "MarkerStones")
+
+## spec 12 A7: a few embers rising off the lantern (24 live, 3.5 s each), drawn additive and unshaded.
+func _embers() -> void:
+	embers = CPUParticles3D.new()
+	embers.name = "Embers"
+	embers.amount = 24
+	embers.lifetime = 3.5
+	embers.preprocess = 3.5 # already rising on the first frame
+	embers.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	embers.emission_sphere_radius = FLAME_R
+	embers.direction = Vector3.UP
+	embers.spread = 20.0
+	embers.initial_velocity_min = 0.25
+	embers.initial_velocity_max = 0.45
+	embers.gravity = Vector3(0, 0.05, 0)
+	var q := QuadMesh.new()
+	q.size = Vector2(1, 1)
+	embers.mesh = q
+	embers.scale_amount_min = 0.02
+	embers.scale_amount_max = 0.04
+	var ramp := Gradient.new()
+	ramp.offsets = PackedFloat32Array([0.0, 1.0])
+	ramp.colors = PackedColorArray([Color(Color("#ffb347"), 1.0), Color(Color("#ff7a2a"), 0.0)])
+	embers.color_ramp = ramp
+	var em := StandardMaterial3D.new()
+	em.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	em.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	em.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	em.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	em.vertex_color_use_as_albedo = true
+	em.disable_fog = true
+	embers.material_override = em
+	embers.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(embers)
+	embers.position = Vector3(0, LAMP_Y + 0.1, 0)
+
+## spec 12 A5: three low hill silhouettes far behind, in the fog (flattened spheres, sunk into the plain).
+func _hills() -> void:
+	var hm := StandardMaterial3D.new()
+	hm.albedo_color = Color("#7f8a84")
+	hm.roughness = 1.0
+	var sm := SphereMesh.new() # unit sphere, low poly: at 190-300 m in the haze only the outline reads
+	sm.radius = 0.5
+	sm.height = 1.0
+	sm.radial_segments = 24
+	sm.rings = 8
+	var i := 0
+	for h in HILLS:
+		var mi := MeshInstance3D.new()
+		mi.name = "FarHill%d" % i
+		mi.mesh = sm
+		mi.material_override = hm
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mi)
+		mi.position = h[0]
+		mi.scale = h[1]
+		i += 1
 
 func _cover() -> void:
 	var rng := RandomNumberGenerator.new()
@@ -149,25 +285,26 @@ func _cover() -> void:
 			var rs := rng.randf_range(0.55, 1.25)
 			ros.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(rs, rs, rs)), p))
 			var rc := SaltgrassSet.cover_tint(f.x, f.y, rng)
-			rcols.append(Color(rc.r * 0.92, rc.g * 0.96, rc.b * 0.9, 1.0))
+			rcols.append(_mute(Color(rc.r * 0.92, rc.g * 0.96, rc.b * 0.9, 1.0)))
 		elif kind < 0.25 and blades.size() < N_BLADES and g.x <= 0.2 and g.y <= 0.32:
 			var s2 := rng.randf_range(0.6, 1.2) * (0.7 + patch * 0.6)
 			blades.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s2, s2 * rng.randf_range(0.9, 1.5), s2)), p - Vector3(0, 0.02, 0)))
 			var c2 := SaltgrassSet.cover_tint(f.x, f.y, rng)
-			bcols.append(Color(c2.r * (1.0 + patch * 0.14), c2.g, c2.b * (0.94 + patch * 0.08), 1.0))
+			bcols.append(_mute(Color(c2.r * (1.0 + patch * 0.14), c2.g, c2.b * (0.94 + patch * 0.08), 1.0)))
 		elif turf.size() < N_TURF and g.x <= 0.25 and g.y <= 0.4:
 			var s := rng.randf_range(0.55, 0.95) * (0.8 + patch * 0.4)
 			turf.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(0.8, 1.25), s)), p - Vector3(0, 0.02, 0)))
-			tcols.append(SaltgrassSet.cover_tint(f.x, f.y, rng))
+			tcols.append(_mute(SaltgrassSet.cover_tint(f.x, f.y, rng)))
 	var box := AABB(Vector3(-30, -2, -20), Vector3(60, 8, 40))
-	var blade := WorldKit.foliage("grass_card", Color(0.7, 0.72, 0.52), 0.1, {"root_dark": 0.0, "solid": 1.0})
-	var low := WorldKit.foliage("grass_card", Color(0.68, 0.72, 0.53), 0.05, {"root_dark": 0.3, "cutoff": 0.32})
+	var blade := WorldKit.foliage("grass_card", _mute(Color(0.7, 0.72, 0.52)), 0.1, {"root_dark": 0.0, "solid": 1.0})
+	var low := WorldKit.foliage("grass_card", _mute(Color(0.68, 0.72, 0.53)), 0.05, {"root_dark": 0.3, "cutoff": 0.32})
 	SaltgrassSet._cover(self, "Grass", SaltgrassSet._blade_tuft_mesh(), blades, bcols, blade, box)
 	SaltgrassSet._cover(self, "Turf", SaltgrassSet._tuft_mesh(3, 0.62, 0.5), turf, tcols, low, box)
 	SaltgrassSet._cover(self, "Rosettes", SaltgrassSet._rosette_mesh(), ros, rcols, low, box)
 
-## The Downs sky, haze and grade (SaltgrassSet._light on our own nodes), then the title's dusk: low warm sun from
-## the right-front, the haze a touch thicker and greyer so the world fades into the paper.
+## The Downs sky, haze and grade (SaltgrassSet._light on our own nodes), then the title's dusk (spec 12 A1): the sun
+## on the horizon from the right-front (-9 deg, #ffc08a, 0.8), the sky and the ambient dimmed, a greyer haze, and the
+## title's own glow so the lantern blooms (A2).
 func _sky() -> void:
 	var we := WorldEnvironment.new()
 	we.name = "WorldEnvironment"
@@ -178,12 +315,19 @@ func _sky() -> void:
 	SaltgrassSet._light(self)
 	var env := we.environment
 	if env:
-		env.fog_light_color = Color("#b9bcb4")
+		env.fog_light_color = Color("#a7a9a8")
 		env.fog_density = env.fog_density * 1.3
+		env.background_energy_multiplier = env.background_energy_multiplier * 0.75
+		env.ambient_light_energy = env.ambient_light_energy * 0.8
 		env.adjustment_saturation = 0.85 # art11 call: the low warm sun pushed the grass to yellow-green; dusk is muted
-	sun.rotation_degrees = Vector3(-18, SUN_YAW, 0)
-	sun.light_color = Color("#ffe2b8")
-	sun.light_energy = 1.1
+		env.glow_enabled = true
+		env.glow_intensity = 0.9
+		env.glow_bloom = 0.10
+		env.glow_hdr_threshold = 0.9
+		env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
+	sun.rotation_degrees = Vector3(SUN_ELEV, SUN_YAW, 0)
+	sun.light_color = Color("#ffc08a")
+	sun.light_energy = 0.8
 	sun.shadow_enabled = true
 
 func _process(delta: float) -> void:
@@ -192,7 +336,7 @@ func _process(delta: float) -> void:
 		cam.position.x = CAM_POS.x + 0.35 * sin(TAU * _t / 24.0)
 		cam.look_at(CAM_LOOK)
 	if lamp_light:
-		lamp_light.light_energy = 2.2 * (1.0 + 0.05 * sin(TAU * 5.3 * _t) + 0.03 * sin(TAU * 8.1 * _t + 1.3))
+		lamp_light.light_energy = LAMP_ENERGY * (1.0 + 0.05 * sin(TAU * 5.3 * _t) + 0.03 * sin(TAU * 8.1 * _t + 1.3))
 
 func _exit_tree() -> void:
 	WorldKit.pale_x = -100000.0
