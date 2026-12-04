@@ -23,6 +23,8 @@ an account usage limit within 90 s (incident_dev07.md); a loop watchdog now repo
   a recorded note; Kindled dips to A4 (9 % of its notes are further away); the solo lines of the title and end
   cues lie lower (E4–E5, C4–F5) and are still mostly shifted copies (about 70 % of their notes).
   After changing the voice bank delete `$PALE_SAMPLES/voices/bank/bank_cache.json`.
+- The **title cue's stems are the iteration-6 files** (restored): a re-render of the unchanged `cue_title.py` scored a
+  hair lower on Audiobox (CE 7.41 vs 7.47), so the old audio stays. A future `music/build.sh title` will replace it.
 - **Web**: songs ship in `music.pck` (now ~26 MB, fetched after start; first load unchanged). `Music._init_pack`
   downloads in 1 MB chunks (was 64 KB per frame: at the 1–2 fps of the software renderer the pack never arrived
   inside a shot run); `tools/shot_web.py` waits up to 2 min for the console line that starts with "Music:".
