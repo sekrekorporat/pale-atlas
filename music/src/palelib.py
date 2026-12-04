@@ -197,6 +197,58 @@ def orchestrate(S, B, bars, VO, theme, t0, big_from=None, level=0.0, brass=True,
     return T
 
 
+def opera(S, B, bars, VO, theme, t0, T=None, solo_from=None, stems=("full", "voice"), choir_gain=2.5, solo_gain=3.0,
+          men=True, men_stems=("full",), min_beats=1.0):
+    """Parvez, 4 Dec 18:37 (msg 36898): "more choirs/solo opera" (art loop 8; the Belfry cue got it by hand in 7).
+    On top of orchestrate(): (1) the mixed choir sings the theme from its FIRST bar (orchestrate only gives it the
+    second half) and is lifted by `choir_gain` dB; (2) a low men's choir holds root + fifth under the whole theme;
+    (3) a solo soprano sings the tune over the choir from bar `solo_from` of the theme (default: its second half), in
+    long notes (anything shorter than `min_beats` is tied to the note before) and moved by whole octaves, bar by
+    bar, into C5-B5: the two recorded notes of the singer are E5 and G5, so nothing is shifted further than a third
+    or so. `T` = the dict orchestrate() returned. Returns the new tracks.
+    MEASURED, NOT SHIPPED (art loop 8): on boss / field / hub / title / end this layer lowered Audiobox CE by 0.13-0.24
+    and PQ by 0.04-0.10 against iteration 7 (numbers in docs/MUSIC.md), the same drop the Belfry cue took; no cue calls it.
+    Kept for the A/B record: a thicker choir on a two-note voice bank is not the way to the sound Parvez asked for."""
+    nb = len(theme)
+    solo_from = nb // 2 if solo_from is None else solo_from
+    tb0 = int(round(t0 / B))
+    num = [[((n(p) if isinstance(p, str) else p) if p is not None else None, d) for p, d in seq] for seq in theme]
+    out = {}
+    if T is not None and "choir" in T:
+        pitches = [p for seq in num for p, _d in seq if p is not None]
+        ch_sh = 0
+        while max(pitches) + ch_sh > 81:
+            ch_sh -= 12
+        for k in range(nb // 2):  # orchestrate() wrote bars nb//2.. already
+            T["choir"].line(t0 + k * B, [(p + ch_sh if p is not None else None, d) for p, d in num[k]], vel=74, legato=1.0)
+        T["choir"].gain += choir_gain
+    if men:
+        mn = S.track("men_drone", 19, 52, set(men_stems), vol=100, inst="choir_low", gain=1.0)
+        for bar, c in enumerate(bars):
+            k = bar - tb0
+            if 0 <= k < nb:
+                v = VO[c]
+                mn.chord(bar * B, B * .99, [fit(v[0], 40, 51), fit(v[1], 45, 56)], 56 + min(14, k))
+        out["men"] = mn
+    so = S.track("opera_solo", 20, 53, set(stems), vol=100, pan=64, inst="solo", gain=solo_gain)
+    for k in range(solo_from, nb):
+        seq = [(p, d) for p, d in num[k]]
+        ps = [p for p, _d in seq if p is not None]
+        if not ps:
+            continue
+        # one octave shift for the whole bar: the one that leaves the fewest semitones outside C5-B5
+        sh = min((-24, -12, 0, 12, 24), key=lambda x: (sum(max(0, 72 - (p + x)) + max(0, (p + x) - 83) for p in ps), abs(x)))
+        merged = []
+        for p, d in seq:
+            if merged and (d < min_beats or p is None and k < nb - 1):
+                merged[-1] = (merged[-1][0], merged[-1][1] + d)
+            else:
+                merged.append((p + sh if p is not None else None, d))
+        so.line(t0 + k * B, merged, vel=90, legato=1.0)
+    out["solo"] = so
+    return out
+
+
 def solo_takes(choir_track, S, t_from, t_to, stems=("voice",), gain=0.0):
     """Hand the notes of `choir_track` between two beats to the solo voice (quiet verse before the choir)."""
     so = S.track("solo_voice", 18, 53, set(stems), vol=100, inst="solo", gain=gain)
@@ -251,6 +303,7 @@ def render(song, outdir, workdir, target_lufs=-16.0, quality=4, verbose=False):
     import zlib
     mixes = {st: np.zeros((total, 2), np.float32) for st in STEMS}
     sends = {st: np.zeros((total, 2), np.float32) for st in STEMS}
+    used_sfz = False
     for ti, tr in enumerate(song.tracks):
         inst = tr.inst or ("drums" if tr.ch == 9 else ps.GM.get(tr.prog, "piano"))
         by_sc = {}
@@ -268,7 +321,12 @@ def render(song, outdir, workdir, target_lufs=-16.0, quality=4, verbose=False):
                 rng = random.Random(zlib.crc32(f"{song.cue}/{tr.name}".encode()) & 0xFFFF)
                 notes = [(s * spb, d * spb, p, int(v * sc + rng.randint(-5, 5))) for (s, d, p, v) in tr.notes]
                 g = 20 * math.log10(max(tr.vol, 1) / 100.0) + tr.gain
-                dry, wet = ps.render_track(notes, inst, total, seed=ti * 7 + 1, gain_db=g)
+                if inst.startswith("sfz:"):  # an SFZ instrument through sfizz (sfzrender.py)
+                    import sfzrender
+                    dry, wet = sfzrender.render_track(notes, inst[4:], total, seed=ti * 7 + 1, gain_db=g)
+                    used_sfz = True
+                else:
+                    dry, wet = ps.render_track(notes, inst, total, seed=ti * 7 + 1, gain_db=g)
             if verbose and "full" in sts:
                 d = dry[:L]
                 print("   %-14s %-13s %6.1f dB rms" % (tr.name, inst, 20 * math.log10(float(np.sqrt((d ** 2).mean())) + 1e-9)))
@@ -300,7 +358,7 @@ def render(song, outdir, workdir, target_lufs=-16.0, quality=4, verbose=False):
     gain = target_lufs - measure_lufs(wavs["full"][0])
     info = {"cue": song.cue, "bpm": song.bpm, "beats_per_bar": song.bpb, "bars": song.bars,
             "loop_seconds": round(L / sr, 4), "loop_samples": L, "gain_db": round(gain, 2), "stems": {},
-            "renderer": "palesampler (VSCO 2 CE + built choir/solo voice)"}
+            "renderer": "palesampler (VSCO 2 CE + built choir/solo voice)" + (" + sfizz (SFZ: VSCO 2 CE, VCSL)" if used_sfz else "")}
     for stem, (w, k) in wavs.items():
         ogg = os.path.join(outdir, f"{song.cue}_{stem}.ogg")
         g = gain + 20 * math.log10(ref / k)

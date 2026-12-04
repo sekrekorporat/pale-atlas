@@ -59,6 +59,9 @@ func _ready() -> void:
 	check("boss wakes in the chamber", bel.boss_started and is_instance_valid(bel.moth))
 	var moth: ChoirMoth = bel.moth
 	check("moth in boss group", moth.is_in_group("boss"))
+	# art08 (eval 07 SHOULD 5a): the boss's name prints on the top edge beside the controls plate, not across the moth.
+	var card := bel._card_ui.get_node_or_null("Card") as Label if is_instance_valid(bel._card_ui) else null
+	check("the boss card sits on the top edge, clear of the moth and the controls plate", card != null and card.text == "The Choir Moth" and card.position.y < 40.0 and card.position.x >= 670.0 and card.get_theme_font_size("font_size") <= 30)
 	await frames(10)
 	check("camera back to orbit", player.camera_mode_name() == "orbit")
 	await frames(3)

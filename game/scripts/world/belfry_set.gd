@@ -198,32 +198,29 @@ static func dress(belfry: Node3D) -> void:
 	_shaft(belfry, root, rng)
 	_light(belfry)
 
-## Reed and sedge tufts in the wet ground outside the walls (one MultiMesh).
+## Sedge in the wet ground outside the walls. The camera here looks almost straight down, where upright crossed cards
+## turn into thin "X" marks (eval 07): so the plants are low clumps that lie outward (SaltgrassSet._rosette_mesh), big and
+## small, in drifts along the walls and thin in the open, each drift its own green.
 static func _reeds(root: Node3D, rng: RandomNumberGenerator) -> void:
 	var tf: Array[Transform3D] = []
+	var cols: Array[Color] = []
 	var tries := 0
-	while tf.size() < 900 and tries < 9000:
+	while tf.size() < 2600 and tries < 30000:
 		tries += 1
-		var p := Vector3(rng.randf_range(-22, 28), -0.08, rng.randf_range(-21, 16))
-		if p.x > -9.2 and p.x < 15.2 and p.z < 3.0:
+		var p := Vector3(rng.randf_range(-24, 30), -0.07, rng.randf_range(-23, 18))
+		if p.x > -9.4 and p.x < 15.4 and p.z < 3.2:
 			continue # inside the church
-		if absf(p.x) < 2.6 and p.z > 2.0:
+		if absf(p.x) < 2.7 and p.z > 2.0:
 			continue # the way in
-		var s := rng.randf_range(0.8, 1.8)
-		tf.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(1.0, 1.8), s)), p))
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = SaltgrassSet._tuft_mesh()
-	mm.instance_count = tf.size()
-	for i in tf.size():
-		mm.set_instance_transform(i, tf[i])
-	var reeds := MultiMeshInstance3D.new()
-	reeds.name = "Reeds"
-	reeds.multimesh = mm
-	reeds.material_override = WorldKit.foliage("grass_card", Color(0.5, 0.56, 0.4), 0.08, {"root_dark": 0.6, "cutoff": 0.35})
-	reeds.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	reeds.custom_aabb = AABB(Vector3(-24, -1, -23), Vector3(54, 4, 41))
-	root.add_child(reeds)
+		var drift := SaltgrassSet._n(p.x * 1.7 + 12.0, p.z * 1.7 - 5.0) * 0.5 + 0.5
+		if rng.randf() > 0.2 + drift * 0.8:
+			continue
+		var s := rng.randf_range(0.7, 1.5) * (0.75 + drift * 0.7)
+		tf.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(0.8, 1.6), s)), p))
+		var c := SaltgrassSet.cover_tint(p.x, p.z, rng)
+		cols.append(Color(c.r * 0.9, c.g, c.b * 0.92, 1.0))
+	var mat := WorldKit.foliage("grass_card", Color(0.44, 0.5, 0.36), 0.03, {"root_dark": 0.55, "cutoff": 0.3})
+	SaltgrassSet._cover(root, "Reeds", SaltgrassSet._rosette_mesh(8, 0.5, 0.12, 0.4), tf, cols, mat, AABB(Vector3(-26, -1, -25), Vector3(58, 4, 45)))
 
 ## Candles: wax stubs and their flames as two MultiMeshes, three small warm lights for all of them.
 static func _candles(root: Node3D, spots: Array[Vector3], rng: RandomNumberGenerator) -> void:

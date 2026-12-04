@@ -12,6 +12,8 @@ uniform sampler2D dirt_n : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform sampler2D cobble_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D cobble_n : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform vec3 grass_tint : source_color = vec3(1.0);
+uniform vec3 grass_tint2 : source_color = vec3(1.0); // second grass colour, in drifts a few metres across
+uniform float mottle = 0.0; // 0 = one grass colour (the hub); > 0 = drifts of grass_tint2 and darker damp hollows
 uniform vec3 dirt_tint : source_color = vec3(1.0);
 uniform vec3 cobble_tint : source_color = vec3(1.0);
 uniform float cobble_scale = 0.46; // repeats per metre
@@ -47,7 +49,9 @@ void fragment() {
 	vec3 gn = texture(grass_n, p * 0.31).rgb;
 	vec3 dn = texture(dirt_n, p * 0.36).rgb;
 	vec3 cn = texture(cobble_n, p * cobble_scale).rgb;
-	g.rgb *= grass_tint * (0.78 + 0.44 * n2);
+	float drift = smoothstep(0.38, 0.7, vnoise(p * 0.23 + 3.1) * 0.7 + n1 * 0.3);
+	float hollow = smoothstep(0.55, 0.85, vnoise(p * 0.085 - 11.0));
+	g.rgb *= mix(grass_tint, grass_tint2, drift * mottle) * (0.78 + 0.44 * n2) * (1.0 - hollow * mottle * 0.22);
 	d.rgb *= dirt_tint * (0.85 + 0.3 * n2);
 	c.rgb *= cobble_tint * (0.88 + 0.24 * n2);
 	float wd = smoothstep(0.35, 0.65, mk.g + (n1 - 0.5) * 0.5);

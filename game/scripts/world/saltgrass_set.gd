@@ -135,7 +135,9 @@ static func _ground(scene: Node3D, root: Node3D) -> void:
 		m.set_shader_parameter(s + "_tex", WorldKit.tex(s + "_ar"))
 		m.set_shader_parameter(s + "_n", WorldKit.tex(s + "_n"))
 	# Salt-bleached: grey-green grass, pale chalky earth, old grey paving.
-	m.set_shader_parameter("grass_tint", Vector3(0.5, 0.54, 0.38))
+	m.set_shader_parameter("grass_tint", Vector3(0.43, 0.5, 0.33))
+	m.set_shader_parameter("grass_tint2", Vector3(0.56, 0.54, 0.37)) # straw drifts in the turf
+	m.set_shader_parameter("mottle", 0.8)
 	m.set_shader_parameter("dirt_tint", Vector3(0.8, 0.76, 0.68))
 	m.set_shader_parameter("cobble_tint", Vector3(0.74, 0.75, 0.76))
 	m.set_shader_parameter("pale_x", -100000.0)
@@ -442,13 +444,16 @@ static func _green(root: Node3D) -> void:
 		n += 1
 		WorldKit.bush(root, "bush_1" if n % 2 == 0 else "bush_2", b, rng.randf() * 360.0, rng.randf_range(1.2, 1.9), tints[n % 4])
 
-static func _tuft_mesh() -> ArrayMesh:
+## `planes` cards crossed through one root. Two for long grass (seen from the side); three narrow ones for short turf,
+## which the orbit camera looks down on: two short crossed cards read as an "X" from above, three as a clump.
+static func _tuft_mesh(planes := 2, width := 1.0, tall := 0.55) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for k in 2:
-		var a := k * PI / 2.0 + 0.2
-		var ax := Vector3(cos(a), 0, sin(a)) * 0.5
-		var c := [-ax, ax, ax + Vector3(0, 0.55, 0), -ax + Vector3(0, 0.55, 0)]
+	for k in planes:
+		var a := k * PI / planes + 0.2
+		var ax := Vector3(cos(a), 0, sin(a)) * width * 0.5
+		var lean := Vector3(-sin(a), 0, cos(a)) * (0.12 * tall if planes > 2 else 0.0) * (1.0 if k % 2 == 0 else -1.0)
+		var c := [-ax, ax, ax + Vector3(0, tall, 0) + lean, -ax + Vector3(0, tall, 0) + lean]
 		var uv := [Vector2(0, 1), Vector2(1, 1), Vector2(1, 0), Vector2(0, 0)]
 		for i in [0, 1, 2, 0, 2, 3]:
 			st.set_normal(Vector3.UP)
@@ -457,52 +462,115 @@ static func _tuft_mesh() -> ArrayMesh:
 			st.add_vertex(c[i])
 	return st.commit()
 
+## A low clump that lies outward from its middle (sedge, plantain, trodden turf): blades fan out a hand above the
+## ground, so it reads as a plant from above as well (upright crossed cards turn into thin "X" marks from a high camera).
+static func _rosette_mesh(blades := 7, reach := 0.46, lift := 0.15, width := 0.36) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for k in blades:
+		var a := TAU * k / blades + (0.31 if k % 2 == 0 else 0.0)
+		var dir := Vector3(cos(a), 0, sin(a))
+		var side := Vector3(-dir.z, 0, dir.x) * width * 0.5
+		var r := reach * (1.0 if k % 2 == 0 else 0.7)
+		var up := Vector3(0, lift * (1.0 if k % 2 == 0 else 1.7), 0)
+		var c := [-side * 0.45 - dir * 0.03, side * 0.45 - dir * 0.03, dir * r + side + up, dir * r - side + up]
+		var uv := [Vector2(0, 1), Vector2(1, 1), Vector2(1, 0), Vector2(0, 0)]
+		for i in [0, 1, 2, 0, 2, 3]:
+			st.set_normal(Vector3.UP)
+			st.set_uv(uv[i])
+			st.set_color(Color(1, 1, 1, (1.0 - uv[i].y) * 0.35))
+			st.add_vertex(c[i])
+	return st.commit()
+
+static func _cover(root: Node3D, node_name: String, mesh: Mesh, tf: Array[Transform3D], cols: Array[Color], mat: Material, box: AABB) -> MultiMeshInstance3D:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = mesh
+	mm.instance_count = tf.size()
+	for i in tf.size():
+		mm.set_instance_transform(i, tf[i])
+		mm.set_instance_color(i, cols[i])
+	var inst := MultiMeshInstance3D.new()
+	inst.name = node_name
+	inst.multimesh = mm
+	inst.material_override = mat
+	inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	inst.custom_aabb = box
+	root.add_child(inst)
+	return inst
+
+## The colour of a plant at a spot: drifts of olive, straw and grey-green a few metres across (the same noise the
+## terrain shader's `mottle` uses is not needed: any slow change breaks the single flat green).
+static func cover_tint(x: float, z: float, rng: RandomNumberGenerator) -> Color:
+	var d := _n(x * 0.9 + 40.0, z * 0.9 - 17.0) * 0.5 + 0.5
+	var w := _n(x * 0.33 - 9.0, z * 0.33 + 71.0) * 0.5 + 0.5
+	var c := Color(0.86, 0.9, 0.74).lerp(Color(1.12, 1.02, 0.78), smoothstep(0.42, 0.72, d)) # olive -> straw
+	c = c.lerp(Color(0.8, 0.92, 0.86), smoothstep(0.55, 0.85, w) * 0.6) # grey-green hollows
+	var v := rng.randf_range(0.86, 1.1)
+	return Color(c.r * v, c.g * v, c.b * v, 1.0)
+
 static func _grass(root: Node3D) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 311
 	var tf: Array[Transform3D] = []
 	var cols: Array[Color] = []
+	var turf: Array[Transform3D] = []
+	var tcols: Array[Color] = []
+	var ros: Array[Transform3D] = []
+	var rcols: Array[Color] = []
 	var fl: Array[Transform3D] = []
 	var fcols: Array[Color] = []
 	var heads := [Color(0.95, 0.94, 0.9), Color(0.9, 0.86, 0.6), Color(0.72, 0.68, 0.86), Color(0.95, 0.94, 0.9)]
 	var tries := 0
-	while tf.size() < 6400 and tries < 60000:
+	# (1) Turf: short, dense, everywhere the ground is grass. (2) Rosettes: flat clumps that break the ground up.
+	# (3) Saltgrass: the long pale tufts, now in drifts instead of evenly spread.
+	while turf.size() < 24000 and tries < 110000:
 		tries += 1
 		var p := Vector3(rng.randf_range(-34, 68), 0, rng.randf_range(-66, 66))
-		var out := outside(p.x, p.z)
-		if out > 7.0:
+		if outside(p.x, p.z) > 7.0:
 			continue
 		var g := ground_at(p.x, p.z)
-		if g.x > 0.2 or g.y > 0.32:
+		if g.x > 0.25 or g.y > 0.4:
 			continue
 		var patch := _n(p.x * 2.4 + 90.0, p.z * 2.4) * 0.5 + 0.5
-		if rng.randf() > 0.3 + patch * 0.7:
-			continue
 		p.y = height(p.x, p.z) - 0.02
-		# Saltgrass: long, pale, lying a little with the wind; shorter on the fighting ground's edge.
-		var s := rng.randf_range(0.6, 1.25) * (0.7 + patch * 0.6)
-		tf.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(0.9, 1.5), s)), p))
-		var v := rng.randf_range(0.82, 1.12)
-		cols.append(Color(v * (1.0 + patch * 0.22), v, v * (0.92 + patch * 0.1), 1.0))
-		if patch > 0.6 and rng.randf() < 0.1 and fl.size() < 420:
+		var kind := rng.randf()
+		if kind < 0.07:
+			var rs := rng.randf_range(0.55, 1.25)
+			ros.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(rs, rs * rng.randf_range(0.7, 1.4), rs)), p + Vector3(0, 0.02, 0)))
+			var rc := cover_tint(p.x, p.z, rng)
+			rcols.append(Color(rc.r * 0.92, rc.g * 0.96, rc.b * 0.9, 1.0))
+		else:
+			# Short where it is trodden (near dirt and paving), a little longer in the open.
+			var worn := clampf(maxf(g.x / 0.25, g.y / 0.4), 0.0, 1.0)
+			var s := rng.randf_range(0.55, 0.95) * (1.0 - worn * 0.4) * (0.8 + patch * 0.4)
+			turf.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(0.8, 1.25), s)), p))
+			tcols.append(cover_tint(p.x, p.z, rng))
+			if rng.randf() < 0.45: # a smaller one against it: clumps, not a grid of single tufts
+				var o := p + Vector3(rng.randf_range(-0.38, 0.38), 0, rng.randf_range(-0.38, 0.38))
+				o.y = height(o.x, o.z) - 0.02
+				var s3 := s * rng.randf_range(0.55, 0.85)
+				turf.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s3, s3, s3)), o))
+				tcols.append(cover_tint(o.x, o.z, rng))
+		if g.x > 0.2 or g.y > 0.32 or patch < 0.45 or rng.randf() > (patch - 0.45) * 1.8:
+			continue
+		var q := p + Vector3(rng.randf_range(-0.5, 0.5), 0, rng.randf_range(-0.5, 0.5))
+		q.y = height(q.x, q.z) - 0.02
+		var s2 := rng.randf_range(0.6, 1.2) * (0.7 + patch * 0.6)
+		tf.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s2, s2 * rng.randf_range(0.9, 1.5), s2)), q))
+		var c2 := cover_tint(q.x, q.z, rng)
+		cols.append(Color(c2.r * (1.0 + patch * 0.14), c2.g, c2.b * (0.94 + patch * 0.08), 1.0))
+		if patch > 0.6 and rng.randf() < 0.14 and fl.size() < 420:
 			var fs := rng.randf_range(0.8, 1.3)
-			fl.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(fs, fs, fs)), p + Vector3(rng.randf_range(-0.4, 0.4), 0, rng.randf_range(-0.4, 0.4))))
+			fl.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(fs, fs, fs)), q + Vector3(rng.randf_range(-0.4, 0.4), 0, rng.randf_range(-0.4, 0.4))))
 			fcols.append(heads[int(patch * 37.0 + rng.randf() * 1.3) % heads.size()])
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
-	mm.mesh = _tuft_mesh()
-	mm.instance_count = tf.size()
-	for i in tf.size():
-		mm.set_instance_transform(i, tf[i])
-		mm.set_instance_color(i, cols[i])
-	var grass := MultiMeshInstance3D.new()
-	grass.name = "Grass"
-	grass.multimesh = mm
-	grass.material_override = WorldKit.foliage("grass_card", Color(0.7, 0.72, 0.52), 0.1, {"root_dark": 0.35, "cutoff": 0.35})
-	grass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	grass.custom_aabb = AABB(Vector3(-50, -2, -80), Vector3(130, 14, 160))
-	root.add_child(grass)
+	var box := AABB(Vector3(-50, -2, -80), Vector3(130, 14, 160))
+	var blade := WorldKit.foliage("grass_card", Color(0.7, 0.72, 0.52), 0.1, {"root_dark": 0.35, "cutoff": 0.35})
+	var low := WorldKit.foliage("grass_card", Color(0.78, 0.8, 0.58), 0.05, {"root_dark": 0.3, "cutoff": 0.32})
+	var grass := _cover(root, "Grass", _tuft_mesh(), tf, cols, blade, box)
+	_cover(root, "Turf", _tuft_mesh(3, 0.62, 0.5), turf, tcols, low, box)
+	_cover(root, "Rosettes", _rosette_mesh(), ros, rcols, low, box)
 	var quad := SurfaceTool.new()
 	quad.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var qc := [Vector3(-0.09, 0, 0), Vector3(0.09, 0, 0), Vector3(0.09, 0.52, 0), Vector3(-0.09, 0.52, 0)]

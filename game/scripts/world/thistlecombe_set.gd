@@ -123,7 +123,7 @@ static func _ground(root: Node3D) -> void:
 	for s in ["grass", "dirt", "cobble"]:
 		m.set_shader_parameter(s + "_tex", WorldKit.tex(s + "_ar"))
 		m.set_shader_parameter(s + "_n", WorldKit.tex(s + "_n"))
-	m.set_shader_parameter("grass_tint", Vector3(0.72, 0.77, 0.52)) # ochre-olive, not lawn green (ART.md: muted earth)
+	m.set_shader_parameter("grass_tint", Vector3(0.66, 0.7, 0.53)) # ochre-olive, not lawn green (ART.md: muted earth)
 	m.set_shader_parameter("dirt_tint", Vector3(0.95, 0.88, 0.76))
 	m.set_shader_parameter("cobble_tint", Vector3(0.8, 0.79, 0.78))
 	m.set_shader_parameter("pale_x", PALE_X)
@@ -261,7 +261,7 @@ static func _green(root: Node3D) -> void:
 	rng.seed = 505
 	var kinds := ["commontree_1", "commontree_3", "commontree_3"]
 	# Late-season, washed greens: olive, grey-green, a turning ochre, a cool sage.
-	var tints := [Color(0.84, 0.7, 0.55), Color(0.74, 0.66, 0.53), Color(0.94, 0.72, 0.5), Color(0.7, 0.65, 0.6)]
+	var tints := [Color(0.82, 0.68, 0.58), Color(0.74, 0.65, 0.56), Color(0.9, 0.7, 0.54), Color(0.7, 0.64, 0.62)] # art08: greyer greens, nearer the Downs
 	var placed: Array[Vector3] = []
 	var tries := 0
 	while placed.size() < 46 and tries < 900:
@@ -365,7 +365,7 @@ static func _grass(root: Node3D) -> void:
 	var grass := MultiMeshInstance3D.new()
 	grass.name = "Grass"
 	grass.multimesh = mm
-	grass.material_override = WorldKit.foliage("grass_card", Color(0.72, 0.73, 0.46), 0.07, {"root_dark": 0.42, "cutoff": 0.35})
+	grass.material_override = WorldKit.foliage("grass_card", Color(0.68, 0.7, 0.5), 0.07, {"root_dark": 0.42, "cutoff": 0.35})
 	grass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	grass.custom_aabb = AABB(Vector3(-60, -2, -60), Vector3(130, 12, 120))
 	root.add_child(grass)
@@ -415,7 +415,7 @@ static func _light(root: Node3D) -> void:
 		env.sky = sky
 		env.sky_rotation = Vector3(0, deg_to_rad(120), 0)
 		env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-		env.ambient_light_energy = 0.92
+		env.ambient_light_energy = 1.0
 		env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 		env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 		env.tonemap_exposure = 1.0
@@ -429,23 +429,27 @@ static func _light(root: Node3D) -> void:
 		env.fog_enabled = true
 		# par-hub (4 Dec): washed, melancholy, soft. Cooler and thicker haze, a weaker and less golden sun, more
 		# sky fill in the shadows, colour pulled back (before: saturation 1.12, contrast 1.14, sun 1.35).
-		env.fog_light_color = Color(0.7, 0.76, 0.84)
-		env.fog_density = 0.0072
+		# art08 (eval 07 SHOULD 3): one grade with the Saltgrass Downs next door: greyer haze and a little more of it,
+		# a weaker sun with lighter, softer shadows, greens pulled further back (before: fog 0.0072 blue, sun 1.08,
+		# saturation 0.8, shadows at full depth).
+		env.fog_light_color = Color(0.7, 0.745, 0.79)
+		env.fog_density = 0.0084
 		env.fog_sky_affect = 0.25
 		env.fog_height = -4.0
 		env.fog_height_density = 0.02
 		env.adjustment_enabled = true
 		env.adjustment_contrast = 1.04
-		env.adjustment_saturation = 0.8
+		env.adjustment_saturation = 0.74
 		env.adjustment_brightness = 1.0
 		we.environment = env
 	var sun := scene.get_node_or_null("Sun") as DirectionalLight3D
 	if sun:
 		sun.rotation_degrees = Vector3(-37, 12, 0)
 		sun.light_color = Color(1.0, 0.95, 0.88)
-		sun.light_energy = 1.08
+		sun.light_energy = 1.02
 		sun.shadow_enabled = true
-		sun.shadow_blur = 2.4
+		sun.shadow_opacity = 0.8
+		sun.shadow_blur = 3.0
 		# One shadow map over the square instead of two splits: every caster is drawn once less per frame, and
 		# with the softer blur the difference does not show.
 		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL

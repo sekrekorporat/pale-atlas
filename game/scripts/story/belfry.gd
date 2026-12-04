@@ -297,8 +297,10 @@ func _build_ui() -> void:
 
 var _card_ui: CanvasLayer
 
-func _area_card(text: String) -> void:
+func _area_card(text: String, boss := false) -> void:
 	# One card at a time: the boss title used to print over the area title.
+	# A boss card (art08, eval 07 SHOULD 5a) is smaller, sits on the top edge (right half) and goes sooner: the moth hangs in the
+	# upper third of the frame when it wakes, right where the area card would print.
 	if _card_ui != null and is_instance_valid(_card_ui):
 		_card_ui.queue_free()
 	var ui := CanvasLayer.new()
@@ -307,17 +309,19 @@ func _area_card(text: String) -> void:
 	_card_ui = ui
 	var l := Label.new()
 	l.text = text
-	l.position = Vector2(0, 150) # upper third: off Teo and off the dialogue box (eval 06 SHOULD 5)
-	l.size = Vector2(1280, 60)
+	l.name = "Card"
+	# area: upper third, off Teo and off the dialogue box (eval 06 SHOULD 5); boss: top edge, right of the controls plate
+	l.position = Vector2(680, 22) if boss else Vector2(0, 150)
+	l.size = Vector2(580, 44) if boss else Vector2(1280, 60)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.add_theme_font_size_override("font_size", 40)
+	l.add_theme_font_size_override("font_size", 28 if boss else 40)
 	l.add_theme_color_override("font_color", Color(0.93, 0.92, 0.88))
 	l.add_theme_color_override("font_outline_color", Color(0.1, 0.1, 0.12))
 	l.add_theme_constant_override("outline_size", 8)
 	ui.add_child(l)
 	var t := create_tween()
-	t.tween_interval(2.0)
-	t.tween_property(l, "modulate:a", 0.0, 1.2)
+	t.tween_interval(1.4 if boss else 2.0)
+	t.tween_property(l, "modulate:a", 0.0, 0.9 if boss else 1.2)
 	t.tween_callback(ui.queue_free)
 
 func say(id: String, once := true) -> void:
@@ -440,7 +444,7 @@ func start_boss() -> void:
 	moth.defeated.connect(_on_moth_down)
 	if player:
 		player.spawn_point = Vector3(0, 1, CHAMBER_Z - 1.0)
-	_area_card("The Choir Moth")
+	_area_card("The Choir Moth", true)
 	say("boss")
 
 func _on_moth_phase(p: int) -> void:

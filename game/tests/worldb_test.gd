@@ -50,6 +50,9 @@ func _ready() -> void:
 	check("field: terrain mesh", st != null and st.get_node_or_null("Terrain") is MeshInstance3D)
 	var grass := st.get_node_or_null("Grass") as MultiMeshInstance3D if st else null
 	check("field: grass is one MultiMesh (%d tufts)" % (grass.multimesh.instance_count if grass else 0), grass != null and grass.multimesh.instance_count > 3000)
+	var turf := st.get_node_or_null("Turf") as MultiMeshInstance3D if st else null
+	var ros := st.get_node_or_null("Rosettes") as MultiMeshInstance3D if st else null
+	check("field: short turf (%d) and flat clumps (%d) cover the ground between the long tufts" % [turf.multimesh.instance_count if turf else 0, ros.multimesh.instance_count if ros else 0], turf != null and ros != null and turf.multimesh.instance_count > 9000 and ros.multimesh.instance_count > 600)
 	check("field: walls, caps and ruin are merged meshes", st != null and st.get_node_or_null("Walls") != null and st.get_node_or_null("WallCaps") != null and st.get_node_or_null("Ruin") != null)
 	var kit := 0
 	for n in st.get_children():
