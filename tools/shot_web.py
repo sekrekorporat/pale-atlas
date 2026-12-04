@@ -43,6 +43,13 @@ with sync_playwright() as p:
     for k in ["j", "j", "j"]:
         pg.keyboard.down(k); sl(0.4); pg.keyboard.up(k)
     pg.screenshot(path=f"{out}/combo.png")
+    # art14 QA14-03: in ?qa=boss the walk up the stairs starts the fight during the combo step, and Teo's intro line
+    # then covered fight/fight2 with the Cantor still held (no boss bar, no minimap). Two F presses: the first finishes
+    # the typing, the second closes the box, which releases the intro hold (belfry.gd::_release_intro). F has no target
+    # on the bell deck (only the satchel and the braziers use it), so a spare press does nothing.
+    if "qa=moth" in url or "qa=boss" in url:
+        for _ in range(2):
+            pg.keyboard.down("f"); sl(0.3); pg.keyboard.up("f"); sl(0.5)
     pg.keyboard.down("e"); sl(0.4); pg.keyboard.up("e"); sl(0.6)
     pg.screenshot(path=f"{out}/fight.png")
     sl(2.5)
