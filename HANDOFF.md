@@ -1,5 +1,25 @@
 # PALE ATLAS — handoff (newest session on top)
 
+## Session art23 — ART loop iteration 23 (MAIN BUILDER, Opus, 6 Dec 06:29–~08:05; side 23a, no side b)
+Brief: `/work/pale-atlas-ops/loop/iter_23/spec.md` (LEAD 22) + ADDENDA 1–2. Report: `iter_23/dev.md` ("Calls I made",
+numbers, what is still landing from the heavy queue). Theme "the road home after the arena + a washed hub with shade".
+- **Road packs** (world/field_packs.gd): W1 (−20, 0), S1 (−9, 18) (A's clearings); `arena_done()` (saltgrass_lit +
+  downs_cleared) gates the draw-in; no proximity wake while an arena Pale lives (`_arena_fighting()`), a hit still wakes;
+  `waiting_centres()`; `_ready` waits a frame. arena.gd `last_wave` 3 (0 = endless). prologue.gd: a load with
+  downs_cleared = arena autostart off, waves 1/3 done; `LIT_SAT` 0.85. tests: field_packs_test (road run x = 0),
+  minimap_dots_test `_packs()`.
+- **Minimap** (ui/minimap.gd): hollow INK ring per waiting pack (`PACK_R` 4, `PACK_STROKE` 1.5, `PACK_INSET` 6), `pack_marks()`.
+- **Chalk lift** (pale_chalk.gdshader `lift`, enemy.gd `DORMANT_LIFT` 1.0, `dormant_lift()`, env `PA_CHALK_LIFT`): paper
+  only, ink unchanged; 1.0 on wake.
+- **Hub** (world/thistlecombe_set.gd): `HUB_FOG` 0.012, `HUB_FOG_SKY` 0.40, `HUB_SAT` 0.74; `_shade_sail()` (SAIL_A/B,
+  SAIL_TOP, SAIL_W, SAIL_DYE; WorldKit.CLOTH, 12×6 grid, pole colliders "SailPoleBody", meta no_batch). Dev env
+  `PA_HUB_SAIL` ("ax,az,bx,bz,h,w" / "off"), `PA_HUB_AIR` ("fog,sky,sat"); dev/look_world.gd `LOOK_VARIANTS`
+  ("name:light[:sail[:air]]", "-" = shipped) + `LOOK_ONLY`. The sail spot may be changed after this session by
+  `iter_23/main_work/p2_apply.sh` (render-picked; commit says so).
+- **Chapter card** (story/belfry.gd `chapter_end()`): veil 1.6 s first, then the text Control 0.6 s.
+- **Demo** (qa/demo_driver.gd): `packs` (z −4 → S1 → on to z 23), `packs2` (z 24, S1 counted down → S2); music
+  layer / cue / duck notes. tools/record_clip.sh `CLIP_RES` / `CLIP_FPS` / `CLIP_QUIT`.
+
 ## Session art22 — ART loop iteration 22 (MAIN BUILDER, Opus, 6 Dec 02:22–~04:00; side 22a, no side b)
 Brief: `/work/pale-atlas-ops/loop/iter_22/spec.md` (LEAD 21) + ADDENDUM 1. Report: `iter_22/dev.md` ("Calls I made",
 numbers). Theme "small fights out in the open + the chapter end, clean".

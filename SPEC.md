@@ -216,6 +216,12 @@ Still open: by-eye tuning on a real GPU (SwiftShader runs ~2 fps). Skeletal anim
         stone, S1, S2 in the south lane), wake at 12 m (8 m in the lane) or on a hit, stay cleared until a rest at the
         stone, block resting within 20 m (tests/field_packs_test); death beat without HUD text, tapered lines; r19 card
         saves continue at the hub (QA20-06). [ ] cadence 15–60 s on the walk home (the road is ~105 m: see dev.md).
+  - [x] (art23) Road fights after the arena (iter_23): the packs stand once the arena's third wave is down (the arena
+        stops at wave 3), W1 (−20, 0) / S1 (−9, 18) in A's clearings, the road home on x = 0 wakes S1 at z 10.3 and S2 at
+        z 34.2; minimap ink rings for waiting packs; chalk `lift` on waiting Pale; hub shade sail at START + hub haze
+        (fog 0.012 / sky 0.40); chapter card veil before its text; demo takes packs / packs2. (art23a) Downs sun = hub's,
+        clearings + lanes, bank grass, combat layer HOLD 8 s on the beat. [ ] rendered acceptance (queue: see iter_23/dev.md),
+        P3.2 doorway plug, P3.3 ink death lines, P3.4 field cam fade.
   - [x] (art12a) Title at dusk (`TitleBackdrop`: dusk sun/sky/haze, flame core in glass + glow, embers, muted Downs
         grass, far hills, tree clear of the lantern, heavier wordmark; credits in a rolling box, hover focuses: QA11-08/09).
   - [x] (art12b) First AI ambience: Downs + hub beds, bell + shimmer stingers (Stable Audio Open Small, CPU; autoload

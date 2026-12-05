@@ -34,6 +34,8 @@ func _ready() -> void:
 			Save.data["flags"] = {"has_lantern": true, "intro_seen": true, "saltgrass_lit": true}
 		"packs", "packs2": # art23 P1.4: the road home after the arena's three waves (the packs stand at once)
 			Save.data["flags"] = {"has_lantern": true, "intro_seen": true, "saltgrass_lit": true, "downs_cleared": true}
+			if demo == "packs2": # take 2 goes on from take 1: S1 is down (its centre is 10.8 m from take 2's start, inside WAKE_R)
+				Save.data["flags"]["pack_s1"] = true
 		"hudwalk":
 			Save.data["flags"] = {"has_lantern": true, "intro_seen": true, "talked_mirela": true, "talked_oona": true}
 	_run.call_deferred()
@@ -418,9 +420,10 @@ func _packs(take2: bool) -> void:
 		arena.set("autostart", false)
 	# the prologue builds the set and FieldPacks a frame after the scene loads, and the packs stand a frame after that
 	var fp: Node = null
+	var first := "s2" if take2 else "s1"
 	for i in 240:
 		fp = get_tree().get_first_node_in_group("field_packs")
-		if fp and fp.state.has("s1") and fp.state["s1"]["spawned"]:
+		if fp and fp.state.has(first) and fp.state[first]["spawned"]:
 			break
 		await get_tree().process_frame
 	if not is_instance_valid(player):
