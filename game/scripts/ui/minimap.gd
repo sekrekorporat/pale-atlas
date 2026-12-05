@@ -1,7 +1,7 @@
 ## Minimap (art loop 14, side a; owner directive msg 37157 + REAL-GAME REFERENCE): the small square map at the bottom
 ## right that both reference games use instead of a compass strip or a world marker (MASTER.md "Overall" 1). Made by
 ## the Wayfinder layer in every playable scene; everything is drawn in _draw() (no image files, no icons from a game).
-## - 170x170 px, 20 px from the right and bottom edges (x 1090-1260, y 530-700 at 1280x720), paper #e9e4d6 at 0.86 with
+## - 132x132 px since art17b (was 170), 20 px from the right and bottom edges (x 1128-1260, y 568-700 at 1280x720), paper #e9e4d6 at 0.86 with
 ##   an 8 % darker edge, 1.5 px ink #3a3833 frame, radius 4, contents in ink at 70 %.
 ## - 2.0 px per metre (85 m across), HEADING-UP: the map turns with the camera; a bold "N" rides the inside of the frame.
 ## - Teo = ink arrowhead at the centre, pointing where his body faces.
@@ -13,7 +13,7 @@
 class_name Minimap
 extends Control
 
-const SIZE := 170.0
+const SIZE := 132.0 # art17b B1: 170 -> 132 (Replicant's is 128 px); x 1128-1260, y 568-700 at 1280x720: in the top-down room it sits in the dark right margin
 const MARGIN := 20.0
 const PX_PER_M := 2.0
 ## art15 P2.6: the Belfry is drawn as a room plan at 4 px/m (nave 23 m -> 92 px; the real games turn the minimap

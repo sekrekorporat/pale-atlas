@@ -11,6 +11,19 @@ extends CanvasLayer
 ## Gone (round 13 wayfinding, cut by the owner's real-game check): compass strip, world diamond + metres, permanent
 ## quest box + ember line, "M map" plate, the wave counter and the "walk past the waystone" hint, the boss lock label.
 
+## art17b (spec 17 B1, real game: HP is a small bar in a top corner, Replicant 85x12 top-right, Automata 213x8
+## top-left): HP 132x7 + ember 132x3 (4 px under it) TOP-RIGHT, right edge x 1260, top y 22, on a 1 px dark backing
+## (reads on white sky); the lock label sits right-aligned under them. Quest toasts keep the top-left, the boss bar
+## the top centre, the minimap (132 px) the bottom-right, lines during play the strip bottom-left (dialogue_box.gd).
+## Hub rule: in Thistlecombe (no enemies) the bars are hidden while HP is full.
+const BAR_W := 132.0
+const HP_H := 7.0
+const EMBER_H := 3.0
+const BAR_GAP := 4.0
+const BARS_RIGHT := 1260.0
+const BARS_TOP := 22.0
+const STATUS_TOP := 44.0 # lock label (right-aligned to BARS_RIGHT)
+
 @onready var info: Label = $Info
 
 var hp_bar: ProgressBar
@@ -49,6 +62,8 @@ var prompt: Label
 var prompt_queue: Array = []
 var prompt_id := ""
 var prompt_t := -1.0
+var _hub := false # art17b B1 hub rule: Thistlecombe has no enemies, so the bars hide while HP is full
+var hub_a := 1.0
 var _move_p0 := Vector2.INF # art16 P1e = QA15-15 (QA's tested fix): where Teo stood when the hub started
 var _debug := false # ?qa=debug: fps, position, camera yaw and state (the only use left of the old controls label)
 const TOAST_IN := 0.25
@@ -97,21 +112,35 @@ func _ready() -> void:
 		_t = 9.0 # the intro lines belong to the first walk onto the Downs only (not other areas, not QA shots)
 	elif get_tree().current_scene == get_parent():
 		Save.set_flag("intro_seen")
+	var back := PanelContainer.new() # the 1 px dark backing round both bars
+	var bsb := StyleBoxFlat.new()
+	bsb.bg_color = Color(0.04, 0.04, 0.05, 0.78)
+	bsb.set_content_margin_all(1)
+	back.add_theme_stylebox_override("panel", bsb)
+	back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	back.position = Vector2(BARS_RIGHT - BAR_W - 1.0, BARS_TOP - 1.0)
+	_bars_box = back
+	add_child(back)
 	var box := VBoxContainer.new()
-	_bars_box = box
-	box.position = Vector2(24, 640)
-	box.add_theme_constant_override("separation", 6)
-	add_child(box)
-	hp_bar = _bar(Color(0.93, 0.9, 0.82), Vector2(280, 14))
+	box.add_theme_constant_override("separation", int(BAR_GAP))
+	back.add_child(box)
+	hp_bar = _bar(Color(0.93, 0.9, 0.82), Vector2(BAR_W, HP_H))
 	box.add_child(hp_bar)
-	ember_bar = _bar(Color(1.0, 0.62, 0.28), Vector2(120, 6))
+	ember_bar = _bar(Color(1.0, 0.62, 0.28), Vector2(BAR_W, EMBER_H))
 	box.add_child(ember_bar)
 	status = Label.new()
-	status.position = Vector2(24, 604)
+	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	status.position = Vector2(BARS_RIGHT - 240.0, STATUS_TOP)
+	status.size = Vector2(240.0, 22.0)
+	status.add_theme_font_size_override("font_size", 15)
 	status.add_theme_color_override("font_color", Color(0.95, 0.93, 0.88))
 	status.add_theme_color_override("font_outline_color", Color(0.1, 0.1, 0.12))
 	status.add_theme_constant_override("outline_size", 4)
+	status.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(status)
+	var host := get_parent()
+	_hub = (host != null and host.scene_file_path.contains("thistlecombe")) or (here != null and here.scene_file_path.contains("thistlecombe"))
+	_place_bars()
 	# The old controls card ($Info in the scenes) is only the ?qa=debug read-out now (fps, position, camera).
 	info.add_theme_color_override("font_color", Color(0.97, 0.95, 0.9))
 	info.add_theme_color_override("font_outline_color", Color(0.06, 0.06, 0.08))
@@ -127,6 +156,15 @@ func _ready() -> void:
 	wayfinder.name = "Wayfinder"
 	wayfinder.hud = self
 	add_child(wayfinder)
+
+## art17b B1: the bars' right edge keeps 20 px from the right of the visible rect (x 1260 at 1280 wide; the window
+## stretches with aspect "expand"), the lock label right-aligned under them.
+func _place_bars() -> void:
+	var vw := get_viewport().get_visible_rect().size.x
+	var right := vw - (1280.0 - BARS_RIGHT)
+	if _bars_box:
+		_bars_box.position = Vector2(right - BAR_W - 1.0, BARS_TOP - 1.0)
+	status.position = Vector2(right - status.size.x, STATUS_TOP)
 
 ## The wayfinder's plate style: rgba(20, 20, 24, 0.62), radius 6.
 static func way_plate_style() -> StyleBoxFlat:
@@ -370,9 +408,8 @@ func _bar(color: Color, size: Vector2) -> ProgressBar:
 	var fill := StyleBoxFlat.new()
 	fill.bg_color = color
 	var bg := StyleBoxFlat.new()
-	bg.bg_color = Color(0.1, 0.1, 0.12, 0.6)
-	bg.border_color = Color(0.9, 0.88, 0.8, 0.5)
-	bg.set_border_width_all(1)
+	bg.bg_color = Color(0.16, 0.16, 0.18, 0.85) # art17b: the empty part, inside the dark backing
+	b.size_flags_horizontal = Control.SIZE_SHRINK_END
 	b.add_theme_stylebox_override("fill", fill)
 	b.add_theme_stylebox_override("background", bg)
 	return b
@@ -581,9 +618,13 @@ func _process(delta: float) -> void:
 	pause_card.visible = want_pause and not map_up
 	_cover_play(pause_card.visible)
 	bars_a = move_toward(bars_a, 0.0 if pause_card.visible else 1.0, delta / BARS_FADE)
+	_place_bars()
+	# art17b B1 hub rule: the bars (only they) fade out in Thistlecombe while HP is full
+	var hub_full := _hub and player != null and player.health != null and player.health.hp >= player.health.max_hp - 0.01
+	hub_a = move_toward(hub_a, 0.0 if hub_full else 1.0, delta / BARS_FADE)
 	if _bars_box:
-		_bars_box.modulate.a = bars_a
-		_bars_box.visible = bars_a > 0.001
+		_bars_box.modulate.a = bars_a * hub_a
+		_bars_box.visible = bars_a * hub_a > 0.001
 	status.modulate.a = bars_a
 	if boss_bar:
 		boss_bar.self_modulate.a = bars_a

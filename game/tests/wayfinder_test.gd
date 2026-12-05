@@ -85,7 +85,7 @@ func _ready() -> void:
 	check("minimap heading-up: facing east, a point 10 m east is 20 px up", Minimap.to_map(Vector2(10, 0), 90.0).distance_to(Vector2(0, -20)) < 0.01)
 	check("minimap heading-up: facing west, a point 10 m west is 20 px up", Minimap.to_map(Vector2(-10, 0), -90.0).distance_to(Vector2(0, -20)) < 0.01)
 	var cl: Array = Minimap.clamp_square(Vector2(400, 0), 8.0)
-	check("goal 200 m away clamps to the frame (inset 8 px)", not cl[1] and (cl[0] as Vector2).distance_to(Vector2(77, 0)) < 0.01)
+	check("goal 200 m away clamps to the frame (inset 8 px)", not cl[1] and (cl[0] as Vector2).distance_to(Vector2(Minimap.SIZE * 0.5 - 8.0, 0)) < 0.01)
 	check("goal inside stays put", Minimap.clamp_square(Vector2(30, -20), 8.0)[1])
 
 	# --- 3. hub: live camera, minimap, hiding, map ---
@@ -110,14 +110,14 @@ func _ready() -> void:
 	var rect := mm.get_global_rect()
 	print("     minimap rect %s, shown %s (%s), heading %.1f, goal %s inside %s, alpha %.2f" % [rect, wf.shown, wf.hide_reason(), wf.heading, mm.goal_local, mm.goal_inside, mm.modulate.a])
 	var vis := get_viewport().get_visible_rect().size # 1280x720 in the web shots (= x 1090-1260, y 530-700); stretch "expand" can make it taller headless
-	check("minimap 170 px, 20 px from the right and bottom edges (x 1090-1260, y 530-700 at 1280x720)", rect.end.distance_to(vis - Vector2(20, 20)) < 1.0 and rect.size.distance_to(Vector2(170, 170)) < 1.0)
+	check("minimap 132 px (art17b B1, was 170), 20 px from the right and bottom edges (x 1128-1260, y 568-700 at 1280x720)", rect.end.distance_to(vis - Vector2(20, 20)) < 1.0 and rect.size.distance_to(Vector2(132, 132)) < 1.0)
 	check("minimap shown in the hub after the card", wf.shown and mm.visible and mm.modulate.a > 0.95)
-	check("camera north, west gate 15 m west -> goal blob on the map's left side", mm.goal_inside and mm.goal_local.x < 85.0 - 25.0 and absf(mm.goal_local.y - 85.0) < 6.0)
+	check("camera north, west gate 15 m west -> goal blob on the map's left side", mm.goal_inside and mm.goal_local.x < Minimap.SIZE * 0.5 - 25.0 and absf(mm.goal_local.y - Minimap.SIZE * 0.5) < 6.0)
 	player.cam_yaw.rotation.y = deg_to_rad(90.0) # camera faces west (-X)
 	await frames(60)
 	player.global_position = Vector3(-15, player.global_position.y, 0)
 	await frames(4)
-	check("camera west -> the goal is straight up on the map (heading-up)", mm.goal_inside and absf(mm.goal_local.x - 85.0) < 6.0 and mm.goal_local.y < 85.0 - 25.0)
+	check("camera west -> the goal is straight up on the map (heading-up)", mm.goal_inside and absf(mm.goal_local.x - Minimap.SIZE * 0.5) < 6.0 and mm.goal_local.y < Minimap.SIZE * 0.5 - 25.0)
 	check("no ember dot over Mirela once the lantern is taken", not (hub.tags["Mirela"] as NameTag).marked)
 	# hidden in dialogue
 	var box := DialogueBox.say(get_tree(), [["Mirela", "test line"]])

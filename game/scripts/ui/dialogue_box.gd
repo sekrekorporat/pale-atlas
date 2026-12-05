@@ -6,6 +6,11 @@
 ## busy, nothing auto-advances and Teo stands still (`player.input_locked`). Cancel (Esc / pad B) picks the LAST option.
 ## art14 (B2a, QA12-09): a press the box uses is marked handled, and a press that closes the box keeps it "busy" for a
 ## short grace (contents already hidden), so the same F/Space never both closes a line and starts a talk or a jump.
+## art17b (spec 17 B1, real game: Replicant shows lines said during play as ONE 27 px strip, Automata as one subtitle
+## line; only real talks get a big band): two layouts. STRIP (default) = a line said while Teo is free (no NPC talk
+## focus, no choice list): one line of 17 px text with the speaker as an amber prefix, on a plate <= 620x30 at
+## (24, 668) bottom-left, wrapping to two lines at most (<= 620x52, growing upward). BOX (the old 620x110 lower third,
+## bottom centre) only while the player has a talk focus or a choice list is open. Typing, holds and advance unchanged.
 class_name DialogueBox
 extends CanvasLayer
 
@@ -23,7 +28,18 @@ const CHARS_PER_SEC := 45.0
 const HOLD_BASE := 1.4
 const HOLD_PER_CHAR := 0.045
 
-const BOTTOM := 706.0 # bottom edge of the box on the 1280x720 canvas (the health bars sit left of it)
+const BOTTOM := 706.0 # bottom edge of the BOX on the 1280x720 canvas
+## STRIP layout (art17b B1)
+const STRIP_POS := Vector2(24, 668) # top-left of a one-line strip
+const STRIP_W := 620.0 # max plate width
+const STRIP_FONT := 17
+const STRIP_PAD := Vector4(10, 12, 3, 3) # left, right, top, bottom content margins
+var strip := true # current layout: true = STRIP, false = BOX
+var strip_name: Label # the amber "Teo" prefix of a strip line
+var _row: HBoxContainer
+var _box_style: StyleBoxFlat
+var _strip_style: StyleBoxFlat
+var _too_long := false # this line needs more than 2 strip lines: it takes the BOX instead
 var panel: PanelContainer
 var name_label: Label
 var text_label: Label
@@ -81,6 +97,15 @@ func _ready() -> void:
 	sb.content_margin_right = 22
 	sb.content_margin_top = 12
 	sb.content_margin_bottom = 14
+	_box_style = sb
+	var ss := StyleBoxFlat.new()
+	ss.bg_color = Color(0.08, 0.08, 0.1, 0.72)
+	ss.set_corner_radius_all(4)
+	ss.content_margin_left = STRIP_PAD.x
+	ss.content_margin_right = STRIP_PAD.y
+	ss.content_margin_top = STRIP_PAD.z
+	ss.content_margin_bottom = STRIP_PAD.w
+	_strip_style = ss
 	panel.add_theme_stylebox_override("panel", sb)
 	panel.position = Vector2(330, BOTTOM - 96)
 	panel.custom_minimum_size = Vector2(620, 96)
@@ -93,14 +118,77 @@ func _ready() -> void:
 	name_label.add_theme_color_override("font_color", Color(1.0, 0.78, 0.5))
 	name_label.add_theme_font_size_override("font_size", 15)
 	v.add_child(name_label)
+	_row = HBoxContainer.new()
+	_row.add_theme_constant_override("separation", 8)
+	v.add_child(_row)
+	strip_name = Label.new()
+	strip_name.add_theme_color_override("font_color", EMBER)
+	strip_name.add_theme_font_size_override("font_size", STRIP_FONT)
+	strip_name.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	strip_name.visible = false
+	_row.add_child(strip_name)
 	text_label = Label.new()
 	text_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	text_label.custom_minimum_size = Vector2(576, 0)
 	text_label.add_theme_color_override("font_color", Color(0.95, 0.94, 0.9))
 	text_label.add_theme_font_size_override("font_size", 19)
-	v.add_child(text_label)
+	# art17b: shape the WHOLE line up front, so the plate has its final size while the line types in
+	text_label.visible_characters_behavior = TextServer.VC_CHARS_AFTER_SHAPING
+	_row.add_child(text_label)
 	panel.visible = false
 	_build_choice_plate()
+
+## Bottom edge of the strip plate: 22 px above the bottom of the visible rect (y 698 at 720 high; top of a one-line
+## plate = STRIP_POS.y 668).
+func _strip_bottom() -> float:
+	var h := get_viewport().get_visible_rect().size.y if is_inside_tree() else 720.0
+	return h - (720.0 - STRIP_POS.y - 30.0)
+
+## STRIP while Teo is free; BOX while he talks to someone (player.talk_focus) or a choice list is open.
+func _want_strip() -> bool:
+	if choosing or _too_long:
+		return false
+	var p := get_tree().get_first_node_in_group("player") if is_inside_tree() else null
+	if p != null and is_instance_valid(p.get("talk_focus")):
+		return false
+	return true
+
+## Lay the panel out for the current line in STRIP or BOX form (sizes, fonts, position).
+func _layout(want_strip: bool) -> void:
+	strip = want_strip
+	if strip:
+		panel.add_theme_stylebox_override("panel", _strip_style)
+		panel.custom_minimum_size = Vector2.ZERO
+		name_label.visible = false
+		strip_name.text = current_speaker
+		strip_name.visible = current_speaker != ""
+		text_label.add_theme_font_size_override("font_size", STRIP_FONT)
+		text_label.add_theme_constant_override("line_spacing", -2)
+		var room := STRIP_W - STRIP_PAD.x - STRIP_PAD.y
+		if strip_name.visible:
+			room -= strip_name.get_combined_minimum_size().x + 8.0
+		var font := text_label.get_theme_font("font")
+		var w := font.get_string_size(text_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, STRIP_FONT).x + 2.0
+		text_label.custom_minimum_size = Vector2(minf(w, room), 0)
+		if w > room * 2.0 - 40.0: # more than two strip lines (word wrap loses up to ~a word per line): use the BOX
+			_too_long = true
+			_layout(false)
+			return
+		panel.size = Vector2.ZERO
+		panel.reset_size()
+		panel.position = Vector2(STRIP_POS.x, _strip_bottom() - panel.size.y)
+	else:
+		panel.add_theme_stylebox_override("panel", _box_style)
+		panel.custom_minimum_size = Vector2(620, 96)
+		strip_name.visible = false
+		name_label.text = current_speaker
+		name_label.visible = current_speaker != ""
+		text_label.add_theme_font_size_override("font_size", 19)
+		text_label.remove_theme_constant_override("line_spacing")
+		text_label.custom_minimum_size = Vector2(576, 0)
+		panel.size = Vector2.ZERO
+		panel.reset_size()
+		panel.position = Vector2(330, BOTTOM - panel.size.y)
 
 func _build_choice_plate() -> void:
 	choice_plate = PanelContainer.new()
@@ -132,7 +220,7 @@ func _open_choice(speaker: String, opts: PackedStringArray) -> void:
 	# the line before the list stays on screen in full (the question it answers); alone, the box shows the name only
 	text_label.visible_characters = -1
 	text_label.visible = text_label.text != ""
-	panel.reset_size()
+	_layout(false)
 	panel.visible = true
 	panel.modulate.a = 1.0
 	var col := choice_plate.get_node("Rows") as VBoxContainer
@@ -232,7 +320,8 @@ func _next() -> void:
 	text_label.text = str(line[1])
 	text_label.visible_characters = 0
 	shown = 0.0
-	panel.reset_size()
+	_too_long = false
+	_layout(_want_strip())
 	hold = HOLD_BASE + text_label.text.length() * HOLD_PER_CHAR
 	panel.visible = true
 	DialogueBox.clock("line %s: %s" % [current_speaker, text_label.text.left(60)])
@@ -254,8 +343,14 @@ func _process(delta: float) -> void:
 			_grace = 0.0
 			_next()
 		return
+	# a talk focus can arrive a frame after the line (Npc sets it as it speaks): switch layout then
+	if not choosing and _want_strip() != strip:
+		_layout(not strip)
 	# eval 06 SHOULD 5: the box hugs the bottom edge whatever its height, so it stays off Teo and the speaker
-	panel.position.y = BOTTOM - panel.size.y
+	if strip:
+		panel.position = Vector2(STRIP_POS.x, _strip_bottom() - panel.size.y)
+	else:
+		panel.position.y = BOTTOM - panel.size.y
 	if choosing: # no auto-advance while a choice is open
 		_place_choices()
 		return
