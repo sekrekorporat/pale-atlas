@@ -793,10 +793,10 @@ const ROOFS := [[-58.0, 96.0, "roof", 9.0], [-31.0, 150.0, "spire", 4.5], [2.0, 
 # one is shared by every flat stone box in the Belfry, QA 17 (d)) with world_surface's round pool: x DECK_POOL_HI inside
 # DECK_R_IN of the seal's centre, falling to x DECK_POOL_LO from DECK_R_OUT on. Static vars, not consts, so
 # dev/look_stage_deck.gd can try variants in one render (deck_pool_apply); the game never changes them.
-static var DECK_POOL_HI := 1.40
-static var DECK_POOL_LO := 0.68
-static var DECK_R_IN := 3.5
-static var DECK_R_OUT := 8.0
+static var DECK_POOL_HI := 1.45 # look_stage_deck 14:40 (a145_045_30_65): pool 0.574, darkest 5 % 0.446, rims 0.428 / 0.487 (5 of 7)
+static var DECK_POOL_LO := 0.45
+static var DECK_R_IN := 3.0
+static var DECK_R_OUT := 6.5
 ## The fight sun's shadow strength (Light3D.shadow_opacity) once the Cantor wakes: the long shadows of bells and
 ## piers stop cutting the fight floor into stripes (darkest 5 % in the pool >= 0.36); Teo's and the Cantor's own stay.
 static var DECK_SHADOW := 0.45 # look_stage_deck 14:25: darkest 5 % in the pool 0.405 at 1.0 -> 0.446 at 0.45 (Compatibility honours it)
