@@ -73,7 +73,7 @@ func _ready() -> void:
 			lit += 1
 	check("in TOP: shadowless pool lights on (%d)" % lit, lit == TopRoom.POOL_LIGHTS.size())
 	check("in TOP: the pool lights belong to the room, not Teo", room.pools[0].global_position.distance_to(TopRoom.POOL_LIGHTS[0]) < 0.01)
-	check("in TOP: a small light on Teo", room.follow.visible and room.follow.global_position.distance_to(player.global_position + Vector3(0, 1.7, 0)) < 0.2)
+	check("in TOP: a small light on Teo", room.follow.visible and room.follow.global_position.distance_to(player.global_position + Vector3(0, TopRoom.FOLLOW_UP, 0)) < 0.2)
 	var fm := BelfrySet.surface("floor") as ShaderMaterial
 	check("in TOP: painted pool on the floor (pool_k %.2f) and 2 m tiles" % float(fm.get_shader_parameter("pool_k")), float(fm.get_shader_parameter("pool_k")) >= 0.999 and is_equal_approx(float(fm.get_shader_parameter("tile_m")), 2.0))
 	var wm := (bel.water as MeshInstance3D).material_override as ShaderMaterial

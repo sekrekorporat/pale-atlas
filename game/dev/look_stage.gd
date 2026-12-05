@@ -21,7 +21,8 @@ func _ready() -> void:
 	cam.fov = 65
 	cam.far = 4000.0
 	add_child(cam)
-	await _pass("before", false)
+	if OS.get_environment("LOOK_STAGE_ONLY") != "after": # art17a: LOOK_STAGE_ONLY=after skips the round-15 pass (half the time)
+		await _pass("before", false)
 	await _pass("after", true)
 	var f := FileAccess.open(out_dir + "/st_perf.json", FileAccess.WRITE)
 	f.store_string(JSON.stringify(perf, "  "))

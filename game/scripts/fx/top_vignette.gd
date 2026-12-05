@@ -6,7 +6,7 @@ extends CanvasLayer
 ## half-diagonal, EDGE at the corners; fades in/out with the 0.6 s camera blend. Under the HUD (layer 0 < HUD 1).
 
 const INNER := 0.55
-const EDGE := 0.45
+const EDGE := 0.25 # art17a (spec 17 A2): a soft finish only; the dark frame + the pool of light (TopRoom) do the work
 const FADE := 0.6
 
 var strength := 0.0 # 0..1, eased toward the target

@@ -30,6 +30,8 @@ uniform vec4 pool_a = vec4(-8.0, -20.0, 8.0, 2.0);  // x0, z0, x1, z1: the nave
 uniform vec4 pool_b = vec4(8.0, -12.0, 14.0, -6.0); // the vestry
 uniform float pool_lo = 0.5;     // albedo factor at a wall
 uniform float pool_w = 4.5;      // metres from the wall to full light
+uniform float pool_wz = 4.5;     // the same at the end walls (north / south: the pool runs down the hall)
+uniform float pool_hi = 1.0;     // albedo factor on the lit centre line (today: 1 = no gain)
 #ifdef CAM_FADE
 // art12 (spec 12 P2): only the CamFade copy of this material is built with CAM_FADE (scripts/world/cam_fade.gd).
 // A 4x4 Bayer screen-door: `cam_fade` of the pixels are dropped, so what stands behind shows through. It stays in the
@@ -118,10 +120,12 @@ void fragment() {
 		flat_n = tile_flat;
 	}
 	if (pool_k > 0.0) {
-		float da = min(min(wpos.x - pool_a.x, pool_a.z - wpos.x), min(wpos.z - pool_a.y, pool_a.w - wpos.z));
-		float db = min(min(wpos.x - pool_b.x, pool_b.z - wpos.x), min(wpos.z - pool_b.y, pool_b.w - wpos.z));
-		float s = smoothstep(0.0, pool_w, max(da, db));
-		col *= mix(1.0, mix(pool_lo, 1.0, s), pool_k);
+		float ez = pool_w / max(pool_wz, 0.01); // end-wall distances scaled so they reach full light at pool_wz
+		float da = min(min(wpos.x - pool_a.x, pool_a.z - wpos.x), min(wpos.z - pool_a.y, pool_a.w - wpos.z) * ez);
+		float db = min(min(wpos.x - pool_b.x, pool_b.z - wpos.x), min(wpos.z - pool_b.y, pool_b.w - wpos.z) * ez);
+		// the nave gets the gain on its centre line; the vestry (pool_b) only the fall to its walls (no gain: look 11:46)
+		float f = max(mix(pool_lo, pool_hi, smoothstep(0.0, pool_w, da)), mix(pool_lo, min(pool_hi, 1.0), smoothstep(0.0, pool_w, db)));
+		col *= mix(1.0, f, pool_k);
 	}
 	float pale = 1.0 - smoothstep(pale_x - pale_w, pale_x, wpos.x + (m - 0.5) * 3.0);
 	col = mix(col, vec3(0.94, 0.93, 0.9), pale * 0.92);

@@ -13,13 +13,11 @@ var perf := {}
 const FOCI := {"south": Vector3(0, 0.9, -1.35), "mid": Vector3(0, 0.9, -5.0), "north": Vector3(0, 0.9, -14.0), "vestry": Vector3(8.0, 0.9, -9.0)}
 ## every key of the first entry must be a TopRoom tuning static; later entries change some of them
 const VARIANTS := [
-	{"name": "base", "SUN_TOP": 0.35, "AMBIENT_TOP": 0.5, "POOL_ENERGY": 1.6, "POOL_LO": 0.5, "FRAME_TONE": Color(0.16, 0.16, 0.17)},
-	{"name": "sun20", "SUN_TOP": 0.2, "POOL_ENERGY": 2.0},
+	{"name": "base", "POOL_HI": 1.5, "POOL_LO": 0.45, "FRAME_TONE": Color(0.165, 0.165, 0.175), "WATERLINE_TOP": 0.07},
+	{"name": "hi16", "POOL_HI": 1.6},
 	{"name": "lo38", "POOL_LO": 0.38},
-	{"name": "tone14", "FRAME_TONE": Color(0.14, 0.14, 0.15)},
-	{"name": "sun50", "SUN_TOP": 0.5, "AMBIENT_TOP": 0.65},
-	{"name": "soft", "POOL_ENERGY": 1.0, "POOL_LO": 0.42},
-	{"name": "dark", "SUN_TOP": 0.2, "AMBIENT_TOP": 0.35, "POOL_ENERGY": 2.2, "POOL_LO": 0.4},
+	{"name": "tone15", "FRAME_TONE": Color(0.15, 0.15, 0.16)},
+	{"name": "wl12", "WATERLINE_TOP": 0.12},
 ]
 const TEO := {"south": Vector3(0.0, 0.05, -1.35), "mid": Vector3(1.0, 0.05, -5.0), "north": Vector3(-2.0, 0.05, -14.0), "vestry": Vector3(11.0, 0.05, -8.0)}
 
@@ -38,11 +36,13 @@ func _ready() -> void:
 	bel.set("travel_enabled", false)
 	add_child(scene)
 	await _wait(8)
+	_vignette(0.0)
 	TopRoom.forced = 0.0 # first the room OFF from the same camera: today's look + draw calls without TopRoom
 	_place(TEO["mid"])
 	await _wait(40)
 	await _view("off", "mid")
 	TopRoom.forced = 1.0 # the room look, whatever camera zone MAIN's build puts Teo in
+	_vignette(1.0)
 	await _wait(4)
 	for v in ["mid", "south", "north", "vestry"]:
 		await _view("flood", v)
@@ -68,10 +68,12 @@ func _ready() -> void:
 		room.call("retune")
 	# entrance orbit (the old stone must still read from here): Teo just inside the south door, room off
 	TopRoom.forced = 0.0
+	_vignette(0.0)
 	_place(Vector3(0, 0.05, 0.8))
 	await _wait(30)
 	await _shot("entrance", Vector3(0, 2.6, 6.5), Vector3(0, 0.8, -4.0))
 	TopRoom.forced = 1.0
+	_vignette(1.0)
 	bel.call("_drain", true)
 	await _wait(10)
 	for v in ["mid", "north", "vestry"]:
@@ -81,6 +83,12 @@ func _ready() -> void:
 	f.close()
 	get_viewport().get_texture().get_image().save_png(out_dir + "/tr_end.png")
 	get_tree().quit()
+
+## The TOP vignette follows the player's camera zone; pin it with the room so every frame is deterministic.
+func _vignette(f: float) -> void:
+	for v in scene.find_children("*", "CanvasLayer", true, false):
+		if v is TopVignette:
+			(v as TopVignette).forced = f
 
 func _wait(n: int) -> void:
 	for i in n:

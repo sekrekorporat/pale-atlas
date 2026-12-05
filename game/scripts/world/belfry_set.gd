@@ -74,7 +74,7 @@ const NAVE_GLINT_LO := 0.89
 ## art17a A3: the nave's tile floor (world_surface tile_* uniforms; look_toproom frames)
 const TILE_M := 2.0
 const TILE_FLAT := 0.85
-const TILE_JOINT := 0.3
+const TILE_JOINT := 0.55
 const TILE_JW := 0.04
 const TILE_VAR := 0.07
 
@@ -217,7 +217,8 @@ static func dress(belfry: Node3D) -> void:
 	var candle_spots: Array[Vector3] = []
 	for sh in [[Vector3(-7.85, 1.3, -7.4), true], [Vector3(-7.85, 1.3, -11.8), true], [Vector3(7.85, 1.3, -2.6), true], [Vector3(7.85, 1.3, -16.6), true], [Vector3(11.0, 1.3, -11.85), false]]:
 		var along_z: bool = sh[1]
-		SaltgrassSet.add_box(rb, SaltgrassSet.xf(sh[0]), Vector3(0.34 if along_z else 1.3, 0.1, 1.3 if along_z else 0.34))
+		# art17a: wall stone (Masonry), not mossy rubble: in TOP it takes the frame tone, so only the candles on it read
+		SaltgrassSet.add_box(st, SaltgrassSet.xf(sh[0]), Vector3(0.34 if along_z else 1.3, 0.1, 1.3 if along_z else 0.34))
 		for k in 4:
 			var o := rng.randf_range(-0.55, 0.55)
 			candle_spots.append(sh[0] + Vector3(0.0 if along_z else o, 0.05, o if along_z else 0.0))
@@ -690,7 +691,8 @@ static func _horizon_glow(belfry: Node3D) -> MeshInstance3D:
 
 const BOSS_SKY_YAW := 130.0
 ## Height of the deck's tear of light, degrees above the horizon (round 16; MAIN's rim light on Teo reads it).
-const BOSS_SKY_PITCH := 36.0
+## art17a A4: 36 -> 18 so the fight cameras (lock-on frame pitched 12 deg down, StageCam) see the tear, not only the sky above them.
+const BOSS_SKY_PITCH := 18.0
 
 ## The shaft under the tower: pilasters and a string course on the back wall, hanging timbers, rubble.
 static func _shaft(belfry: Node3D, root: Node3D, rng: RandomNumberGenerator) -> void:
@@ -845,9 +847,10 @@ static func _staff_rings(deck: Node3D, c: Vector3) -> void:
 	var m := StandardMaterial3D.new()
 	# looks 09:59 / 10:10: with metallic 0.55 the rings rendered ~0.18 whatever the albedo (deck 0.35-0.45: - 0.17..0.27);
 	# target deck - 0.10: metallic 0.15 lets the albedo through (x ~1.85 linear), a little sheen kept.
-	m.albedo_color = Color(0.32, 0.27, 0.18)
+	# art17a A4 (side a 16's own fix): at metallic 0.15 the albedo shows, so lift it (x ~4 linear): target deck - 0.10.
+	m.albedo_color = Color(0.62, 0.53, 0.37)
 	m.metallic = 0.15
-	m.roughness = 0.5
+	m.roughness = 0.3
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var mi := MeshInstance3D.new()
 	mi.name = "StaffRings"

@@ -13,7 +13,7 @@ extends Node3D
 ## Real game: replicant_full/GUIDE.md §7 @ 0:46:30-0:51:00, automata_full/GUIDE.md §1 @ 0:13:30.
 
 const FADE := 0.6
-static var FRAME_TONE := Color(0.16, 0.16, 0.17)
+static var FRAME_TONE := Color(0.165, 0.165, 0.175) # looks 11:40/11:46: 0.16 + EDGE 0.45 -> margins 0.107; 0.19 + EDGE 0.25 -> 0.151 but the floor's edge step fell to +0.047
 ## A2 (tuned on look_toproom frames, see iter_17/side_a.md). Static vars, not consts, so dev/look_toproom.gd can try
 ## variants in one render; the game never changes them.
 static var SUN_TOP := 0.35
@@ -22,10 +22,15 @@ const POOL_LIGHTS := [Vector3(0, 6.0, -3.0), Vector3(0, 6.0, -9.0), Vector3(0, 6
 static var POOL_ENERGY := 1.6
 const POOL_RANGE := 9.0
 const POOL_COLOR := Color(1.0, 0.94, 0.84)
-static var POOL_LO := 0.5
-static var FOLLOW_ENERGY := 0.5
-const FOLLOW_RANGE := 3.5
+static var POOL_LO := 0.45
+static var POOL_HI := 1.5 # painted gain on the centre line (look 11:40: lights + sun alone gave 0.40 there; 1.8 -> 0.66, 1.5 -> 0.575)
+static var POOL_HI_DRY := 1.0 # the stone's own gain over POOL_HI (look 11:46 at 1.8: drained centre 0.564, flooded - drained +0.056)
+const POOL_WZ := 1.5 # the end walls darken only their last 1.5 m: the pool runs down the hall
+static var FOLLOW_ENERGY := 1.2
+const FOLLOW_UP := 2.6 # over Teo's origin: lights his head and shoulders (what the top camera sees), not only the floor
+const FOLLOW_RANGE := 4.5
 ## A3 calm water at k = 1 (round 16: glint 0.42 / lo 0.89, chop 0.45)
+static var WATERLINE_TOP := 0.07 # the pale waterline's alpha in TOP (0.3 outside): it drew > 0.32 in the frame band (look 11:46)
 static var WATER_GLINT_TOP := 0.12
 static var WATER_CHOP_TOP := 0.2
 static var WATER_SPEC_TOP := 0.35
@@ -58,6 +63,7 @@ var _amb_base := -1.0
 var _sun_set := -1.0
 var _amb_set := -1.0
 var _applied := -1.0
+var _wl_base := -1.0
 var _floor_mat: ShaderMaterial
 
 static var _frame_shader: Shader = preload("res://shaders/top_frame.gdshader")
@@ -208,7 +214,7 @@ func _process(delta: float) -> void:
 	else:
 		k = move_toward(k, want, delta / FADE)
 	if follow and p:
-		follow.global_position = p.global_position + Vector3(0, 1.7, 0)
+		follow.global_position = p.global_position + Vector3(0, FOLLOW_UP, 0)
 	var water := belfry.get("water") as Node3D
 	if water: # the marks lie on the surface: on the flood, on the stone once it has drained
 		var my := maxf(water.position.y, 0.0) + 0.015
@@ -255,14 +261,24 @@ func _apply(v: float) -> void:
 	if _floor_mat:
 		_floor_mat.set_shader_parameter("pool_k", v)
 		_floor_mat.set_shader_parameter("pool_lo", POOL_LO)
+		_floor_mat.set_shader_parameter("pool_hi", lerpf(1.0, POOL_HI * POOL_HI_DRY, v))
+		_floor_mat.set_shader_parameter("pool_wz", POOL_WZ)
 	var water := belfry.get("water") as MeshInstance3D
 	if water and water.material_override is ShaderMaterial:
 		var wm := water.material_override as ShaderMaterial
 		wm.set_shader_parameter("pool_k", v)
 		wm.set_shader_parameter("pool_lo", POOL_LO)
+		wm.set_shader_parameter("pool_hi", lerpf(1.0, POOL_HI, v))
+		wm.set_shader_parameter("pool_wz", POOL_WZ)
 		wm.set_shader_parameter("pool_spec", WATER_SPEC_TOP)
 		wm.set_shader_parameter("glint", lerpf(BelfrySet.NAVE_GLINT, WATER_GLINT_TOP, v))
 		wm.set_shader_parameter("chop", lerpf(BelfrySet.NAVE_CHOP, WATER_CHOP_TOP, v))
+		var wl := water.get_node_or_null("Waterline") as MeshInstance3D
+		if wl and wl.material_override is StandardMaterial3D:
+			var lm := wl.material_override as StandardMaterial3D
+			if _wl_base < 0.0:
+				_wl_base = lm.albedo_color.a
+			lm.albedo_color.a = lerpf(_wl_base, WATERLINE_TOP, v)
 
 ## The sun and the sky ambient belong to belfry.gd / BelfrySet._light / boss_light: while the room is off (k == 0)
 ## their current values are the base; in TOP they are scaled from that base, and handed back unchanged at k == 0.

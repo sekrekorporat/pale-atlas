@@ -24,6 +24,8 @@ uniform vec4 pool_a = vec4(-8.0, -20.0, 8.0, 2.0);
 uniform vec4 pool_b = vec4(8.0, -12.0, 14.0, -6.0);
 uniform float pool_lo = 0.5;
 uniform float pool_w = 4.5;
+uniform float pool_wz = 4.5;     // the same at the end walls (north / south: the pool runs down the hall)
+uniform float pool_hi = 1.0;     // albedo factor on the lit centre line
 uniform float pool_spec = 1.0;   // specular x while pool_k is on (the sky's even sheen flattens the pool from above)
 
 varying vec3 wpos;
@@ -78,9 +80,11 @@ void fragment() {
 		a = mix(a, 0.85, net);
 	}
 	if (pool_k > 0.0) {
-		float da = min(min(p.x - pool_a.x, pool_a.z - p.x), min(p.y - pool_a.y, pool_a.w - p.y));
-		float db = min(min(p.x - pool_b.x, pool_b.z - p.x), min(p.y - pool_b.y, pool_b.w - p.y));
-		col *= mix(1.0, mix(pool_lo, 1.0, smoothstep(0.0, pool_w, max(da, db))), pool_k);
+		float ez = pool_w / max(pool_wz, 0.01);
+		float da = min(min(p.x - pool_a.x, pool_a.z - p.x), min(p.y - pool_a.y, pool_a.w - p.y) * ez);
+		float db = min(min(p.x - pool_b.x, pool_b.z - p.x), min(p.y - pool_b.y, pool_b.w - p.y) * ez);
+		float f = max(mix(pool_lo, pool_hi, smoothstep(0.0, pool_w, da)), mix(pool_lo, min(pool_hi, 1.0), smoothstep(0.0, pool_w, db)));
+		col *= mix(1.0, f, pool_k);
 	}
 	ALBEDO = col;
 	ROUGHNESS = mix(0.06, 0.5, film);
