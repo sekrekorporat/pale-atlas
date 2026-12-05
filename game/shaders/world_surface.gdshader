@@ -35,6 +35,12 @@ uniform float pool_hi = 1.0;     // albedo factor on the lit centre line (today:
 // art18a (spec 18 A1): a ROUND pool instead of the rectangles: cx, cz, r_in, r_out (pool_hi inside r_in, pool_lo
 // from r_out on). r_in < 0 = off (the nave's rectangles above). Used by the bell deck's own copy of "deck".
 uniform vec4 pool_c = vec4(0.0, 0.0, -1.0, 0.0);
+// art19a (spec 19 A1): the round pool stretched toward the light: pool_st.xy = unit direction on XZ (toward the fight
+// sun, north-east), pool_st.z = factor on the distance along it (1 = round). A low light's pool is an ellipse that
+// reaches toward the open side the light comes from; the side rims (west, south-east) keep the round fall and go dark,
+// while the floor seen behind Teo (north and north-east of the seal) stays lit. Also: inside the fall the boards
+// lose their sky sheen (SPECULAR x the same fall): the rim boards toward the bright horizon kept it (QA 18 A1).
+uniform vec3 pool_st = vec3(0.0, -1.0, 1.0);
 #ifdef CAM_FADE
 // art12 (spec 12 P2): only the CamFade copy of this material is built with CAM_FADE (scripts/world/cam_fade.gd).
 // A 4x4 Bayer screen-door: `cam_fade` of the pixels are dropped, so what stands behind shows through. It stays in the
@@ -122,8 +128,13 @@ void fragment() {
 		col *= 1.0 - tile_joint * (1.0 - smoothstep(tile_jw * 0.5 - fw, tile_jw * 0.5 + fw, dj));
 		flat_n = tile_flat;
 	}
+	float pool_rim = 0.0; // art19a: how far into the round pool's fall this fragment is (0 = no round pool)
 	if (pool_k > 0.0 && pool_c.z >= 0.0) {
-		float fr = mix(pool_hi, pool_lo, smoothstep(pool_c.z, pool_c.w, distance(wpos.xz, pool_c.xy)));
+		vec2 pd = wpos.xz - pool_c.xy;
+		pd -= pool_st.xy * max(dot(pd, pool_st.xy), 0.0) * (1.0 - pool_st.z);
+		float rk = smoothstep(pool_c.z, pool_c.w, length(pd));
+		float fr = mix(pool_hi, pool_lo, rk);
+		pool_rim = pool_k * rk;
 		col *= mix(1.0, fr, pool_k);
 	} else if (pool_k > 0.0) {
 		float ez = pool_w / max(pool_wz, 0.01); // end-wall distances scaled so they reach full light at pool_wz
@@ -138,6 +149,7 @@ void fragment() {
 	ALBEDO = col;
 	ROUGHNESS = clamp(mix(a.a * rough_mul, 1.0, max(mossy, pale)), 0.05, 1.0);
 	METALLIC = 0.0;
+	SPECULAR = 0.5 * mix(1.0, pool_lo, pool_rim); // art19a A1: 0.5 (Godot's default) everywhere but the deck's fall
 	NORMAL_MAP = texture(normal_tex, uv).rgb;
 	NORMAL_MAP_DEPTH = normal_depth * (1.0 - pale) * (1.0 - flat_n * 0.8);
 	TANGENT = normalize((VIEW_MATRIX * vec4(tng, 0.0)).xyz);

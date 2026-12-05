@@ -793,14 +793,20 @@ const ROOFS := [[-58.0, 96.0, "roof", 9.0], [-31.0, 150.0, "spire", 4.5], [2.0, 
 # one is shared by every flat stone box in the Belfry, QA 17 (d)) with world_surface's round pool: x DECK_POOL_HI inside
 # DECK_R_IN of the seal's centre, falling to x DECK_POOL_LO from DECK_R_OUT on. Static vars, not consts, so
 # dev/look_stage_deck.gd can try variants in one render (deck_pool_apply); the game never changes them.
-static var DECK_POOL_HI := 1.45 # look_stage_deck 14:40 (a145_045_30_65): pool 0.574, darkest 5 % 0.446, rims 0.428 / 0.487 (5 of 7)
-static var DECK_POOL_LO := 0.45
+static var DECK_POOL_HI := 1.50 # art19a A1 look_stage_deck 18:18 (r2_150_028_30_50_st035): pool 0.580, rims 0.304 / 0.236, pool/rim 1.91, darkest 5 % 0.446, jacket 0.354 on 0.546 (7 of 7; round 18 1.45/0.45/3.0-6.5: 5 of 7)
+static var DECK_POOL_LO := 0.28
 static var DECK_R_IN := 3.0
-static var DECK_R_OUT := 6.5
+static var DECK_R_OUT := 5.0
 ## The fight sun's shadow strength (Light3D.shadow_opacity) once the Cantor wakes: the long shadows of bells and
 ## piers stop cutting the fight floor into stripes (darkest 5 % in the pool >= 0.36); Teo's and the Cantor's own stay.
 static var DECK_SHADOW := 0.45 # look_stage_deck 14:25: darkest 5 % in the pool 0.405 at 1.0 -> 0.446 at 0.45 (Compatibility honours it)
 static var deck_floor_mat: ShaderMaterial = null
+static var deck_puddle_mat: ShaderMaterial = null # art19a A1: the puddles share the pool's fall (no white sky at the rim)
+## art19a A1: the pool stretched toward the fight sun (world_surface / puddle `pool_st`): DECK_POOL_DIR = unit XZ toward
+## the light (boss_light's sun travels (-0.55, -0.53, 0.65): it comes from +x / -z), DECK_POOL_ST = factor on the
+## distance along it (1 = round).
+const DECK_POOL_DIR := Vector2(0.6459, -0.7634)
+static var DECK_POOL_ST := 0.35 # art19a A1: round (1.0) at 1.50/0.30/3.0-5.2 = 6 of 7 (jacket 0.355 on 0.485); 0.35 keeps the floor behind Teo lit (0.546)
 
 static func _deck_pool(chamber: Node3D, c: Vector3) -> void:
 	for n in chamber.get_children():
@@ -811,6 +817,8 @@ static func _deck_pool(chamber: Node3D, c: Vector3) -> void:
 		m.set_meta("deck_c", Vector2(c.x, c.z))
 		b.material = m
 		deck_floor_mat = m
+		var pud := chamber.find_child("Puddles", true, false) as MeshInstance3D
+		deck_puddle_mat = pud.material_override as ShaderMaterial if pud else null
 		deck_pool_apply()
 		return
 
@@ -824,6 +832,12 @@ static func deck_pool_apply() -> void:
 	m.set_shader_parameter("pool_c", Vector4(cc.x, cc.y, DECK_R_IN, DECK_R_OUT))
 	m.set_shader_parameter("pool_hi", DECK_POOL_HI)
 	m.set_shader_parameter("pool_lo", DECK_POOL_LO)
+	m.set_shader_parameter("pool_st", Vector3(DECK_POOL_DIR.x, DECK_POOL_DIR.y, DECK_POOL_ST))
+	var pm := deck_puddle_mat
+	if pm and is_instance_valid(pm):
+		pm.set_shader_parameter("pool_c", Vector4(cc.x, cc.y, DECK_R_IN, DECK_R_OUT))
+		pm.set_shader_parameter("pool_lo", DECK_POOL_LO)
+		pm.set_shader_parameter("pool_st", Vector3(DECK_POOL_DIR.x, DECK_POOL_DIR.y, DECK_POOL_ST))
 
 static func _stage(chamber: Node3D, deck: Node3D, c: Vector3) -> void:
 	var rng := RandomNumberGenerator.new()

@@ -7,7 +7,7 @@ extends Node3D
 #   LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s "-screen 0 1280x720x24" godot --path game --rendering-driver opengl3 \
 #     --resolution 1280x720 --fixed-fps 30 res://dev/look_stage_deck.tscn -- <out_dir>
 var out_dir := "/tmp"
-# tag, pool_hi, pool_lo, r_in, r_out, shadow_opacity (pool_hi < 0 = pool off)
+# tag, pool_hi, pool_lo, r_in, r_out, shadow_opacity[, stretch toward the sun DECK_POOL_ST (art19a)] (pool_hi < 0 = pool off)
 var variants := [
 	["before", -1.0, 1.0, 3.5, 8.0, 1.0],
 	["v140_068_s100", 1.40, 0.68, 3.5, 8.0, 1.0],
@@ -66,6 +66,7 @@ func _ready() -> void:
 		BelfrySet.DECK_POOL_LO = float(v[2])
 		BelfrySet.DECK_R_IN = float(v[3])
 		BelfrySet.DECK_R_OUT = float(v[4])
+		BelfrySet.DECK_POOL_ST = float(v[6]) if v.size() > 6 else 1.0 # art19a A1: stretch toward the sun (optional 7th value)
 		BelfrySet.deck_pool_apply()
 		if m and float(v[1]) < 0.0:
 			m.set_shader_parameter("pool_k", 0.0)
@@ -75,5 +76,5 @@ func _ready() -> void:
 		var im := get_viewport().get_texture().get_image()
 		if im:
 			im.save_png("%s/lsd_%s.png" % [out_dir, v[0]])
-		print("LOOKDECK %s hi %.2f lo %.2f r %.1f-%.1f shadow %.2f sun_opacity_now %.2f mat %s" % [v[0], v[1], v[2], v[3], v[4], v[5], sun.shadow_opacity if sun else -1.0, m != null])
+		print("LOOKDECK %s hi %.2f lo %.2f r %.1f-%.1f shadow %.2f st %.2f sun_opacity_now %.2f mat %s puddles %s" % [v[0], v[1], v[2], v[3], v[4], v[5], BelfrySet.DECK_POOL_ST, sun.shadow_opacity if sun else -1.0, m != null, BelfrySet.deck_puddle_mat != null])
 	get_tree().quit()
