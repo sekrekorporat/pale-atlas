@@ -29,6 +29,7 @@ const INK := Color(0.227451, 0.219608, 0.2) # #3a3833
 const EMBER := Color(0.94902, 0.627451, 0.290196) # #f2a04a
 const RING := Color(0.721569, 0.411765, 0.117647) # #b8691e
 const LOCKED := Color(0.541176, 0.231373, 0.164706) # #8a3b2a
+const SOLVED := Color(0.45, 0.43, 0.40, 0.6) # art20 P6: solved brazier numerals, wall grey (QA19-06)
 const FADE := 0.25
 const REDRAW := 0.05
 const GOAL_INSET := 8.0
@@ -230,12 +231,16 @@ func _draw_belfry(ink: Color) -> void:
 	for b in BELFRY_RECTS:
 		_rect_world(b[0], b[1], b[2], b[3], ink)
 	var lit := wayfinder.brazier_lit() if wayfinder else [false, false, false]
+	# art20 P6 (QA19-06): once the water is low the brazier puzzle is solved; the numerals go wall grey so the only
+	# orange left on the map is the goal (Automata: the finished arena goes neutral, only the exit is marked).
+	var solved := bool(Save.flag("belfry_water_low"))
 	for i in BELFRY_BRAZIERS.size():
 		var p: Vector3 = BELFRY_BRAZIERS[i]
 		var c := _pt(Vector2(p.x, p.z))
 		var on: bool = lit[i] if i < lit.size() else false
-		draw_circle(c, 4.5, EMBER if on else ink) # art15 P2.6: marks >= 9 px at 4 px/m
-		draw_string(_bold, c + Vector2(7, 5), MARKS[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, EMBER.darkened(0.25) if on else ink)
+		var col := SOLVED if solved else (EMBER if on else ink)
+		draw_circle(c, 4.5, col) # art15 P2.6: marks >= 9 px at 4 px/m
+		draw_string(_bold, c + Vector2(7, 5), MARKS[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, SOLVED if solved else (EMBER.darkened(0.25) if on else ink))
 
 func _draw_goal() -> void:
 	var t: Dictionary = wayfinder.target if wayfinder else {}

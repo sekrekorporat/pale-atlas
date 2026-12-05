@@ -808,6 +808,21 @@ func _show_ring_line(on: bool) -> void:
 		_ring_line.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_ring_line.top_level = true
 		_ring_line.name = "TellRing"
+		(_ring_line.material_override as ShaderMaterial).render_priority = 1 # QA19-05: the cream core over its ink rim
+		var ink := MeshInstance3D.new() # QA19-05: an ink band 0.20 m wide under the cream ring, as the DARK fan lines have
+		var itm := TorusMesh.new()
+		itm.inner_radius = 0.90
+		itm.outer_radius = 1.10
+		itm.rings = 48
+		itm.ring_segments = 4
+		ink.mesh = itm
+		var im := _line_material()
+		im.set_shader_parameter("core", Color(0.10, 0.10, 0.12))
+		im.set_shader_parameter("edge", Color(0.10, 0.10, 0.12))
+		ink.material_override = im
+		ink.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		ink.name = "TellRingInk"
+		_ring_line.add_child(ink)
 		add_child(_ring_line)
 	if _ring_line:
 		_ring_line.visible = on
@@ -840,6 +855,9 @@ func _update_tell_lines() -> void:
 		var ra := lerpf(LINE_A0, LINE_A1, clampf(maxf(_ring_wind, 0.0) / RING_TELL, 0.0, 1.0))
 		_ring_line.global_transform = Transform3D(Basis.from_scale(Vector3(1, 0.15, 1)), Vector3(center.x, center.y + 0.05, center.z))
 		(_ring_line.material_override as ShaderMaterial).set_shader_parameter("alpha", ra)
+		var ink_mi := _ring_line.get_node_or_null("TellRingInk") as MeshInstance3D
+		if ink_mi:
+			(ink_mi.material_override as ShaderMaterial).set_shader_parameter("alpha", ra)
 
 ## Test / QA read of the wind-up pose: right hand's raise above rest (deg, about the stroke axis), body pitch (deg,
 ## + = forward), hands' height above the boss origin (m), page opening (deg from flat), head bow (deg).
