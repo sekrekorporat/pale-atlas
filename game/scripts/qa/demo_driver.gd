@@ -30,7 +30,7 @@ func _ready() -> void:
 			Save.data["flags"] = {"has_lantern": true, "intro_seen": true, "saltgrass_lit": true}
 		"waystone":
 			Save.data["flags"] = {"has_lantern": true, "intro_seen": true}
-		"belfry", "moth", "shaft", "cantor5", "dodgecam", "stage16":
+		"belfry", "moth", "shaft", "wayout", "cantor5", "dodgecam", "stage16":
 			Save.data["flags"] = {"has_lantern": true, "intro_seen": true, "saltgrass_lit": true}
 		"hudwalk":
 			Save.data["flags"] = {"has_lantern": true, "intro_seen": true, "talked_mirela": true, "talked_oona": true}
@@ -268,6 +268,8 @@ func _run() -> void:
 			await _moth(false)
 		"shaft":
 			await _moth(true)
+		"wayout":
+			await _wayout()
 		"cantor5":
 			await _cantor5()
 		"dodgecam":
@@ -433,7 +435,13 @@ func _moth(to_shaft: bool) -> void:
 		moth.set_phase(3)
 		note("collapse")
 		var t := 0.0
-		while t < 13.0 and is_instance_valid(moth) and not moth.health.is_dead():
+		var t_max := 13.0
+		if demo == "wayout": # the drop clip wants the last blow, not the fight: a few hp left, ≤ 5 s
+			moth.pacing = false # no hit windows / caps: any landed blow counts
+			moth.health.invulnerable = false
+			moth.health.hp = maxf(1.0, moth.health.max_hp * 0.02)
+			t_max = 5.0
+		while t < t_max and is_instance_valid(moth) and not moth.health.is_dead():
 			keep_alive(60.0)
 			var to := moth.global_position - player.global_position
 			if absf(to.x) > 1.6:
@@ -449,6 +457,12 @@ func _moth(to_shaft: bool) -> void:
 			await get_tree().physics_frame
 			t += 1.0 / 60.0
 		stop()
+		if demo == "wayout" and is_instance_valid(moth) and not moth.health.is_dead():
+			note("bot missed: the last blow is dealt directly")
+			moth.pacing = false
+			moth.health.invulnerable = false
+			moth.health.hurt(moth.health.hp + 1.0, player)
+		note("kill" if (not is_instance_valid(moth) or moth.health.is_dead()) else "no kill")
 		await wait(4.0) # the moth comes apart into lines; let that play
 		return
 	# phase 1: lock on, flare the lantern until it drops, then cut it while it is stunned
@@ -485,6 +499,35 @@ func _moth(to_shaft: bool) -> void:
 	await _phase2(moth, 8.5)
 
 ## Phase 2: stand off, jump every bell shockwave, throw embers between them.
+## art19 P4.4: the way out for the drop clip: the shaft kill (as "shaft"), then up the rubble into the lit doorway,
+## the white cut, south through the drained nave, the chapter card one step outside.
+func _wayout() -> void:
+	await _moth(true)
+	note("to the door")
+	var t := 0.0
+	while t < 9.0 and not Save.flag("belfry_way_out"):
+		keep_alive(60.0)
+		if is_instance_valid(player):
+			var dx: float = 6.0 - player.global_position.x
+			if absf(dx) > 0.3:
+				steer(Vector3(signf(dx), 0, 0))
+			else:
+				stop()
+		await get_tree().physics_frame
+		t += 1.0 / 60.0
+	stop()
+	note("cut" if Save.flag("belfry_way_out") else "no cut")
+	await wait(1.0)
+	note("south")
+	t = 0.0
+	while t < 8.0 and not Save.flag("chapter1_done"):
+		steer(Vector3(0, 0, 1))
+		await get_tree().physics_frame
+		t += 1.0 / 60.0
+	stop()
+	note("card" if Save.flag("chapter1_done") else "no card")
+	await wait(2.0)
+
 func _phase2(moth: ChoirMoth, seconds: float) -> void:
 	var t := 0.0
 	var jumps := 0
