@@ -169,6 +169,37 @@ func _ready() -> void:
 	title.queue_free()
 	await frames(2)
 	M.stop(0.0)
+	# 7. art16b (spec 16 B2, QA13-12): the web branch. Stems load with loop OFF and the whole set restarts in ONE
+	#    frame when the cue clock passes loop_seconds(); native keeps looping streams.
+	await frames(2)
+	check(M.web_loops == OS.has_feature("web"), "web_loops follows the platform (%s)" % M.web_loops)
+	M._streams.clear()
+	var nat: AudioStream = M.stream("hub", "quiet")
+	check(nat is AudioStreamOggVorbis and nat.loop, "native: stems loop by themselves")
+	M.web_loops = true
+	M._streams.clear()
+	var ws: AudioStream = M.stream("hub", "quiet")
+	check(ws is AudioStreamOggVorbis and not ws.loop and ws != nat, "web: a loop-off copy of the stem")
+	check(nat.loop, "web: the cached native resource still loops")
+	M.auto = false
+	M.play("hub", "quiet")
+	await frames(2)
+	var all_off: bool = M._set.size() == 3
+	for p in M._set.values():
+		all_off = all_off and not (p.stream as AudioStreamOggVorbis).loop
+	check(all_off, "web: all 3 stems of the cue play loop-off (%d players)" % M._set.size())
+	var r0: int = M.loop_restarts
+	var lp: float = M.loop_seconds("hub")
+	M._clock = lp - 0.01
+	await frames(3)
+	check(M.loop_restarts == r0 + 1, "web: the clock passing loop_seconds restarts the stem set once (%d)" % (M.loop_restarts - r0))
+	check(M.position() < 0.2, "web: the cue clock wrapped (%.2f s)" % M.position())
+	await frames(30)
+	check(M.loop_restarts == r0 + 1, "web: no second restart before the next loop end")
+	M.stop(0.0)
+	M.web_loops = OS.has_feature("web")
+	M._streams.clear()
+	await frames(2)
 	print("music checks failed: ", fails)
 	print("PASS" if fails == 0 else "FAIL")
 	get_tree().quit(0 if fails == 0 else 1)

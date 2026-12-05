@@ -195,6 +195,36 @@ func _ready() -> void:
 	A.dir = keep
 	A._streams.clear()
 	A.stop(0.0)
+	# 9. art16b (spec 16 B2, QA13-12): the web branch. Beds load with loop OFF; each layer restarts by itself in the
+	#    frame its own length has passed; stingers and native beds unchanged.
+	await frames(2)
+	check(A.web_loops == OS.has_feature("web"), "web_loops follows the platform (%s)" % A.web_loops)
+	A._streams.clear()
+	var wnat: AudioStream = A.stream("amb_hub_a.ogg")
+	check(wnat is AudioStreamOggVorbis and wnat.loop, "native: bed layers loop by themselves")
+	A.web_loops = true
+	A._streams.clear()
+	var wb: AudioStream = A.stream("amb_hub_a.ogg")
+	check(wb is AudioStreamOggVorbis and not wb.loop, "web: a loop-off copy of the bed layer")
+	var wst: AudioStream = A.stream("sting_bell.ogg")
+	check(wst == null or not (wst as AudioStreamOggVorbis).loop, "web: stingers stay one-shots")
+	A.set_area("hub")
+	await frames(2)
+	var wps: Dictionary = A.players()
+	var woff: bool = wps.size() == 2
+	for q in wps.values():
+		woff = woff and not (q.stream as AudioStreamOggVorbis).loop and q.has_meta("t0_us")
+	check(woff, "web: both hub layers play loop-off with a start time (%d players)" % wps.size())
+	var wr0: int = A.loop_restarts
+	var wa: AudioStreamPlayer = wps["a"]
+	wa.set_meta("t0_us", Time.get_ticks_usec() - int((wa.stream.get_length() + 0.05) * 1000000.0))
+	await frames(2)
+	check(A.loop_restarts == wr0 + 1, "web: layer a restarts once its length has passed (%d), layer b runs on" % (A.loop_restarts - wr0))
+	await frames(10)
+	check(A.loop_restarts == wr0 + 1, "web: no second restart right after")
+	A.stop(0.0)
+	A.web_loops = OS.has_feature("web")
+	A._streams.clear()
 	A.auto = true
 	_done()
 

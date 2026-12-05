@@ -64,6 +64,12 @@ var _poll := 0.0
 var _audio := true             # false headless: the dummy driver never mixes, playbacks would only leak
 var _lit := {}                 # waystone instance id -> last seen "lit"
 var _bosses := {}              # instance ids already connected
+## Web loop restart (art16b, spec 16 B2, QA13-12): Godot's web sample node restarts a looping bed in its own JS `ended`
+## task, which came 13-23 s late at 1 fps (hub bed gaps). On the web the beds load with loop OFF and _process restarts
+## each layer itself as soon as its own length has passed (wall time: the layers have different lengths on purpose,
+## so each keeps its own cycle). Native keeps its looping streams. A var: a test forces it (then clear _streams).
+var web_loops := OS.has_feature("web")
+var loop_restarts := 0         # web bed-layer restarts (counted headless too, for tests)
 
 
 func _ready() -> void:
@@ -113,7 +119,13 @@ func stream(file: String) -> AudioStream:
 		s = load(path) as AudioStream
 	var ogg := s as AudioStreamOggVorbis
 	if ogg != null:
-		ogg.loop = not file.begins_with("sting_")
+		var bed := not file.begins_with("sting_")
+		if bed and web_loops:
+			ogg = ogg.duplicate() # web: loop off, restarted by _restart_beds (QA13-12)
+			s = ogg
+			ogg.loop = false
+		else:
+			ogg.loop = bed
 		ogg.loop_offset = 0.0
 	_streams[file] = s
 	return s
@@ -161,12 +173,13 @@ func set_area(a: String) -> void:
 					or (BED_PLAYBACK == AudioServer.PLAYBACK_TYPE_DEFAULT and not OS.has_feature("web"))
 				var rnd := streamed and not first
 				p.play(randf() * maxf(0.0, s.get_length() - 1.0) if rnd else 0.0)
+			p.set_meta("t0_us", Time.get_ticks_usec())
 			first = false
 			_fade(p, _target(l), FADE, false)
 	# one line per area change, so a web shot's log proves a bed really started (MEVAL 12 SHOULD 4)
 	var files := PackedStringArray()
 	for l in _set:
-		files.append(_set[l].stream.resource_path.get_file())
+		files.append(str(BEDS[a][l]).get_file()) # the file name from the table (a web loop-off copy has no path)
 	print("Ambience: %s (%s)" % [a if a != "" else "none", ", ".join(files) if files.size() > 0 else "no bed"])
 	bed_changed.emit(a)
 
@@ -264,6 +277,8 @@ func _drop(p) -> void:
 
 
 func _process(delta: float) -> void:
+	if web_loops:
+		_restart_beds()
 	_poll -= delta
 	if _poll > 0.0:
 		return
@@ -277,6 +292,21 @@ func _process(delta: float) -> void:
 			set_area(area_for(s))
 	_watch_bosses(tree)
 	_watch_waystones(tree)
+
+
+## Web: a bed layer whose length has passed (wall time since its start) plays again from the top, in this frame.
+func _restart_beds() -> void:
+	var now := Time.get_ticks_usec()
+	for l in _set:
+		var p: AudioStreamPlayer = _set[l]
+		if not is_instance_valid(p) or p.stream == null or not p.has_meta("t0_us"):
+			continue
+		var length := p.stream.get_length()
+		if length > 0.5 and float(now - int(p.get_meta("t0_us"))) / 1000000.0 >= length:
+			loop_restarts += 1
+			if _audio:
+				p.play(0.0)
+			p.set_meta("t0_us", now)
 
 
 func _watch_bosses(tree: SceneTree) -> void:

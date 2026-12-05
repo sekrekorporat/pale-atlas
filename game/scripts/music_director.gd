@@ -80,6 +80,14 @@ var _song_player: AudioStreamPlayer = null
 var _song_left := 0.0        # seconds until the song is over (clock of its own: headless has no playback)
 var _duck := 1.0
 var _song_scene: Node
+## Web loop restart (art16b, spec 16 B2, QA13-12). Godot's web sample node restarts a looping sample in its own JS
+## `ended` task, one task per stem: a frame between them split the stems (0.09-1.77 s apart live) and at 1 fps the
+## restart came 15-25 s after the buffer end. On the web the stems are loaded with loop OFF and restarted here, all in
+## ONE frame when the cue clock passes loop_seconds() (as _start_cue starts them). Native keeps its looping streams.
+## A var, not a const: a test forces it (then clear _streams so stream() reloads).
+var web_loops := OS.has_feature("web")
+var loop_restarts := 0       # web restarts of the whole stem set (counted headless too, for tests)
+var _t0_us := -1             # Time.get_ticks_usec() when the current stem set (re)started (web, real time)
 
 
 func _ready() -> void:
@@ -232,7 +240,11 @@ func stream(c: String, l: String) -> AudioStream:
 		return null
 	var s = load(DIR + str(m["stems"][l]["file"]))
 	if s is AudioStreamOggVorbis:
-		s.loop = true
+		if web_loops:
+			s = s.duplicate() # a copy: the cached resource keeps loop on for anything else that loads it
+			s.loop = false    # web: _process restarts the whole set in one frame (QA13-12)
+		else:
+			s.loop = true
 		s.loop_offset = 0.0
 	_streams[key] = s
 	return s
@@ -320,6 +332,7 @@ func _start_cue(c: String, fade_in: float) -> void:
 	if _audio_clock: # headless (tests, CI): the dummy driver never mixes, so playbacks would only leak
 		for p in _set.values():
 			p.play() # same frame -> same mix block -> sample-aligned
+	_t0_us = Time.get_ticks_usec()
 	if not _set.has(layer):
 		layer = "quiet"
 	for l in _set:
@@ -427,7 +440,12 @@ func _process(delta: float) -> void:
 		var prev := _clock
 		_clock += delta
 		var ref: AudioStreamPlayer = _set.values()[0]
-		if _audio_clock and ref.playing:
+		var real_clock := web_loops and _audio_clock and _t0_us >= 0
+		if real_clock:
+			# web: wall time since the set (re)started. Not `delta` (Engine.time_scale slows it in hit stops and the
+			# boss's death beat) and not the playback position (web samples may report 0, and an ended one stops).
+			_clock = float(Time.get_ticks_usec() - _t0_us) / 1000000.0
+		elif _audio_clock and ref.playing:
 			# Follow the real stream position, but only while it moves: web "sample" playback may report 0.
 			var raw := ref.get_playback_position()
 			if raw != _last_raw and raw > 0.0:
@@ -438,6 +456,8 @@ func _process(delta: float) -> void:
 		if loop > 0.0 and _clock >= loop:
 			_clock = fmod(_clock, loop)
 			wrapped = true
+			if web_loops:
+				_restart_set()
 		if not _pending.is_empty():
 			var bar := bar_seconds()
 			if wrapped or floor(_clock / bar) != floor(prev / bar) or _clock < prev:
@@ -447,6 +467,18 @@ func _process(delta: float) -> void:
 		if _poll <= 0.0:
 			_poll = 0.25
 			_follow_game(0.25)
+
+
+## Web: every stem of the current cue from the top in the same frame (one JS task, one currentTime: QA13-12).
+func _restart_set() -> void:
+	loop_restarts += 1
+	if _audio_clock:
+		for p in _set.values():
+			if is_instance_valid(p):
+				p.play()
+		_t0_us = Time.get_ticks_usec()
+		_clock = 0.0
+		_last_raw = -1.0
 
 
 func _apply_pending() -> void:
