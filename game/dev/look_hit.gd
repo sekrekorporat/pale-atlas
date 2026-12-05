@@ -43,6 +43,9 @@ func _freeze(on: bool) -> void:
 		Fx._stop_token += 1 # the pending hit-stop must not put time back to 1.0
 		Engine.time_scale = 0.0
 		player.shake = 0.0 # the shake re-rolls the camera offset every frame: a pair must share one camera
+	# physics still ticks at time_scale 0 (delta 0) and the scarf's verlet keeps its momentum: hold it too
+	if is_instance_valid(player.scarf):
+		player.scarf.set_physics_process(not on)
 	else:
 		Engine.time_scale = 1.0
 	Fx.freeze(get_tree(), on)

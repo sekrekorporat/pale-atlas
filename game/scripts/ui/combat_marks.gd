@@ -49,6 +49,7 @@ var numbers: Array = []
 var bars := {}
 var _font: Font
 var _lock: Node3D
+var _clock := 0.0 # unscaled seconds (stops while frozen or paused): the 3 s "recently hit" window runs on it
 var _lock_t := 1.0
 var _aabbs := {}
 
@@ -104,7 +105,7 @@ func _touch_bar(e: Node3D) -> void:
 	if not bars.has(id):
 		var f := _hp_frac(e)
 		bars[id] = {"node": e, "frac": f, "lag": f, "hold": 0.0, "speed": 0.0, "last_hit": 0.0}
-	bars[id]["last_hit"] = Time.get_ticks_msec() / 1000.0
+	bars[id]["last_hit"] = _clock
 
 func _hp_frac(e: Node) -> float:
 	var h = e.get("health")
@@ -158,6 +159,7 @@ func _process(delta: float) -> void:
 	if Fx.frozen or get_tree().paused:
 		dt = 0.0
 	dt = minf(dt, 0.1)
+	_clock += dt
 	for i in range(numbers.size() - 1, -1, -1):
 		numbers[i]["age"] += dt
 		var t = numbers[i]["target"]
@@ -173,7 +175,7 @@ func _process(delta: float) -> void:
 	_lock_t = minf(_lock_t + dt, BR_SNAP_T)
 	if lk != null and not lk.is_in_group("boss"):
 		_touch_bar_soft(lk)
-	var nows := Time.get_ticks_msec() / 1000.0
+	var nows := _clock
 	for id in bars.keys():
 		var b: Dictionary = bars[id]
 		var e = b["node"]
@@ -208,7 +210,7 @@ func _touch_bar_soft(e: Node3D) -> void:
 func _draw() -> void:
 	var hide_marks := Fx.debug_hide.has("marks")
 	var hide_nums := Fx.debug_hide.has("number")
-	var nows := Time.get_ticks_msec() / 1000.0
+	var nows := _clock
 	if not hide_marks:
 		if is_instance_valid(_lock):
 			var bx := screen_box(_lock)
