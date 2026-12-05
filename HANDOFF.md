@@ -1,5 +1,23 @@
 # PALE ATLAS — handoff (newest session on top)
 
+## Session art16 — ART loop iteration 16 (MAIN BUILDER, Opus, 5 Dec 09:13–~11:00; THROUGHPUT v3 with sides 16a/16b)
+Brief: `/work/pale-atlas-ops/loop/iter_16/spec.md` (LEAD 15) + its 09:15 addendum. Report: `iter_16/dev.md`.
+- **Staged boss fight**: `belfry.gd` reveal (`reveal_running()`, `beat_t`), phase beat, collapse, death beat
+  (`_death_beat`, ChoirMoth `staged_death` / `bowed` / `eyes_held` / `show_bar`); camera `player.set_stage_cam()` /
+  `clear_stage_cam()` / `set_fight_frame()`. A death in the fight never replays the reveal (RESPAWN_HOLD 1.0 s).
+- **Seeded tests and the global RNG**: anything that changes how many `randi()` calls happen before or in the fight
+  (blinks held in the reveal, `Sfx.play` variants) changes boss_pace_test's seeded fight. The honest bot now reads the
+  dive telegraph and swings from 1.9 m in phase 3 (landed, the Cantor is a 1.2 m sphere at Teo's height).
+- **Teo's rim**: OmniLight3D "TeoRim" at `BelfrySet.boss_sky_dir()` × 1.5 + 1 m up, energy 6.0, range 3.2,
+  `light_cull_mask` = layer 20 that only Teo's meshes join in the fight (`teo_look_info()`).
+- **HUD**: pause card fades bars/prompt/toast (`hud.bars_a`); `AreaCard.lift_for()` keeps the band 4 px above an open
+  dialogue box; `DialogueBox.clock()` prints "Clock <physics s> <what>" (lines, toasts, map pages, cards; web: pos).
+- **Tools**: `tools/fresh_web.py <url> <dir> [budget]` (fresh player, frames 00_title…08_gate + fresh.txt rows a–f);
+  `shot_web.py ?qa=belfry` adds drained.png (`window.paleDrain`); `record_clip.sh stage16`.
+- **Music pack on ?qa= starts**: it was always requested; the body was read 1 MB per rendered frame (27+ frames at
+  SwiftShader's 0.06 fps); now `download_chunk_size` 16 MB.
+- Deploy + web numbers: `iter_16/shots/numbers_main16.txt` (deploy16.sh chain).
+
 ## Session art15 — ART loop iteration 15 (MAIN BUILDER, Opus, 5 Dec 07:19–~09:00; THROUGHPUT v3 with sides 15a/15b)
 Brief: `/work/pale-atlas-ops/loop/iter_15/spec.md` (LEAD 14). Report: `iter_15/dev.md` ("Numbers", "Calls I made").
 - **Belfry TOP view (P2)**: CameraZone TOP 8.5 m up / 6 m back (`belfry.gd` TOP_HEIGHT / TOP_BACK; pitch 55°,

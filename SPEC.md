@@ -187,6 +187,12 @@ Still open: by-eye tuning on a real GPU (SwiftShader runs ~2 fps). Skeletal anim
         as an ember floor line that flares near him. Teo reads on the deck (QA13-05): key 2.0 + jacket ×2.5 in the fight
         only. Phase 2 opens with a 1.2 s beat (flash + his line, spoken over the fight); honest pace window 60–130 s.
         Smudges stand on the floor (QA12-10); the near-hide covers every Player mesh (QA12-12).
+  - [x] (art16) The Cantor's fight is staged (iter_16 P2): a 4.2 s reveal (`StageCam` in player.gd, bowed pose, eyes
+        open one by one, name band, boss bar slides in at 3.4 s; F skips after 1.0 s), a high phase-2 frame (7.5 m,
+        −38°), the floor's fall (0.35 s at time scale 0.5 + rumble), a death beat (hit stop, slow-mo, toll, unravel +
+        48 drifting lines); `tests/stage_test`, demo `stage16`. Teo's fight look = a rim omni on his sky side on render
+        layer 20 only (TEO_RIM_*; jacket ×2.5 removed). Pause card hides the bars; area card rides above a dialogue
+        box; console game clock lines ("Clock <s> <what>"); `tools/fresh_web.py` = a fresh player on the live build.
   - [x] (art12a) Title at dusk (`TitleBackdrop`: dusk sun/sky/haze, flame core in glass + glow, embers, muted Downs
         grass, far hills, tree clear of the lantern, heavier wordmark; credits in a rolling box, hover focuses: QA11-08/09).
   - [x] (art12b) First AI ambience: Downs + hub beds, bell + shimmer stingers (Stable Audio Open Small, CPU; autoload
