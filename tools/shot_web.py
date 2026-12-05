@@ -18,7 +18,7 @@ size = opt("--size", "1280x720"); budget = float(opt("--budget", "420"))  # art1
 VW, VH = (int(x) for x in size.lower().split("x"))
 url, out = args[0], args[1]
 wait = float(args[2]) if len(args) > 2 else 40
-SHOT_LIMIT = 110.0
+SHOT_LIMIT = float(os.environ.get("QA19_SHOT_LIMIT", "110"))
 T0 = time.time()
 def left():
     return budget - (time.time() - T0)
@@ -61,7 +61,7 @@ with sync_playwright() as p:
     # SwiftShader needs ~25 s for the first frame after the engine starts; the default 30 s limit is too tight.
     pg.set_default_timeout(int(SHOT_LIMIT * 1000))  # art18 P0: no single call may hold the route longer than this
     logs = _Log()
-    pg.on("console", lambda m: logs.append(f"{m.type}: {m.text}"))
+    pg.on("console", lambda m: logs.append(f"[t {time.time()-T0:.1f}] {m.type}: {m.text}"))
     pg.on("pageerror", lambda e: logs.append(f"pageerror: {e}"))
     # Sync Playwright only delivers console events while one of its calls runs, so never time.sleep() here.
     def sl(sec):
@@ -134,20 +134,21 @@ with sync_playwright() as p:
             pg.keyboard.up("d")
         except Exception as e:
             logs.append("shot_web: hold d failed (%s)" % str(e).split(chr(10))[0][:60])
-        shot("nave")
+        logs.append("shot_web: QA19 at nave t %.1f" % (time.time() - T0))
         try:
             pg.keyboard.down("s")
-            sl(6.0)
-            shot("south")
             wait_line("QA wayout: card", 120)
             pg.keyboard.up("s")
         except Exception as e:
             logs.append("shot_web: hold s failed (%s)" % str(e).split(chr(10))[0][:60])
+        logs.append("shot_web: QA19 card line t %.1f" % (time.time() - T0))
+        SHOT_LIMIT_SAVE = 1
         shot("card")
         t5 = time.time()  # F reads any closing line still playing over the card, then leaves: press until the hub says so
         while time.time() - t5 < 150 and left() > 25 and not any("QA wayout: hub" in l for l in logs):
             key("f", 0.2); sl(2.5)
         logs.append("shot_web: " + ("'QA wayout: hub' after %.0f s" % (time.time() - t5) if any("QA wayout: hub" in l for l in logs) else "no 'QA wayout: hub' line"))
+        logs.append("shot_web: QA19 hub line t %.1f" % (time.time() - T0))
         sl(4)
         shot("hub")
         finish()
