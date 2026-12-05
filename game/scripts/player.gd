@@ -537,9 +537,14 @@ func _physics_process(delta: float) -> void:
 	if cam_mode == CameraZone.Mode.SIDE and is_instance_valid(cam_zone):
 		var ln := cam_zone.lane_normal()
 		velocity -= ln * velocity.dot(ln)
+	var vy_pre := velocity.y
 	move_and_slide()
 	if state == State.AIR and is_on_floor():
 		state = State.MOVE
+		# art18 P2b: the landing, for the landing sound (sfx.gd polls these) and the knee dip at any speed
+		landed_frame = Engine.get_physics_frames()
+		land_speed = maxf(-vy_pre, 0.0)
+		_land_dip_t = LAND_DIP_TIME
 	elif state == State.MOVE and not is_on_floor() and velocity.y < -2.0:
 		state = State.AIR
 	if cam_mode == CameraZone.Mode.SIDE and is_instance_valid(cam_zone):
@@ -917,6 +922,12 @@ func _animate(delta: float) -> void:
 		lean *= 0.25
 		bob = 0.0
 	body.rotation.x = lerpf(body.rotation.x, lean, clampf(18.0 * delta, 0.0, 1.0))
+	if _land_dip_t > 0.0:
+		_land_dip_t = maxf(_land_dip_t - delta, 0.0)
+		# 6 frames: straight down to -LAND_DIP, back up by the end (a sin hump, no lerp lag)
+		bob -= LAND_DIP * sin(PI * (1.0 - _land_dip_t / LAND_DIP_TIME))
+		body.position.y = bob
+		return
 	body.position.y = lerpf(body.position.y, bob, clampf(20.0 * delta, 0.0, 1.0))
 
 ## Animation follows state. One-shot clips (attack, roll, hit, death) are started where the state starts;
@@ -948,6 +959,15 @@ func _animate_model(flat_speed: float) -> void:
 			model.play("Jump", 0.2)
 
 var _was_air := false
+## art18 P2b (spec 18): physics frame of the last touch-down (-1 = none yet) and the downward speed then (m/s).
+## Read by sfx.gd (B2 step 3, landing sound per surface); never written outside _physics_process.
+var landed_frame := -1
+var land_speed := 0.0
+## Knee dip over the run: the body drops LAND_DIP m for 6 frames after every landing (the Jump_Land clip only plays
+## below 2.5 m/s; above it a run cycle carried on with no weight at all, QA 17 (c)).
+const LAND_DIP := 0.06
+const LAND_DIP_TIME := 0.1
+var _land_dip_t := 0.0
 ## Heavy cut / combo finisher: the blade starts back to guard when this fraction of the recovery is left, over this blend.
 const BIG_SETTLE_AT := 0.62
 const BIG_SETTLE_BLEND := 0.26
