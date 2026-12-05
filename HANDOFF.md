@@ -1,5 +1,27 @@
 # PALE ATLAS — handoff (newest session on top)
 
+## Session art21 — ART loop iteration 21 (MAIN BUILDER, Opus, 5 Dec 22:43–6 Dec ~02:40; side 21a, no side b)
+Brief: `/work/pale-atlas-ops/loop/iter_21/spec.md` (LEAD 20) + ADDENDA 1–2. Report: `iter_21/dev.md` ("Calls I made",
+measured numbers, budget). Theme "the end of chapter 1 again + grass that covers the Downs".
+- **Way out of the Belfry** (story/belfry.gd): `OutsideDay` is no slab any more: its own shader (`OUT_SHADER`) fades it
+  from 1 (seen from the nave) to `OUT_POOL_ALPHA` 0.24 over `OUT_FADE_Z` once Teo / the camera pass the door; rubble =
+  `BelfrySet.rubble_piece()` (tilted, uneven, capped, sunk; own rng seed 2121) in stone `RUBBLE_MOSS` 0.12 (also the
+  StairPlug's three fallen blocks); death beat `_beat_line()` = 72 fine lines 0.012 m that drift up 8–14 m and fade;
+  `STEP_LIGHT_ENERGY` 7.0; shaft string course 1.55 m higher. `TopRoom.FLOOR_DRY_K` 0.5 halves the floor's macro / moss
+  as the nave drains (world/top_room.gd).
+- **Downs cover** (world/saltgrass_set.gd): `GROUND_TINT` (turf hue at the ground's value), terrain uniform
+  `blade_detail` (`BLADE_DETAIL` 0.2; 0 = hub default), turf `TURF_BASE` 24000 everywhere + up to `TURF_MAX` 40000
+  within `TURF_NEAR` 18 m of the paths, partners 0.7 / ±0.25 m, long saltgrass `LONG_H` 0.45–0.75 m from patch 0.3.
+  `SaltgrassSet.cover_layout()` = every cover instance as data (tests read it: headless MultiMeshes have no buffers);
+  `tests/downs_cover_test`. downs_measure still 2 of 4 on the four ruler frames: see dev.md (alpha-tested turf
+  thins out with distance; the experiment `main_work/r3_var.sh` with a foliage `mip_keep` uniform is NOT on main).
+- **Talk camera** (player.gd, QA20-05): `_talk_room()` sweeps the SpringArm's own sphere (`cast_motion`); when both
+  usual sides are blocked, swings × 0.6 / 1.2 / 1.35 / 0.3 at `TALK_ARM_ALT` 3.3 m within `TALK_ALT_FRAME` 0.34 rad.
+  `tests/qa20_hub_walk_test` (QA's, with arm-hit ≥ 2.5 m and off-axis ≤ 0.35 rad checks) + `tests/qa20_kill_marks_test`.
+- **combat_marks.gd** freed-node read untyped (QA20-03). Dev: `dev/look_wayout.gd` frames `wo_nave_k1`, `wo_out` (after
+  the TOP camera's blend, card hidden); `dev/look_field.gd` prints `LOOKFIELD perf <view> draw_calls primitives`;
+  `dev/tri_count.tscn` headless triangle sum. Deploy + web numbers: `iter_21/shots/numbers_main21.txt`.
+
 ## Session art20 — ART loop iteration 20 (MAIN BUILDER, Opus, 5 Dec 19:51–~21:45; side 20a, no side b)
 Brief: `/work/pale-atlas-ops/loop/iter_20/spec.md` (LEAD 19). Report: `iter_20/dev.md` ("Calls I made", budget).
 Theme "Thistlecombe by day".

@@ -207,6 +207,11 @@ Still open: by-eye tuning on a real GPU (SwiftShader runs ~2 fps). Skeletal anim
         on the first Belfry arrival; `tests/hub_people_test`). Belfry: shaft step light, brace off the doorway, south
         door daylight; minimap solved numerals grey; Continue from the chapter card = the hub (QA19-02).
         [ ] the Cantor ring ink frame (look_cantor) unverified; per-view people budget in the west view (+68 % dc).
+  - [x] (art21) End of chapter 1 again + Downs cover (iter_21): no white slab outside the south door (soft pool 0.24),
+        stone rubble pieces (and the StairPlug blocks), the Cantor unravels into 72 fine fading lines, step light 7.0,
+        string course above the door, drained-nave floor blotches halved (wayout ruler 7 of 7, nave 0.56×); Downs ground
+        in the turf's hue, +16000 turf by the paths, knee-high saltgrass (tests/downs_cover_test); talk camera clear of
+        the cart at Dunn (QA20-05); kill-marks freed-node read (QA20-03). [ ] downs_measure 4 of 4 (still 2 of 4).
   - [x] (art12a) Title at dusk (`TitleBackdrop`: dusk sun/sky/haze, flame core in glass + glow, embers, muted Downs
         grass, far hills, tree clear of the lantern, heavier wordmark; credits in a rolling box, hover focuses: QA11-08/09).
   - [x] (art12b) First AI ambience: Downs + hub beds, bell + shimmer stingers (Stable Audio Open Small, CPU; autoload
