@@ -88,7 +88,10 @@ var _teo_rim: OmniLight3D
 ## art17 P4 (spec 17 MAIN P4): web boss/fight.png read jacket 0.244 on a 0.279 deck (brief: body >= deck + 0.05). A low
 ## fill on the camera side of Teo, on TEO_RIM_LAYER only (the deck never sees it), kept 1.2 m from him toward the view
 ## camera and 0.5 m up every frame, so the side the camera sees is the side it lifts.
-const TEO_FILL_ENERGY := 1.4
+## Native A/B (dev/look_beat, Teo at (1.5, 1, -27), 12:06): fill 0 -> jacket 0.174 / deck 0.314, fill 1.4 -> jacket
+## 0.264 / deck 0.317 (+0.030 linear per 1.4). Jacket >= deck + 0.05 on the web (web/native ~0.88) needs ~+0.09 linear
+## more: 4.2, extrapolated; check on the web boss/fight.png.
+const TEO_FILL_ENERGY := 4.2
 const TEO_FILL_RANGE := 2.6
 const TEO_FILL_DIST := 1.2
 var _teo_fill: OmniLight3D
