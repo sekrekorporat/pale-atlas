@@ -418,24 +418,52 @@ func _packs() -> void:
 		await get_tree().physics_frame
 		t += 1.0 / 60.0
 	stop()
-	note("fight pack e1")
+	# A player's rhythm, not the arena bot's: a 1 s flurry, then 1.6 s stepping back to watch the next wind-up (the
+	# tells read), no embers. The first headless try with the arena bot cleared the pack in 5.7 s; the take wants >= 20 s.
+	# If E1 is down early he walks on west to W1 (a second small fight, as the field's cadence would give).
+	var t_all := await _pack_fight(fp, "e1", c, 24.0)
+	if t_all < 20.0 and _pack_left(fp, "e1") == 0:
+		var c2 := Vector3(-25, 0, 2)
+		note("walk to pack w1")
+		t = 0.0
+		while t < 9.0 and is_instance_valid(player) and fp and not fp.state["w1"]["woken"]:
+			steer(c2 - player.global_position)
+			await get_tree().physics_frame
+			t += 1.0 / 60.0
+		stop()
+		if fp and fp.state["w1"]["woken"]:
+			note("pack w1 woke, Teo %.1f m from its centre" % Vector2(player.global_position.x - c2.x, player.global_position.z - c2.z).length())
+			await _pack_fight(fp, "w1", c2, 14.0)
+	stop()
+	note("pack e1 alive %d" % _pack_left(fp, "e1"))
+	await wait(1.0)
+
+## One pack's fight in a player's rhythm; returns its length (s). Notes each kill.
+func _pack_fight(fp: Node, id: String, c: Vector3, max_s: float) -> float:
+	note("fight pack " + id)
 	leash_center = c
 	leash_r = 10.0
-	var left := _pack_left(fp, "e1")
-	t = 0.0
-	while t < 24.0:
-		fight_step(1.0 / 60.0)
+	var left := _pack_left(fp, id)
+	var t := 0.0
+	while t < max_s and left > 0:
+		var cyc := fmod(t, 2.6)
+		if cyc < 1.0:
+			fight_step(1.0 / 60.0, false)
+		else:
+			keep_alive()
+			var tgt := _nearest_enemy()
+			if is_instance_valid(tgt):
+				var away := player.global_position - tgt.global_position
+				away.y = 0.0
+				steer(away if away.length() < 3.5 else away.rotated(Vector3.UP, 1.4), 0.6)
 		await get_tree().physics_frame
 		t += 1.0 / 60.0
-		var n := _pack_left(fp, "e1")
+		var n := _pack_left(fp, id)
 		if n < left:
-			note("kill, pack e1 left %d" % n)
+			note("kill, pack %s left %d" % [id, n])
 			left = n
-		if n == 0 and t > 20.0:
-			break
 	stop()
-	note("pack e1 alive %d" % left)
-	await wait(1.0)
+	return t
 
 func _pack_left(fp: Node, id: String) -> int:
 	if fp == null:
