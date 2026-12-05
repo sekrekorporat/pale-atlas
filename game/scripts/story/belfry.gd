@@ -209,7 +209,10 @@ const TOP_BACK := 6.0
 ## The nave's wet floor rect on XZ (the water plane: x -8..14, z -20..2).
 const WET_RECT := Rect2(-8, -20, 22, 22)
 ## Shadowless fill while the view is TOP (P2.5: wall faces p05 >= 0.20, caps >= face + 0.08).
-const TOP_FILL_ENERGY := 0.55
+## art15 looks 3-6 (native hud_belfry, crop_luma): fill 0.55 -> face p05 0.152; 0.8 -> 0.167; 1.1 at -40 deg -> 0.168 but
+## water mean 0.478 (> 0.46); 1.1 at -27 deg (kept) -> face p05 0.181, cap +0.064, water mean 0.41/0.45. ESE, not SW:
+## the measured west face looks east.
+const TOP_FILL_ENERGY := 1.1
 var wade_rings: WadeRings
 var top_vignette: TopVignette
 var top_fill: DirectionalLight3D

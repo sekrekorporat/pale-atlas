@@ -40,9 +40,13 @@ static func water(deep := false) -> ShaderMaterial:
 		# 0.62 -> 0.40 and scum 0.5 -> 0.2, so the joints read through it from the top-down camera.
 		m.set_shader_parameter("clarity", NAVE_CLARITY)
 		m.set_shader_parameter("scum", NAVE_SCUM)
+		m.set_shader_parameter("chop", NAVE_CHOP)
 	return m
 
-const NAVE_CLARITY := 0.32
+## art15 look3 (native hud_belfry): clarity 0.32 gave open-water luma sd 0.033/0.036 (want >= 0.045, mean 0.39/0.42):
+## 0.25 + chop 0.32 -> sd 0.037/0.041; 0.18 + chop 0.45 (glints from the TOP fill's specular) -> sd 0.043/0.047, mean 0.41/0.45.
+const NAVE_CHOP := 0.45
+const NAVE_CLARITY := 0.18
 const NAVE_SCUM := 0.15
 
 static func bronze() -> StandardMaterial3D:
