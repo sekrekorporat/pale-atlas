@@ -32,7 +32,20 @@ func _ready() -> void:
 	var tl: Array[Transform3D] = lay["turf"]
 	var gl: Array[Transform3D] = lay["tf"]
 	check("MultiMeshes hold the layout (%d turf, %d long)" % [turf.multimesh.instance_count, grass.multimesh.instance_count], turf.multimesh.instance_count == tl.size() and grass.multimesh.instance_count == gl.size())
-	check("Turf instances >= 30000 (%d)" % tl.size(), tl.size() >= 30000)
+	# art23a A1.2: the fighting ground's extra ring tufts are short blade tufts now ("graze"): turf + graze >= 30000.
+	var gzl: Array[Transform3D] = lay["graze"]
+	check("Turf + grazed blade tufts >= 30000 (%d + %d)" % [tl.size(), gzl.size()], tl.size() + gzl.size() >= 30000)
+	var gzmin := 9.0
+	var gzmax := 0.0
+	var gzfar := 0
+	for x in gzl:
+		var gh := x.basis.get_scale().y * SaltgrassSet.GRAZE_H.y
+		gzmin = minf(gzmin, gh)
+		gzmax = maxf(gzmax, gh)
+		if Vector2(x.origin.x, x.origin.z).distance_to(SaltgrassSet.ARENA) > 8.01:
+			gzfar += 1
+	var gzn := root.get_node_or_null("GrazeBlades") as MultiMeshInstance3D
+	check("grazed blade tufts: %d, %.3f-%.3f m tall (0.06-0.09), %d beyond 8 m of the fighting ground (0), MultiMesh holds them" % [gzl.size(), gzmin, gzmax, gzfar], gzl.size() >= 2000 and gzmin >= 0.0599 and gzmax <= 0.0901 and gzfar == 0 and gzn != null and gzn.multimesh.instance_count == gzl.size())
 	check("Turf instances <= TURF_MAX + the fighting ground's ring (%d)" % tl.size(), tl.size() <= SaltgrassSet.TURF_MAX + 3000)
 	var hsum := 0.0
 	var hmin := 99.0

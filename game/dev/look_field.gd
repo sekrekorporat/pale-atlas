@@ -2,7 +2,7 @@ extends Node3D
 # Saltgrass Downs look check without the web export (art05): the roads and finger posts.
 #   godot ... res://dev/look_field.tscn -- <out_dir>   -> fd_*.png
 # art22a A1.0: LOOK_NO_TURF=1 in the environment hides every cover MultiMesh of the SaltgrassSet (Turf, Grass, Rosettes,
-# Flowers and the near-blade chunks "Near*") before the frames are taken: the no-faking guard (the ground alone).
+# Flowers and the near-blade chunks "Near*"; art23a: and "GrazeBlades") before the frames are taken: the no-faking guard (the ground alone).
 var out_dir := "/tmp"
 var f := 0
 var cam: Camera3D
@@ -60,7 +60,7 @@ func _hide_cover() -> void:
 		return
 	var hidden: Array[String] = []
 	for c in sg.get_children():
-		if c is MultiMeshInstance3D and (c.name in ["Turf", "Grass", "Rosettes", "Flowers"] or String(c.name).begins_with("Near")):
+		if c is MultiMeshInstance3D and (c.name in ["Turf", "Grass", "Rosettes", "Flowers", "GrazeBlades"] or String(c.name).begins_with("Near")):
 			c.visible = false
 			hidden.append(String(c.name))
 	print("LOOKFIELD no_turf hidden %s" % [hidden])
