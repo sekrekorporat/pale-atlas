@@ -74,6 +74,13 @@ var last_switch_at := -1.0
 var pack_state := "local"
 var _wanted := ""            # cue asked for while the pack was still on its way
 var _http: HTTPRequest = null
+## art17 = QA16-07 (QA 16 v5): on the web the pack comes through the browser's own fetch() in one piece; HTTPRequest
+## read the body one network chunk per rendered frame (Godot's library_godot_fetch.js), so at SwiftShader's
+## ~0.3 fps it never landed ("pack loaded: False" after 306-425 s). HTTPRequest stays as the fallback.
+var _js_fetch := false
+var _js_wait := 0.0
+var _pack_base := ""
+const JS_FETCH_TIMEOUT := 300.0  # a slow fetch is still faster than restarting it through HTTPRequest
 var _pack_path := ""
 var song := ""               # one-shot song now sounding ("" = none)
 var _song_player: AudioStreamPlayer = null
@@ -155,6 +162,17 @@ func _init_pack() -> void:
 	pack_state = "loading"
 	var base := str(JavaScriptBridge.eval("window.location.href.split('?')[0].split('#')[0]", true))
 	base = base.substr(0, base.rfind("/") + 1)
+	_pack_base = base
+	var js := "(function(){try{window.__pa_pack=null;window.__pa_pack_err=null;fetch('%s').then(function(r){if(!r.ok){throw new Error('http '+r.status);}return r.arrayBuffer();}).then(function(b){window.__pa_pack=b;}).catch(function(e){window.__pa_pack_err=String(e);});return 1;}catch(e){return 0;}})()" % (base + PACK)
+	if int(JavaScriptBridge.eval(js, true)) == 1:
+		_js_fetch = true
+		_js_wait = 0.0
+		print("Music: fetching %s through the browser" % PACK)
+		return
+	_start_http(base)
+
+
+func _start_http(base: String) -> void:
 	_http = HTTPRequest.new()
 	_http.name = "PackFetch"
 	add_child(_http)
@@ -175,9 +193,29 @@ func _init_pack() -> void:
 	push_warning("Music: could not start the download of " + PACK)
 
 
+## art17 = QA16-07: one poll per frame of the browser fetch; the ArrayBuffer comes back as a PackedByteArray (one copy).
+func _poll_js_pack(delta: float) -> void:
+	_js_wait += delta
+	var st := int(JavaScriptBridge.eval("window.__pa_pack!==null?1:(window.__pa_pack_err!==null?2:0)", true))
+	if st == 0 and _js_wait < JS_FETCH_TIMEOUT:
+		return
+	_js_fetch = false
+	if st == 1:
+		var body = JavaScriptBridge.eval("window.__pa_pack", true)
+		JavaScriptBridge.eval("window.__pa_pack=null", true)
+		if body is PackedByteArray and (body as PackedByteArray).size() > 0:
+			_on_pack(HTTPRequest.RESULT_SUCCESS, 200, PackedStringArray(), body)
+			return
+		push_warning("Music: browser fetch gave no bytes (%s); trying HTTPRequest" % type_string(typeof(body)))
+	else:
+		push_warning("Music: browser fetch failed (%s); trying HTTPRequest" % str(JavaScriptBridge.eval("String(window.__pa_pack_err)", true)))
+	_start_http(_pack_base)
+
+
 func _on_pack(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
-	_http.queue_free()
-	_http = null
+	if _http != null:
+		_http.queue_free()
+		_http = null
 	var mounted := false
 	if result == HTTPRequest.RESULT_SUCCESS and code == 200 and body.size() > 0:
 		for path in ["/tmp/pale_" + PACK, "user://" + PACK]: # memory first: no need to keep 27 MB in IndexedDB
@@ -433,6 +471,8 @@ func _drop(p: AudioStreamPlayer) -> void:
 
 
 func _process(delta: float) -> void:
+	if _js_fetch:
+		_poll_js_pack(delta)
 	if song != "":
 		_song_left -= delta
 		if _song_left <= 0.0:
