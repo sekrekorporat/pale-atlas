@@ -1335,12 +1335,38 @@ func _qa_top_lines() -> void:
 	if not _qa_top_said:
 		_qa_top_said = true
 		var f: Vector3 = player.cam_zone.top_focus(player.global_position)
-		print("QA belfry: top pitch %.1f focus (%.2f, %.2f)" % [top_pitch_deg(), f.x, f.z])
+		var tb := teo_screen_px()
+		print("QA belfry: top pitch %.1f focus (%.2f, %.2f) teo_px %.0f teo_box %.0fx%.0f" % [top_pitch_deg(), f.x, f.z, tb.y, tb.x, tb.y])
 	if not _qa_shots_said:
 		var n := get_tree().get_nodes_in_group("glyph_shots").size()
 		if n >= 3:
 			_qa_shots_said = true
 			print("QA belfry: shots %d teo (%.2f, %.2f)" % [n, player.global_position.x, player.global_position.z])
+
+## art17 P1 acceptance: Teo's on-screen box (width, height) in px scaled to a 720-px-high frame, from his skeleton's
+## bone positions in the current pose, each padded 0.06 m (skin over the bone) in x and z and 0.1 m up, plus the feet on the ground (the
+## QA line's teo_px = the height; target 36-44 at 80 deg). Mesh AABBs are the T-pose (1.86 m wide): not used.
+func teo_screen_px() -> Vector2:
+	var cam := player.view_cam if player != null and player.view_cam != null else get_viewport().get_camera_3d()
+	if cam == null or player.model == null or player.model.skeleton == null:
+		return Vector2.ZERO
+	var sk: Skeleton3D = player.model.skeleton
+	var lo := Vector2(INF, INF)
+	var hi := Vector2(-INF, -INF)
+	var pts: Array[Vector3] = [player.global_position - Vector3(0, 0.9, 0)]
+	for b in sk.get_bone_count():
+		pts.append(sk.global_transform * sk.get_bone_global_pose(b).origin)
+	for q0 in pts:
+		for d in [Vector3.ZERO, Vector3(0.06, 0, 0), Vector3(-0.06, 0, 0), Vector3(0, 0, 0.06), Vector3(0, 0, -0.06), Vector3(0, 0.1, 0)]:
+			var q: Vector3 = q0 + d
+			if cam.is_position_behind(q):
+				continue
+			var sp := cam.unproject_position(q)
+			lo = lo.min(sp)
+			hi = hi.max(sp)
+	if lo.x > hi.x:
+		return Vector2.ZERO
+	return (hi - lo) * (720.0 / maxf(get_viewport().get_visible_rect().size.y, 1.0))
 
 ## Pitch of the view camera below the horizon, degrees (80 in the nave's TOP view since art17).
 func top_pitch_deg() -> float:
