@@ -13,6 +13,11 @@
 ## Hooks without touching other scripts: nodes in group "boss" that have a "phase_changed" signal sound the bell on
 ## every phase change; a node in group "waystones" whose meta "lit" turns from false to true sounds the shimmer.
 ## Missing files (e.g. a build without audio/amb) leave it silent, without errors.
+## Lazy pack (art20a, spec 20 A2, QA19-03): the web build's main pack has NO beds (export_presets.cfg excludes
+## audio/amb/amb_*.ogg; the sting_*.ogg one-shots stay in it). They ship as amb.pck beside index.pck (~3.4 MB, built by
+## tools/deploy_web.sh with dev/pack_music.gd) and the browser fetches it at start, on its own, so the beds do not wait
+## for the 27 MB music.pck. Until it has landed the director keeps the wanted area and stays silent (one "waiting" line
+## per area change, no "no bed" line, no errors); when it lands the current area's bed starts ("Ambience: hub (...)").
 extends Node
 
 signal bed_changed(area: String)
@@ -70,6 +75,14 @@ var _bosses := {}              # instance ids already connected
 ## so each keeps its own cycle). Native keeps its looping streams. A var: a test forces it (then clear _streams).
 var web_loops := OS.has_feature("web")
 var loop_restarts := 0         # web bed-layer restarts (counted headless too, for tests)
+## Lazy bed pack (art20a A2). "local" = beds are in res:// (editor, tests, native exports) · "loading" · "ready" · "failed"
+const PACK := "amb.pck"
+const JS_FETCH_TIMEOUT := 300.0  # same as Music: a slow browser fetch beats restarting it through HTTPRequest
+var pack_state := "local"
+var _js_fetch := false
+var _js_wait := 0.0
+var _pack_base := ""
+var _http: HTTPRequest = null
 
 
 func _ready() -> void:
@@ -78,7 +91,92 @@ func _ready() -> void:
 	# Buses come from res://default_bus_layout.tres (art14 P1, QA12-15): never add_bus() at runtime (silent on web).
 	if AudioServer.get_bus_index(BUS) < 0:
 		push_error("bus %s missing from default_bus_layout.tres (QA12-15)" % BUS)
+	_init_pack()
 	_hook_music.call_deferred()
+
+
+## art20a A2: are the beds here, or do they come as amb.pck? (Music._init_pack's twin, own globals.)
+func _init_pack() -> void:
+	if ResourceLoader.exists(dir + str(BEDS["hub"]["a"])):
+		pack_state = "local"
+		return
+	if not OS.has_feature("web"):
+		var beside := OS.get_executable_path().get_base_dir().path_join(PACK)
+		if not (FileAccess.file_exists(beside) and mount_pack(beside)):
+			pack_state = "failed" # a build without the beds: silent, as before
+		return
+	pack_state = "loading"
+	var base := str(JavaScriptBridge.eval("window.location.href.split('?')[0].split('#')[0]", true))
+	base = base.substr(0, base.rfind("/") + 1)
+	_pack_base = base
+	var js := "(function(){try{window.__pa_amb=null;window.__pa_amb_err=null;fetch('%s').then(function(r){if(!r.ok){throw new Error('http '+r.status);}return r.arrayBuffer();}).then(function(b){window.__pa_amb=b;}).catch(function(e){window.__pa_amb_err=String(e);});return 1;}catch(e){return 0;}})()" % (base + PACK)
+	if int(JavaScriptBridge.eval(js, true)) == 1:
+		_js_fetch = true
+		_js_wait = 0.0
+		print("Ambience: fetching %s through the browser" % PACK)
+		return
+	_start_http(base)
+
+
+func _start_http(base: String) -> void:
+	_http = HTTPRequest.new()
+	_http.name = "AmbPackFetch"
+	add_child(_http)
+	_http.request_completed.connect(_on_pack)
+	_http.accept_gzip = false              # the browser already undid the host's gzip (see Music._start_http)
+	_http.download_chunk_size = 16777216   # whole pack in one chunk (one chunk per rendered frame)
+	if _http.request(base + PACK) == OK:
+		return
+	pack_state = "failed"
+	push_warning("Ambience: could not start the download of " + PACK)
+
+
+func _poll_js_pack(delta: float) -> void:
+	_js_wait += delta
+	var st := int(JavaScriptBridge.eval("window.__pa_amb!==null?1:(window.__pa_amb_err!==null?2:0)", true))
+	if st == 0 and _js_wait < JS_FETCH_TIMEOUT:
+		return
+	_js_fetch = false
+	if st == 1:
+		var body = JavaScriptBridge.eval("window.__pa_amb", true)
+		JavaScriptBridge.eval("window.__pa_amb=null", true)
+		if body is PackedByteArray and (body as PackedByteArray).size() > 0:
+			_on_pack(HTTPRequest.RESULT_SUCCESS, 200, PackedStringArray(), body)
+			return
+		push_warning("Ambience: browser fetch gave no bytes (%s); trying HTTPRequest" % type_string(typeof(body)))
+	else:
+		push_warning("Ambience: browser fetch failed (%s); trying HTTPRequest" % str(JavaScriptBridge.eval("String(window.__pa_amb_err)", true)))
+	_start_http(_pack_base)
+
+
+## The body comes back in memory and is written here (HTTPRequest.download_file never writes on web: skill Music A).
+func _on_pack(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	if _http != null:
+		_http.queue_free()
+		_http = null
+	if result == HTTPRequest.RESULT_SUCCESS and code == 200 and body.size() > 0:
+		for path in ["/tmp/pale_" + PACK, "user://" + PACK]:
+			var f := FileAccess.open(path, FileAccess.WRITE)
+			if f == null:
+				continue
+			f.store_buffer(body)
+			f.close()
+			if mount_pack(path):
+				return
+	pack_state = "failed"
+	push_warning("Ambience: %s did not load (result %d, http %d, %d bytes)" % [PACK, result, code, body.size()])
+
+
+## Mounts a bed pack and starts the bed of the area that is waiting for it. Returns false if the pack does not load.
+func mount_pack(path: String) -> bool:
+	if not ProjectSettings.load_resource_pack(path, false):
+		return false
+	pack_state = "ready"
+	_streams.clear()
+	print("Ambience: pack loaded (%s)" % PACK)
+	if area != "" and _set.is_empty():
+		set_area(area) # same area, no layers yet: set_area starts it now
+	return true
 
 
 func _hook_music() -> void:
@@ -117,6 +215,8 @@ func stream(file: String) -> AudioStream:
 	var s: AudioStream = null
 	if ResourceLoader.exists(path):
 		s = load(path) as AudioStream
+	if s == null and pack_state == "loading" and not file.begins_with("sting_"):
+		return null # not cached: amb.pck is still on its way (art20a A2)
 	var ogg := s as AudioStreamOggVorbis
 	if ogg != null:
 		var bed := not file.begins_with("sting_")
@@ -177,6 +277,12 @@ func set_area(a: String) -> void:
 			first = false
 			_fade(p, _target(l), FADE, false)
 	# one line per area change, so a web shot's log proves a bed really started (MEVAL 12 SHOULD 4)
+	if _set.is_empty() and pack_state == "loading" and BEDS.has(a):
+		# art20a A2: never "Ambience: hub (no bed)" while amb.pck is on its way (a log grep for "Ambience: hub" must
+		# only match a bed that really started); the bed starts in mount_pack.
+		print("Ambience: waiting for %s (area %s)" % [PACK, a])
+		bed_changed.emit(a)
+		return
 	var files := PackedStringArray()
 	for l in _set:
 		files.append(str(BEDS[a][l]).get_file()) # the file name from the table (a web loop-off copy has no path)
@@ -277,6 +383,8 @@ func _drop(p) -> void:
 
 
 func _process(delta: float) -> void:
+	if _js_fetch:
+		_poll_js_pack(delta)
 	if web_loops:
 		_restart_beds()
 	_poll -= delta

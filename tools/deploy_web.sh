@@ -14,6 +14,25 @@ test -s build/web/index.wasm && test -s build/web/index.pck
 "$GODOT" --headless --path game -s res://dev/pack_music.gd -- "$ROOT/build/web/music.pck" >/tmp/pale_pack_music.log 2>&1 || { tail -20 /tmp/pale_pack_music.log; exit 1; }
 test -s build/web/music.pck
 if grep -aq "title_full.ogg-" build/web/index.pck; then echo "music stems are still in index.pck"; exit 1; fi
+# Ambience beds ship as amb.pck (art20a A2, QA19-03): the Web preset excludes audio/amb/amb_*.ogg (stingers stay),
+# Ambience fetches amb.pck by itself. Fail if any bed still rides the first load.
+"$GODOT" --headless --path game -s res://dev/pack_music.gd -- "$ROOT/build/web/amb.pck" res://audio/amb/ amb_ >/tmp/pale_pack_amb.log 2>&1 || { tail -20 /tmp/pale_pack_amb.log; exit 1; }
+test -s build/web/amb.pck
+for f in game/audio/amb/amb_*.ogg; do
+  b="$(basename "$f")"
+  if grep -aq "$b-" build/web/index.pck; then echo "ambience bed $b is still in index.pck"; exit 1; fi
+  grep -aq "$b-" build/web/amb.pck || { echo "ambience bed $b is missing from amb.pck"; exit 1; }
+done
+# First load on the wire = what the browser must fetch before the title (Pages serves these gzip'd).
+python3 - "$ROOT/build/web" <<'PY'
+import gzip, os, sys
+d = sys.argv[1]
+mb = lambda n: n / 1048576
+parts = {f: len(gzip.compress(open(os.path.join(d, f), "rb").read(), 6)) for f in ("index.pck", "index.wasm", "index.js")}
+lazy = {f: os.path.getsize(os.path.join(d, f)) for f in ("music.pck", "amb.pck") if os.path.exists(os.path.join(d, f))}
+print("first load on the wire (gzip): " + " + ".join("%s %.2f MB" % (f, mb(n)) for f, n in parts.items())
+      + " = %.2f MB; lazy: " % mb(sum(parts.values())) + ", ".join("%s %.2f MB" % (f, mb(n)) for f, n in lazy.items()))
+PY
 for f in build/web/*; do [ "$(stat -c %s "$f")" -lt 99614720 ] || { echo "$f is over 95 MB"; exit 1; }; done
 touch build/web/.nojekyll
 SHA="$(git rev-parse --short HEAD)"
