@@ -416,7 +416,13 @@ func _packs(take2: bool) -> void:
 	if arena:
 		arena.set("wake_distance", -1.0)
 		arena.set("autostart", false)
-	var fp := get_tree().get_first_node_in_group("field_packs")
+	# the prologue builds the set and FieldPacks a frame after the scene loads, and the packs stand a frame after that
+	var fp: Node = null
+	for i in 240:
+		fp = get_tree().get_first_node_in_group("field_packs")
+		if fp and fp.state.has("s1") and fp.state["s1"]["spawned"]:
+			break
+		await get_tree().process_frame
 	if not is_instance_valid(player):
 		return
 	player.global_position = Vector3(0, 1, 24.0 if take2 else -4.0)
