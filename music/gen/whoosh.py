@@ -13,7 +13,18 @@ modulated by low-passed noise, 6-40 Hz), so it reads as cloth, not as a blade.
 Method: white noise -> STFT -> each frame multiplied by a log-frequency Gaussian band centred on fc(t) (a rise-peak-fall
 sweep) -> ISTFT -> amplitude envelope (fast rise, longer tail) -> a little air above the band (a 2nd, wider, quieter
 band one octave up). No oscillators, nothing tonal: build_sfx.py's gate checks it like any take.
+
+Round 18 (art18b, MEVAL 17 sound package step 1): `layer` mode puts an airy edge on top of today's synthesised swing:
+  whoosh.py layer <body.ogg> <swish> <out.wav> <cut_a> <cut_b> <varispeed> <hi4k_target>
+The layer = "Sword 10 (Gravity Sound)", CC BY 4.0 (Wikimedia Commons; raw file kept in
+/work/pale-atlas-assets-src/sfx_gravity/ref_Sword_10.mp3, not in git) cut cut_a..cut_b s, high-passed 2.5 kHz (4th
+order), 5 ms in / 80 ms out, varispeed, peak-aligned to the body's envelope peak, mixed at the first gain (-24..+12 dB,
+0.5 dB steps) that brings the >= 4 kHz energy share to hi4k_target, then the sum re-levelled to the body's momentary
+max (K-weighted, 400 ms) and limited to <= -3 dBFS. Same method as music_ref/eval17/swing_try.py (MEVAL 17's prototype).
+Takes of round 18: light_1 0.18-0.50 x1.00 0.50 · light_2 0.18-0.50 x1.07 0.50 · light_3 (body light_1) x0.93 0.50 ·
+heavy 0.18-0.62 x0.85 0.45; encode: ffmpeg -ac 1 -ar 44100 -c:a libvorbis -q:a 5.
 """
+import subprocess
 import sys
 
 import numpy as np
@@ -70,7 +81,76 @@ def make(kind, seed):
     return out.astype(np.float32)
 
 
+LSR = 48000  # the layer mix runs at 48 kHz (the K-weighting coefficients below are the 48 kHz ones)
+
+
+def _load48(p):
+    raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', p, '-ac', '1', '-ar', str(LSR), '-f', 'f32le', '-'],
+                         capture_output=True, check=True).stdout
+    return np.frombuffer(raw, np.float32).astype(np.float64)
+
+
+def _kw(x):  # ITU-R BS.1770 K-weighting pre-filter, 48 kHz
+    b1 = [1.53512485958697, -2.69169618940638, 1.19839281085285]
+    a1 = [1.0, -1.69065929318241, 0.73248077421585]
+    b2 = [1.0, -2.0, 1.0]
+    a2 = [1.0, -1.99004745483398, 0.99007225036621]
+    return signal.lfilter(b2, a2, signal.lfilter(b1, a1, x))
+
+
+def _mom_max(y):
+    z = _kw(y)
+    w, h = int(0.4 * LSR), int(0.1 * LSR)
+    zp = np.concatenate([z, np.zeros(w)])
+    return max(-0.691 + 10 * np.log10(np.mean(zp[i:i + w] ** 2) + 1e-12) for i in range(0, max(1, len(z)), h))
+
+
+def _env_peak(x):
+    hop = int(0.005 * LSR)
+    e = [np.sqrt(np.mean(x[i:i + hop] ** 2)) for i in range(0, len(x) - hop, hop)]
+    return int(np.argmax(e)) * hop
+
+
+def _hi4k(x):
+    X = np.abs(np.fft.rfft(x)) ** 2
+    f = np.fft.rfftfreq(len(x), 1 / LSR)
+    return float(X[f > 4000].sum() / X.sum())
+
+
+def layer(body_path, swish_path, a, b, ps, target):
+    base = _load48(body_path)
+    sw = _load48(swish_path)
+    y = sw[int(a * LSR):int(b * LSR)].copy()
+    y = signal.sosfilt(signal.butter(4, 2500, 'highpass', fs=LSR, output='sos'), y)
+    fi, fo = int(0.005 * LSR), int(0.08 * LSR)
+    y[:fi] *= np.linspace(0, 1, fi)
+    y[-fo:] *= np.linspace(1, 0, fo)
+    L = signal.resample_poly(y, int(round(1000 / ps)), 1000)
+    m0 = _mom_max(base)
+    off = max(0, _env_peak(base) - _env_peak(L))
+    out, gdb = None, 12.0
+    for g in np.arange(-24, 12.1, 0.5):
+        mix = np.zeros(max(len(base), off + len(L)))
+        mix[:len(base)] += base
+        mix[off:off + len(L)] += L * 10 ** (g / 20)
+        out, gdb = mix, float(g)
+        if _hi4k(mix) >= target:
+            break
+    out = out * 10 ** ((m0 - _mom_max(out)) / 20)
+    lim = 10 ** (-3 / 20)
+    pk = np.max(np.abs(out))
+    if pk > lim:
+        out = out * lim / pk
+    return out.astype(np.float32), gdb
+
+
 if __name__ == '__main__':
+    if sys.argv[1] == 'layer':
+        body, swish, out = sys.argv[2], sys.argv[3], sys.argv[4]
+        y, gdb = layer(body, swish, float(sys.argv[5]), float(sys.argv[6]), float(sys.argv[7]), float(sys.argv[8]))
+        sf.write(out, y, LSR, subtype='FLOAT')
+        print(out, 'layer gain', gdb, 'dB', f'{len(y) / LSR:.2f} s')
+        sys.exit(0)
     out, kind, seed = sys.argv[1], sys.argv[2], int(sys.argv[3])
     y = make(kind, seed)
     # 0.1 s of silence before, like a take, so build_sfx.py finds the event the same way

@@ -32,7 +32,7 @@ const STEP_MIN_SPEED := 1.5   # m/s on the floor
 const STEP_MIN_GAP := 0.30    # s between footsteps at a full run
 ## id -> variant files (a different variant than last time when there are several)
 const SOUNDS := {
-	"swing_light": ["swing_light_1.ogg", "swing_light_2.ogg"],
+	"swing_light": ["swing_light_1.ogg", "swing_light_2.ogg", "swing_light_3.ogg"], # art18b: Sword 10 swish layer (whoosh.py layer), 3rd take
 	"swing_heavy": ["swing_heavy.ogg"],
 	"hit_pale": ["hit_pale_1.ogg", "hit_pale_2.ogg", "hit_pale_3.ogg"],   # art15b: thump + Gravity Sound hits (CC BY 4.0)
 	"hurt_teo": ["hurt_teo_1.ogg", "hurt_teo_2.ogg", "hurt_teo_3.ogg"],   # art15b: Punch Flesh + Hit 2 (CC BY 4.0)
