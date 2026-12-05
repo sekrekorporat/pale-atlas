@@ -710,7 +710,8 @@ static func _shaft(belfry: Node3D, root: Node3D, rng: RandomNumberGenerator) -> 
 	for k in 16:
 		var w := rng.randf_range(0.25, 0.6)
 		SaltgrassSet.add_box(st, Transform3D(Basis.from_euler(Vector3(rng.randf_range(-0.3, 0.3), rng.randf() * 6.0, rng.randf_range(-0.3, 0.3))), lane + Vector3(rng.randf_range(-14.5, 14.5), w * 0.3, rng.randf_range(-1.7, -1.1))), Vector3(w * 1.5, w * 0.7, w))
-	for tb in [[-11.0, 22.0], [-5.5, -14.0], [0.5, 31.0], [7.0, -25.0], [12.0, 12.0]]:
+	# art20 P6: the brace at x 7 crossed the lit doorway (x 5..7.25, eval 19); it leans on the x 9 post now.
+	for tb in [[-11.0, 22.0], [-5.5, -14.0], [0.5, 31.0], [8.8, -25.0], [12.0, 12.0]]:
 		SaltgrassSet.add_box(wd, SaltgrassSet.xf(lane + Vector3(tb[0], 4.6, -1.7), 0.0, Vector3(0, 0, tb[1])), Vector3(0.3, 5.5, 0.3))
 	SaltgrassSet.commit(root, st, surface("wall", true), "ShaftStone")
 	SaltgrassSet.commit(root, wd, surface("wood"), "ShaftTimber")

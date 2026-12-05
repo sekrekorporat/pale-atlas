@@ -1577,6 +1577,13 @@ const DOOR_LIGHT_COLOR := Color(1.0, 0.72, 0.36)
 const DOOR_LIGHT_ENERGY := 3.0
 const DOOR_LIGHT_RANGE := 7.0
 const DOOR_LIGHT_POS := Vector3(6.0, -11.6, -34.0)
+## art20 P6 (eval 19: light on the step 1.25x the lane floor, want >= 1.4x): a spot straight down on the east step in
+## front of the doorway, faded in with the door; it reaches neither the lane floor at x 0 nor the wall 3 m west.
+const STEP_LIGHT_POS := Vector3(6.0, -10.3, -33.4)
+const STEP_LIGHT_ENERGY := 1.6
+## art20 P6 (eval 19: the floor in the south door's corners read 0.219, want 0.25-0.50): daylight from the door itself.
+const DOOR_DAY_LIGHT_POS := Vector3(0.0, 1.3, 1.8)
+const DOOR_DAY_LIGHT_ENERGY := 0.9
 const RAMP_RUN := 2.4                # 4 prisms, 2.4 m long, 1.2 m rise (26.6 deg), 4 m deep
 const RAMP_RISE := 1.2
 const RAMP_T := 0.7                  # slab thickness under the slope (hidden in the floor and the step)
@@ -1609,6 +1616,7 @@ var _door_plug: CSGBox3D
 var _door_root: Node3D
 var _door_mat: ShaderMaterial
 var _door_light: OmniLight3D
+var _step_light: SpotLight3D
 var _ramps: Array[CSGBox3D] = []
 var _shaft_zone: CameraZone
 var _top_zone: CameraZone
@@ -1726,6 +1734,16 @@ func _build_back_wall() -> void:
 	_door_light.shadow_enabled = false
 	_door_light.position = DOOR_LIGHT_POS
 	_door_root.add_child(_door_light)
+	_step_light = SpotLight3D.new()
+	_step_light.name = "StepLight"
+	_step_light.light_color = DOOR_LIGHT_COLOR
+	_step_light.spot_range = 4.0
+	_step_light.spot_angle = 38.0
+	_step_light.light_energy = 0.0
+	_step_light.shadow_enabled = false
+	_step_light.position = STEP_LIGHT_POS
+	_step_light.rotation_degrees = Vector3(-90, 0, 0)
+	_door_root.add_child(_step_light)
 
 ## Beat 1.5 s (the stage camera on the sky): the plug goes, the doorway (dark until _end_beat) and the 4 ramps appear.
 func _open_shaft() -> void:
@@ -1790,6 +1808,8 @@ func _set_door_k(k: float) -> void:
 		_door_mat.set_shader_parameter("k", k)
 	if _door_light:
 		_door_light.light_energy = DOOR_LIGHT_ENERGY * k
+	if _step_light:
+		_step_light.light_energy = STEP_LIGHT_ENERGY * k
 
 func _wayout_step(delta: float) -> void:
 	if not way_open:
@@ -1939,6 +1959,14 @@ func _build_daylight() -> void:
 	w.material_override = wm
 	w.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_daylight.add_child(w)
+	var dl := OmniLight3D.new()
+	dl.name = "DoorDayLight"
+	dl.light_color = DAY_CREAM
+	dl.omni_range = 3.6
+	dl.light_energy = DOOR_DAY_LIGHT_ENERGY
+	dl.shadow_enabled = false
+	dl.position = DOOR_DAY_LIGHT_POS
+	_daylight.add_child(dl)
 
 ## ?qa=wayout (web) / -- qa=wayout (native): the drained Belfry right after _end_beat without the fight (flags in
 ## memory only), Teo at x 0 in the shaft. Prints "QA wayout: shaft | nave | card"; the hub prints "hub".
