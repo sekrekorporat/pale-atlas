@@ -603,7 +603,9 @@ const NEAR_STONE_R := 22.0
 const NEAR_ARENA_KEEP := 8.0
 const NEAR_STONE_KEEP := 2.5
 const PACK_CLEAR := 3.5
-const PACK_CLEARINGS := [Vector2(-18, -12), Vector2(20, -16), Vector2(-12, 17), Vector2(0, 38)] # spec 22 P1 indicative spots
+## MAIN 22's field-pack centres as pushed (field_packs.gd PACKS "c", 01bd96e): copied, not read, so neither file needs
+## the other; a moved pack only means its clearing stays where the pack was (the blades never block a member's spot).
+const PACK_CLEARINGS := [Vector2(-25, 2), Vector2(20, -16), Vector2(-16, 20), Vector2(0, 42)]
 const NEAR_DENSITY := 2.2
 const NEAR_H := Vector2(0.25, 0.45)
 const NEAR_BLADES := 12
