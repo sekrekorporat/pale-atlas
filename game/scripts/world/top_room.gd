@@ -24,7 +24,7 @@ const POOL_RANGE := 9.0
 const POOL_COLOR := Color(1.0, 0.94, 0.84)
 static var POOL_LO := 0.70 # art18a: look 14:50 tr_var_hi22lo70 north edge steps +0.062/+0.066 PASS (0.55: +0.047/+0.051). A2b: 0.45 -> 0.55, the floor at the walls steps >= +0.06 over the frame
 static var POOL_HI := 2.3 # art18a look 14:50 (shadow cut): 1.8 -> centre line 0.404/0.495/0.455 (S/M/N); 2.2 -> 0.484/0.570/0.545; 2.5 -> 0.538/0.633/0.604. Was 1.8: painted gain on the centre line (look 12:10 with sun 0.2, tr_var_sun20hi18; 1.5 at sun 0.35 gave 0.474 once MAIN dropped top_fill)
-static var POOL_HI_DRY := 1.1 # art19a A2a look 18:36 (top2/tr_var_d110lo13wz5_*): drained floor median 0.518/0.522/0.482 (S/M/N), centre line 0.411/0.554/0.531; was 1.0 (0.482/0.490/0.447 at 18:20, top1). Round 18 note: the stone's own gain over POOL_HI (look 11:46 at 1.8: drained centre 0.564, flooded - drained +0.056)
+static var POOL_HI_DRY := 1.1 # art19a A2a (with POOL_ENERGY_DRY 1.4: look 18:53) look 18:36 (top2/tr_var_d110lo13wz5_*): drained floor median 0.518/0.522/0.482 (S/M/N), centre line 0.411/0.554/0.531; was 1.0 (0.482/0.490/0.447 at 18:20, top1). Round 18 note: the stone's own gain over POOL_HI (look 11:46 at 1.8: drained centre 0.564, flooded - drained +0.056)
 ## art19a A2a (spec 19): applied ONLY once the nave has drained (water below the floor): the walk out is 22 m of drained
 ## nave and its floor read 0.33-0.37 (round-18 frames) against 0.52-0.58 for the same floor band flooded (the clear
 ## water adds its own light). 1.0 = round 18. Faded in with the water going down (belfry.gd: y 0 -> -0.35 in 2.5 s).
@@ -32,7 +32,7 @@ const DRY_Y := -0.35
 static var POOL_LO_DRY := 1.3 # look 18:36: wedge_ref 0.172 -> 0.219 (with POOL_WZ_DRY), centre / wall S 1.81 M 2.31 N 1.94; art19a A2a: drained factor on POOL_LO (the floor at the walls and the end-wall corners, where MAIN's wedge_ref box lies)
 static var POOL_WZ_DRY := 0.3 # = 0.75 m drained (2.5 x 0.3; the same frame as 1.5 x 0.5, top2 d110wz25 == d110lo13wz5): the door corners keep their light; art19a A2a: drained factor on POOL_WZ (the end walls' fall length)
 static var AMBIENT_DRY := 1.0 # art19a A2a: drained factor on AMBIENT_TOP (the shadow bands and the door corners are lit by the sky alone)
-static var POOL_ENERGY_DRY := 1.0 # art19a A2a: drained factor on POOL_ENERGY (the lamps over the centre line; the water no longer adds its own light)
+static var POOL_ENERGY_DRY := 1.4 # look 18:53 (side_a_work/top3/tr_var_e_pe140_*): drained centre line S/M/N 0.479/0.597/0.565 (1.0: 0.411/0.554/0.531), floor median 0.541/0.553/0.514; AMBIENT_DRY 1.25 gave S 0.467 and does not reach the door corners (wedge_ref 0.219 either way). art19a A2a: drained factor on POOL_ENERGY (the lamps over the centre line; the water no longer adds its own light)
 static var POOL_WZ := 2.5 # art19a A2b look 18:36 (top2/tr_var_fl_wz25_thrN, flooded): north threshold 0.574 over floor beside 0.412 = +0.162 PASS (1.5: 0.578 over 0.580; 2.0: +0.091); south stays PASS 0.487 over 0.253. Was 1.5: the end walls darken only their last metres, the pool runs down the hall
 static var FOLLOW_ENERGY := 1.2
 const FOLLOW_UP := 2.6 # over Teo's origin: lights his head and shoulders (what the top camera sees), not only the floor
