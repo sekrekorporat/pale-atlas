@@ -259,6 +259,8 @@ static func _props(root: Node3D) -> void:
 		WorldKit.spawn(root, "bags", b[0], b[1], 3.4, {})
 	WorldKit.washing_line(root, Vector3(-10.5, 0, -10.0), Vector3(-5.5, 0, -13.6), 4)
 	WorldKit.washing_line(root, Vector3(5.0, 0, 14.0), Vector3(10.5, 0, 11.5), 4)
+	# art20 P3.3: a cloth strip in the stands' colours over the square's east side, high enough to walk under.
+	WorldKit.washing_line(root, Vector3(12.0, 0, -2.7), Vector3(12.0, 0, 2.5), 3, 3.25, [STANDS[0][3], STANDS[2][3], STANDS[3][3]])
 	# The west road: fences both sides, running out into the Pale (their wood drains to white with the ground).
 	var x := -11.5
 	while x > -42.0:

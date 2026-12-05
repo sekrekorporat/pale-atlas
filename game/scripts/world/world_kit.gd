@@ -510,7 +510,9 @@ static func stone_wall(parent: Node3D, a: Vector3, b: Vector3, height := 1.0, th
 
 ## A washing line between two posts with `sheets` linen sheets on it. The rope sags, the sheets hang from it in
 ## soft folds (one mesh for all sheets of a line: colour per vertex, the hem swings in the cloth shader).
-static func washing_line(parent: Node3D, a: Vector3, b: Vector3, sheets := 4) -> Node3D:
+## art20 P3.3: `top` = rope height at the posts (a cloth strip over a walk: >= 3.2), `colors` = sheet tints (default
+## washed linen).
+static func washing_line(parent: Node3D, a: Vector3, b: Vector3, sheets := 4, top := 2.22, colors: Array = []) -> Node3D:
 	var root := Node3D.new()
 	root.name = "WashingLine"
 	parent.add_child(root, true)
@@ -518,11 +520,10 @@ static func washing_line(parent: Node3D, a: Vector3, b: Vector3, sheets := 4) ->
 	root.position = (a + b) * 0.5
 	root.rotation.y = atan2(-d.z, d.x)
 	var half := d.length() / 2.0
-	var top := 2.22
 	var sag := 0.07 * half + 0.06
 	var wood := surface("beam", 0.7, Color(0.8, 0.74, 0.68), {"grime": 0.3})
-	post(root, 0.06, 2.35, wood, Vector3(-half, 0, 0))
-	post(root, 0.06, 2.35, wood, Vector3(half, 0, 0))
+	post(root, 0.06, top + 0.13, wood, Vector3(-half, 0, 0))
+	post(root, 0.06, top + 0.13, wood, Vector3(half, 0, 0))
 	if not _mats.has("rope"):
 		var rm := StandardMaterial3D.new()
 		rm.albedo_color = Color(0.3, 0.26, 0.2)
@@ -553,7 +554,7 @@ static func washing_line(parent: Node3D, a: Vector3, b: Vector3, sheets := 4) ->
 		var cx := lerpf(-half + 0.8, half - 0.8, (k + 0.5) / float(sheets))
 		var w := 1.0 + 0.25 * sin(k * 2.3)
 		var h := 0.95 + 0.2 * cos(k * 1.7)
-		var tint: Color = tints[k % tints.size()]
+		var tint: Color = colors[k % colors.size()] if not colors.is_empty() else tints[k % tints.size()]
 		var grid := []
 		for iy in ny + 1:
 			for ix in nx + 1:

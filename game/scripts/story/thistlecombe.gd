@@ -18,7 +18,9 @@ var travel_enabled := true
 const NPCS := {
 	"Mirela": {"pos": Vector3(6, 0, -7), "color": Color(0.45, 0.32, 0.22)},
 	"Oona": {"pos": Vector3(2.2, 0, 2.2), "color": Color(0.35, 0.4, 0.5)},
-	"Children": {"pos": Vector3(-6, 0, 5), "color": Color(0.6, 0.5, 0.35)},
+	# art20 P2 (own call): from (-6, 0, 5), seen only from the south view, to the open square between the well and
+	# Mirela's shop, so the north view has its third person now that the walker is cut (spec 20 cut order).
+	"Children": {"pos": Vector3(1.0, 0, -6.0), "color": Color(0.6, 0.5, 0.35)},
 }
 
 ## Who stands at each talk spot: [cast name (Npc.CAST), offset from the spot, facing in degrees (0 = +Z, south)].
