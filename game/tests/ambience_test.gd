@@ -154,14 +154,24 @@ func _ready() -> void:
 		A.play_stinger("shimmer")
 		await frames(12)
 		check(absf(AudioServer.get_bus_volume_db(mb)) < 0.01, "shimmer: no dip")
-		# a slider level is kept: the dip is relative to the level it found
-		AudioServer.set_bus_volume_db(mb, -10.0)
+		# a slider level is kept: the dip is relative to the player's Music slider (art16b, QA15-09: Save, not the
+		# bus level found at the start of the dip)
+		var keep_m: float = Save.music_volume
+		var keep_s: float = Save.sound_volume
+		Save.set_volumes(db_to_linear(-10.0), keep_s, false)
 		M.duck_for(0.5, -6.0)
 		await frames(9)
 		check(absf(AudioServer.get_bus_volume_db(mb) + 16.0) < 0.3, "dip relative to a -10 dB slider (%.2f)" % AudioServer.get_bus_volume_db(mb))
 		await frames(40)
 		check(absf(AudioServer.get_bus_volume_db(mb) + 10.0) < 0.05, "back to the slider level after the dip")
-		AudioServer.set_bus_volume_db(mb, 0.0)
+		# QA15-09: the slider moved to 0 DURING a dip -> when the dip is over the bus stays at the new level (-80 dB)
+		M.duck_for(1.0, -6.0)
+		await frames(9)
+		Save.set_volumes(0.0, keep_s, false)
+		await frames(90)
+		check(AudioServer.get_bus_volume_db(mb) <= -79.9, "duck over after a slider change to 0: Music bus %.1f dB (<= -80)" % AudioServer.get_bus_volume_db(mb))
+		Save.set_volumes(keep_m, keep_s, false)
+		check(absf(AudioServer.get_bus_volume_db(mb) - Save.vol_db(keep_m)) < 0.05, "slider restored")
 		var drained: bool = await wait_until(func(): return A.stingers_sounding() == 0, int(bell_len * 60) + 60)
 		check(drained, "round-13 stingers freed")
 

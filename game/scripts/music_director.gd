@@ -97,10 +97,11 @@ func _ready() -> void:
 
 ## Short dip of the whole Music bus so a stinger can cut through (art loop 13, side b: the boss bell sat ~4.6 LU under
 ## the boss cue). Music.duck_for(2.5, -6.0): attack 0.1 s, hold, release 1.5 s, back where it was after `seconds`.
-## Relative to the bus level found when the dip starts (the title's music slider), so it never overrides the player's
-## volume; a new call during a dip restarts it from the current depth.
+## Relative to the player's saved Music slider (Save.vol_db(Save.music_volume)), read on every step, so it never
+## overrides the player's volume, and a slider change made DURING a dip stays when the dip ends (art16b, QA15-09: the
+## old base was the bus level found when the dip started, so the release put the old level back). A new call during a
+## dip restarts it from the current depth.
 var duck_db := 0.0: set = _set_duck_db
-var _duck_base_db := 0.0
 var _duck_tw: Tween = null
 
 
@@ -110,8 +111,6 @@ func duck_for(seconds: float = 2.5, db: float = -6.0) -> void:
 		return
 	if _duck_tw != null and _duck_tw.is_valid():
 		_duck_tw.kill()
-	else:
-		_duck_base_db = AudioServer.get_bus_volume_db(i)
 	var attack := minf(0.1, seconds * 0.25)
 	var release := minf(1.5, maxf(0.0, seconds - attack))
 	var hold := maxf(0.0, seconds - attack - release)
@@ -126,7 +125,15 @@ func _set_duck_db(v: float) -> void:
 	duck_db = v
 	var i := AudioServer.get_bus_index(_bus)
 	if i >= 0:
-		AudioServer.set_bus_volume_db(i, _duck_base_db + v)
+		AudioServer.set_bus_volume_db(i, slider_db() + v)
+
+
+## The Music bus level the player chose (0 dB without the Save autoload, e.g. a bare test scene).
+func slider_db() -> float:
+	var sv := get_node_or_null("/root/Save")
+	if sv == null or sv.get("music_volume") == null:
+		return 0.0
+	return float(sv.vol_db(float(sv.music_volume)))
 
 
 func _init_pack() -> void:
