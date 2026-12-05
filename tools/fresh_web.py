@@ -102,12 +102,12 @@ def size(wh):
     pg.set_viewport_size({"width": wh[0], "height": wh[1]})
     pg.wait_for_timeout(300)
 
-noframe = set()  # art17 P3: frames that timed out twice
+noframe = {}  # art17 P3: frame name -> why it is missing (timed out twice / out of budget)
 
 def shot(name, big=True):
     if left() < 30:
         note("no time for " + name)
-        noframe.add(name)
+        noframe[name] = "out of wall budget"
         return False
     g0 = now_game()
     for attempt in (1, 2):
@@ -121,7 +121,7 @@ def shot(name, big=True):
         except Exception as e:
             note("shot %s attempt %d failed after %.0f s: %s" % (name, attempt, time.time() - t, str(e).splitlines()[0][:120]))
     else:
-        noframe.add(name)
+        noframe[name] = "screenshot timed out twice"
         note("NO FRAME " + name)
     try:
         size(SMALL)
@@ -185,7 +185,7 @@ def write_fresh(final=False):
             st, fr, g = rows.get(k, ("FAIL", "not reached", -1))
             miss = sorted(n for n in noframe if n + ".png" in fr)
             if miss:
-                fr = "NO FRAME (%s timed out twice) | %s" % (", ".join(miss), fr)
+                fr = "NO FRAME (%s) | %s" % ("; ".join("%s: %s" % (n, noframe[n]) for n in miss), fr)
             f.write("(%s) %s | %s | %s | game %s\n" % (k, st, NAMES[k], fr, ("%.1f s" % g) if g is not None and g >= 0 else "-"))
     os.replace(f"{out}/fresh.txt.tmp", f"{out}/fresh.txt")
 
