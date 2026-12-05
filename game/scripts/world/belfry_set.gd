@@ -24,7 +24,17 @@ static func surface(kind: String, deep := false) -> Material:
 			if deep:
 				return WorldKit.surface("cobble", 0.4, Color(0.42, 0.46, 0.5), {"grime": 0.0, "moss": 0.5, "macro": 0.35})
 			# art15 P2.2: deeper relief + more macro variation, so the flagstones read through the clear water
-			return WorldKit.surface("cobble", 0.4, Color(0.56, 0.59, 0.63), {"grime": 0.0, "moss": 0.3, "macro": 0.75, "normal": 3.0})
+			var fm := WorldKit.surface("cobble", 0.4, Color(0.56, 0.59, 0.63), {"grime": 0.0, "moss": 0.3, "macro": 0.75, "normal": 3.0})
+			# art17a A3 (spec 17, belfry_top_target.png): 2 m flagstone tiles (8 across the nave), thin dark joints,
+			# per-tile tone, light wear; the cobble texture evened out to its mean so the small stones stop reading
+			# from the top-down camera (from the entrance orbit the relief and macro tone keep it old stone).
+			if r16:
+				fm.set_shader_parameter("tile_m", TILE_M)
+				fm.set_shader_parameter("tile_flat", TILE_FLAT)
+				fm.set_shader_parameter("tile_joint", TILE_JOINT)
+				fm.set_shader_parameter("tile_jw", TILE_JW)
+				fm.set_shader_parameter("tile_var", TILE_VAR)
+			return fm
 		"deck":
 			return WorldKit.surface("planks", 0.3, Color(0.62, 0.6, 0.58), {"grime": 0.0, "macro": 0.35, "moss": 0.12})
 		"wood":
@@ -61,6 +71,12 @@ const NAVE_SCUM := 0.15
 ## art16a A2.2: the glint net's strength and ridge threshold (tuned on the native TOP look frame, dev/look_stage.gd).
 const NAVE_GLINT := 0.42 # look 09:59: 0.6 / lo 0.9 = a white web (5.3 % px above +0.16); 10:10: 0.28 / 0.93 = no glint px; between
 const NAVE_GLINT_LO := 0.89
+## art17a A3: the nave's tile floor (world_surface tile_* uniforms; look_toproom frames)
+const TILE_M := 2.0
+const TILE_FLAT := 0.85
+const TILE_JOINT := 0.3
+const TILE_JW := 0.04
+const TILE_VAR := 0.07
 
 static func bronze() -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
@@ -168,8 +184,13 @@ static func dress(belfry: Node3D) -> void:
 			_drum(ps, Transform3D(Basis(Vector3.UP, rng.randf() * TAU), base + Vector3(rng.randf_range(-0.02, 0.02), y + dh * 0.5, rng.randf_range(-0.02, 0.02))), 0.44, dh)
 			y += dh
 		_solid(root, base + Vector3(0, 2.0, 0), Vector3(1.0, 4.0, 1.0))
+	# art17a A3 (spec 17: a clean floor, the room's puzzle and nothing else): the fallen drums are gone. The rng calls
+	# stay, so every later layout (rubble, candles, tower, shaft) is unchanged.
 	for d in [[Vector3(-6.2, 0.4, -12.6), 0.3], [Vector3(6.3, 0.4, -12.4), 1.1], [Vector3(-6.4, 0.4, -7.0), 2.0], [Vector3(2.6, 0.4, -18.9), 0.7]]:
-		_drum(rb, Transform3D(Basis.from_euler(Vector3(PI / 2.0 + rng.randf_range(-0.1, 0.1), d[1], 0)), d[0]), 0.42, rng.randf_range(0.7, 1.0))
+		var drum_xf := Transform3D(Basis.from_euler(Vector3(PI / 2.0 + rng.randf_range(-0.1, 0.1), d[1], 0)), d[0])
+		var drum_len := rng.randf_range(0.7, 1.0)
+		if not r16:
+			_drum(rb, drum_xf, 0.42, drum_len)
 	# --- rubble where the roof came down: corners and wall feet (low, under the flood until it drains).
 	for r in [[Vector3(-7.0, 0, 1.2), 1.0], [Vector3(7.0, 0, 1.3), 0.8], [Vector3(-7.1, 0, -19.4), 0.9], [Vector3(7.0, 0, -19.3), 1.0],
 			[Vector3(-7.2, 0, -11.6), 0.7], [Vector3(7.3, 0, -8.6), 0.5], [Vector3(13.4, 0, -11.4), 0.7], [Vector3(-3.4, 0, -19.3), 0.6],
@@ -179,12 +200,17 @@ static func dress(belfry: Node3D) -> void:
 			var q: Vector3 = r[0] + Vector3(rng.randf_range(-0.8, 0.8), w * 0.3, rng.randf_range(-0.8, 0.8))
 			SaltgrassSet.add_box(rb if k % 2 == 0 else st, Transform3D(Basis.from_euler(Vector3(rng.randf_range(-0.3, 0.3), rng.randf() * 6.0, rng.randf_range(-0.3, 0.3))), q), Vector3(w * 1.5, w * 0.7, w))
 	# --- fallen roof timbers lying across the east side, and one propped on the west wall.
-	for tb in [[Vector3(6.4, 0.22, -9.6), 62.0, 4.4, Vector3(0, 0, 3)], [Vector3(5.2, 0.2, -5.6), -24.0, 3.6, Vector3(0, 0, -2)], [Vector3(-6.9, 1.6, -16.8), 90.0, 4.6, Vector3(0, 0, 38)]]:
-		SaltgrassSet.add_box(wd, SaltgrassSet.xf(tb[0], tb[1], tb[3]), Vector3(tb[2], 0.3, 0.34))
+	# art17a A3: gone from the open floor (two lay across the east side, one leaned on the west wall over the water).
+	if not r16:
+		for tb in [[Vector3(6.4, 0.22, -9.6), 62.0, 4.4, Vector3(0, 0, 3)], [Vector3(5.2, 0.2, -5.6), -24.0, 3.6, Vector3(0, 0, -2)], [Vector3(-6.9, 1.6, -16.8), 90.0, 4.6, Vector3(0, 0, 38)]]:
+			SaltgrassSet.add_box(wd, SaltgrassSet.xf(tb[0], tb[1], tb[3]), Vector3(tb[2], 0.3, 0.34))
 	# --- the altar in the north-west corner (solid), with its step.
 	var altar := Vector3(-4.6, 0, -18.7)
-	SaltgrassSet.add_box(st, SaltgrassSet.xf(altar + Vector3(0, 0.08, 0.2)), Vector3(3.2, 0.16, 1.9))
-	SaltgrassSet.add_box(st, SaltgrassSet.xf(altar + Vector3(0, 0.6, 0)), Vector3(2.0, 0.9, 0.85))
+	# art17a A1: the altar is its own mesh, so it stays an object in the top-down room while Masonry takes the frame tone.
+	var alt := SurfaceTool.new()
+	alt.begin(Mesh.PRIMITIVE_TRIANGLES)
+	SaltgrassSet.add_box(alt if r16 else st, SaltgrassSet.xf(altar + Vector3(0, 0.08, 0.2)), Vector3(3.2, 0.16, 1.9))
+	SaltgrassSet.add_box(alt if r16 else st, SaltgrassSet.xf(altar + Vector3(0, 0.6, 0)), Vector3(2.0, 0.9, 0.85))
 	SaltgrassSet.add_box(rb, SaltgrassSet.xf(altar + Vector3(0, 1.1, 0)), Vector3(2.3, 0.12, 1.05))
 	_solid(root, altar + Vector3(0, 0.6, 0), Vector3(2.2, 1.2, 1.0))
 	# --- candle shelves let into the walls, the vestry's table and book press.
@@ -218,6 +244,8 @@ static func dress(belfry: Node3D) -> void:
 	for sx in [-1.0, 1.0]:
 		SaltgrassSet.add_box(st, SaltgrassSet.xf(Vector3(sx * 2.7, 0.7, 6.4), rng.randf_range(-5, 5)), Vector3(0.9, 1.4 + sx * 0.3, 0.9))
 	var mesh_wall := SaltgrassSet.commit(root, st, wall, "Masonry")
+	if r16:
+		SaltgrassSet.commit(root, alt, wall, "Altar").cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	for i in pier_st.size():
 		var pm_i := SaltgrassSet.commit(root, pier_st[i], wall, "NavePier%d" % i)
 		pm_i.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
@@ -233,15 +261,24 @@ static func dress(belfry: Node3D) -> void:
 	pm.size = Vector2(150, 56)
 	var mud := WorldKit._mesh(root, pm, WorldKit.surface("dirt", 0.22, Color(0.42, 0.44, 0.4), {"grime": 0.0, "moss": 0.75, "macro": 0.45, "rough": 0.8}), Vector3(3, -0.08, 6.6))
 	mud.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# art17a A1: rocks and sedge outside live under one node, which TopRoom hides while the room is in TOP.
+	var outside := Node3D.new()
+	outside.name = "Outside"
+	root.add_child(outside)
 	for r in [[Vector3(-11.5, 0, 4.0), 1.6], [Vector3(11.0, 0, 5.5), 2.2], [Vector3(-12.0, 0, -12.0), 1.4], [Vector3(17.5, 0, -3.0), 2.0], [Vector3(-4.5, 0, 9.5), 1.0]]:
-		WorldKit.spawn(root, "rock_moss_2" if int(r[0].x) % 2 == 0 else "rock_4", r[0] - Vector3(0, 0.15 * float(r[1]), 0), r[0].x * 37.0, r[1], {"collide": false})
-	_reeds(root, rng)
+		WorldKit.spawn(outside, "rock_moss_2" if int(r[0].x) % 2 == 0 else "rock_4", r[0] - Vector3(0, 0.15 * float(r[1]), 0), r[0].x * 37.0, r[1], {"collide": false})
+	_reeds(outside, rng)
 	_candles(root, candle_spots, rng)
 	_tower(belfry, rng)
 	_shaft(belfry, root, rng)
 	_light(belfry)
 	if r16:
 		_waterline(belfry)
+		# art17a (spec 17 PARALLEL A): the top-down room's frame, light pool and floor marks (scripts/world/top_room.gd).
+		var room := TopRoom.new()
+		belfry.add_child(room)
+		var outs: Array[Node3D] = [outside]
+		room.setup(belfry, outs)
 
 ## Sedge in the wet ground outside the walls. The camera here looks almost straight down, where upright crossed cards
 ## turn into thin "X" marks (eval 07): so the plants are low clumps that lie outward (SaltgrassSet._rosette_mesh), big and

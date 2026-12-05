@@ -8,6 +8,8 @@
 #        tools/assets/look.sh <out_dir> belfry   -> bf_*.png (the Drowned Belfry set, flooded and drained, dev/look_belfry.gd)
 #        tools/assets/look.sh <out_dir> world    -> wd_hub_*.png, wd_kit_*.png (the hub + every kit piece, dev/look_world.gd)
 #        tools/assets/look.sh <out_dir> stage    -> st_{before,after}_*.png + st_perf.json (bell deck + nave water, dev/look_stage.gd)
+#        tools/assets/look.sh <out_dir> toproom  -> tr_{flood,drained}_{mid,south,north,vestry}.png, tr_entrance.png, tr_perf.json
+#                                                   (spec 17 A: then iter_17/visual/top_room_measure.py per frame)
 #        tools/assets/look.sh <out_dir> fade     -> fp_*.png + fp_rects.json (camera-fade pixel proof, dev/look_fade.gd;
 #                                                   then python3 tools/fade_proof.py <out_dir> <proof.png>)
 cd "$(dirname "$0")/../.."
@@ -20,6 +22,7 @@ scene=look; pre=ig
 [ "$2" = "belfry" ] && { scene=look_belfry; pre=bf; }
 [ "$2" = "fade" ] && { scene=look_fade; pre=fp; }
 [ "$2" = "stage" ] && { scene=look_stage; pre=st; }   # art16a: deck stage + nave water, before/after (dev/look_stage.gd)
+[ "$2" = "toproom" ] && { scene=look_toproom; pre=tr; }   # art17a: the Belfry as a top-down room from MAIN 17's camera (dev/look_toproom.gd)
 [ "$2" = "perf" ] && { scene=perf_hub; pre=pf; }   # hub draw calls / tris per view + surface census (dev/perf_hub.gd)
 if [ "$2" = "clip" ]; then   # fly-through of the hub -> <out>/hub_fly.mp4 (dev/clip_world.gd, ~3 min)
   rm -f "$out"/f_*.png

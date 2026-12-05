@@ -18,6 +18,13 @@ uniform float glint = 0.0;
 uniform float glint_lo = 0.9;      // ridge threshold: higher = thinner lines, fewer pixels
 uniform float glint_speed = 0.15;
 uniform vec3 glint_col : source_color = vec3(0.86, 0.9, 0.9);
+// art17a (spec 17 A2): the top-down room's pool of light, world-anchored, same shape as world_surface's (0 = off).
+uniform float pool_k = 0.0;
+uniform vec4 pool_a = vec4(-8.0, -20.0, 8.0, 2.0);
+uniform vec4 pool_b = vec4(8.0, -12.0, 14.0, -6.0);
+uniform float pool_lo = 0.5;
+uniform float pool_w = 4.5;
+uniform float pool_spec = 1.0;   // specular x while pool_k is on (the sky's even sheen flattens the pool from above)
 
 varying vec3 wpos;
 
@@ -70,9 +77,14 @@ void fragment() {
 		col = mix(col, glint_col, net);
 		a = mix(a, 0.85, net);
 	}
+	if (pool_k > 0.0) {
+		float da = min(min(p.x - pool_a.x, pool_a.z - p.x), min(p.y - pool_a.y, pool_a.w - p.y));
+		float db = min(min(p.x - pool_b.x, pool_b.z - p.x), min(p.y - pool_b.y, pool_b.w - p.y));
+		col *= mix(1.0, mix(pool_lo, 1.0, smoothstep(0.0, pool_w, max(da, db))), pool_k);
+	}
 	ALBEDO = col;
 	ROUGHNESS = mix(0.06, 0.5, film);
 	METALLIC = 0.0;
-	SPECULAR = 0.7;
+	SPECULAR = 0.7 * mix(1.0, pool_spec, pool_k);
 	ALPHA = a;
 }

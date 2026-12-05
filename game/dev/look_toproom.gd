@@ -1,0 +1,77 @@
+extends Node3D
+## art17a (spec 17 PARALLEL A): native look frames of the Belfry as a top-down room, from MAIN 17's new TOP camera
+## (focus + (0, 8.5, 1.5), looking at the focus, FOV 65): nave south / middle / north and the vestry, flooded and
+## drained, no enemies, HUD hidden (the TopVignette layer stays: it is part of the look). Measure each frame with
+## python3 /work/pale-atlas-ops/loop/iter_17/visual/top_room_measure.py <png> --focus-z <z>.
+## Also tr_entrance.png = the entrance orbit view (must still read as old stone) and tr_perf.json (draw calls, tris).
+## Run: tools/assets/look.sh <out_dir> toproom
+var out_dir := "/tmp"
+var cam: Camera3D
+var scene: Node
+var bel: Node
+var perf := {}
+const FOCI := {"south": Vector3(0, 0.9, -1.35), "mid": Vector3(0, 0.9, -5.0), "north": Vector3(0, 0.9, -14.0), "vestry": Vector3(8.0, 0.9, -9.0)}
+const TEO := {"south": Vector3(0.0, 0.05, -1.35), "mid": Vector3(1.0, 0.05, -5.0), "north": Vector3(-2.0, 0.05, -14.0), "vestry": Vector3(11.0, 0.05, -8.0)}
+
+func _ready() -> void:
+	for a in OS.get_cmdline_user_args():
+		out_dir = a
+	cam = Camera3D.new()
+	cam.fov = 65
+	cam.far = 4000.0
+	add_child(cam)
+	Save.set_flag("belfry_water_low", false)
+	Save.set_flag("belfry_moth_down", false)
+	scene = (load("res://scenes/belfry.tscn") as PackedScene).instantiate()
+	bel = scene.get_node("Belfry")
+	bel.set("spawn_enemies", false)
+	bel.set("travel_enabled", false)
+	add_child(scene)
+	await _wait(8)
+	_place(TEO["mid"])
+	await _wait(60)
+	for v in ["mid", "south", "north", "vestry"]:
+		await _view("flood", v)
+	# entrance orbit (the old stone must still read from here): Teo just inside the south door
+	_place(Vector3(0, 0.05, 0.8))
+	await _wait(30)
+	await _shot("entrance", Vector3(0, 2.6, 6.5), Vector3(0, 0.8, -4.0))
+	bel.call("_drain", true)
+	await _wait(10)
+	for v in ["mid", "north", "vestry"]:
+		await _view("drained", v)
+	var f := FileAccess.open(out_dir + "/tr_perf.json", FileAccess.WRITE)
+	f.store_string(JSON.stringify(perf, "  "))
+	f.close()
+	get_viewport().get_texture().get_image().save_png(out_dir + "/tr_end.png")
+	get_tree().quit()
+
+func _wait(n: int) -> void:
+	for i in n:
+		cam.make_current()
+		await get_tree().process_frame
+
+func _place(p: Vector3) -> void:
+	var pl := bel.get("player") as Node3D
+	if pl:
+		pl.global_position = p
+		if "velocity" in pl:
+			pl.set("velocity", Vector3.ZERO)
+
+func _view(tag: String, v: String) -> void:
+	_place(TEO[v])
+	await _wait(40)
+	var fo: Vector3 = FOCI[v]
+	await _shot("%s_%s" % [tag, v], fo + Vector3(0, 8.5, 1.5), fo)
+
+func _shot(name: String, pos: Vector3, look: Vector3) -> void:
+	cam.global_position = pos
+	cam.look_at(look, Vector3(0, 0, -1) if absf(pos.z - look.z) < 3.0 else Vector3.UP)
+	for cl in scene.find_children("*", "CanvasLayer", true, false): # no HUD over the crops; the vignette stays
+		(cl as CanvasLayer).visible = cl is TopVignette
+	await _wait(4)
+	get_viewport().get_texture().get_image().save_png("%s/tr_%s.png" % [out_dir, name])
+	var room := bel.get_node_or_null("TopRoom")
+	perf[name] = {"draw_calls": RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
+		"prims": RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME),
+		"k": room.get("k") if room else -1.0}

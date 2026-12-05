@@ -18,6 +18,18 @@ uniform float moss = 0.0;
 uniform float turn = 0.0;
 uniform float pale_x = -100000.0;
 uniform float pale_w = 14.0;
+// art17a (spec 17 A3): large flagstone tiles laid by world position on up-facing faces (tile_m 0 = off = the old look).
+uniform float tile_m = 0.0;      // tile edge, metres
+uniform float tile_flat = 0.0;   // 0..1: how far the texture's own small-stone pattern is evened out to its mean
+uniform float tile_joint = 0.25; // albedo drop in a joint (x)
+uniform float tile_jw = 0.035;   // joint width, metres
+uniform float tile_var = 0.07;   // per-tile tone, +- (x)
+// art17a (spec 17 A2): the room's pool of light painted into the floor, world-anchored (pool_k 0 = off).
+uniform float pool_k = 0.0;
+uniform vec4 pool_a = vec4(-8.0, -20.0, 8.0, 2.0);  // x0, z0, x1, z1: the nave
+uniform vec4 pool_b = vec4(8.0, -12.0, 14.0, -6.0); // the vestry
+uniform float pool_lo = 0.5;     // albedo factor at a wall
+uniform float pool_w = 4.5;      // metres from the wall to full light
 #ifdef CAM_FADE
 // art12 (spec 12 P2): only the CamFade copy of this material is built with CAM_FADE (scripts/world/cam_fade.gd).
 // A 4x4 Bayer screen-door: `cam_fade` of the pixels are dropped, so what stands behind shows through. It stays in the
@@ -90,13 +102,34 @@ void fragment() {
 	col *= 1.0 - grime * low * (0.6 + 0.4 * m);
 	float mossy = moss * clamp(low * 0.7 + max(n.y, 0.0) * 0.5 + (m - 0.5) * 0.9, 0.0, 1.0);
 	col = mix(col, vec3(0.16, 0.2, 0.09) * (0.6 + a.g), mossy * 0.8);
+	float flat_n = 0.0;
+	if (tile_m > 0.0 && n.y > 0.7) {
+		// art17a A3: even the texture out to its own mean (the top mip), lay per-tile tone, wear and thin dark joints.
+		vec3 avg = textureLod(albedo_tex, uv, 10.0).rgb * tint * (1.0 + (m - 0.5) * 2.0 * macro);
+		col = mix(col, avg * (1.0 - grime * low * (0.6 + 0.4 * m)), tile_flat);
+		vec2 tp = wpos.xz / tile_m;
+		vec2 ti = floor(tp);
+		vec2 tq = fract(tp);
+		col *= 1.0 + (hash(ti * 1.37 + 0.5) - 0.5) * 2.0 * tile_var;
+		col *= 1.0 + (vnoise(wpos.xz * 0.9 + ti * 3.1) - 0.5) * 0.08;
+		float dj = min(min(tq.x, 1.0 - tq.x), min(tq.y, 1.0 - tq.y)) * tile_m;
+		float fw = max(fwidth(wpos.x), fwidth(wpos.z));
+		col *= 1.0 - tile_joint * (1.0 - smoothstep(tile_jw * 0.5 - fw, tile_jw * 0.5 + fw, dj));
+		flat_n = tile_flat;
+	}
+	if (pool_k > 0.0) {
+		float da = min(min(wpos.x - pool_a.x, pool_a.z - wpos.x), min(wpos.z - pool_a.y, pool_a.w - wpos.z));
+		float db = min(min(wpos.x - pool_b.x, pool_b.z - wpos.x), min(wpos.z - pool_b.y, pool_b.w - wpos.z));
+		float s = smoothstep(0.0, pool_w, max(da, db));
+		col *= mix(1.0, mix(pool_lo, 1.0, s), pool_k);
+	}
 	float pale = 1.0 - smoothstep(pale_x - pale_w, pale_x, wpos.x + (m - 0.5) * 3.0);
 	col = mix(col, vec3(0.94, 0.93, 0.9), pale * 0.92);
 	ALBEDO = col;
 	ROUGHNESS = clamp(mix(a.a * rough_mul, 1.0, max(mossy, pale)), 0.05, 1.0);
 	METALLIC = 0.0;
 	NORMAL_MAP = texture(normal_tex, uv).rgb;
-	NORMAL_MAP_DEPTH = normal_depth * (1.0 - pale);
+	NORMAL_MAP_DEPTH = normal_depth * (1.0 - pale) * (1.0 - flat_n * 0.8);
 	TANGENT = normalize((VIEW_MATRIX * vec4(tng, 0.0)).xyz);
 	BINORMAL = normalize((VIEW_MATRIX * vec4(bin, 0.0)).xyz);
 }
