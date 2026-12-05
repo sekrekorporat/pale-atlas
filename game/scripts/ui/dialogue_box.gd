@@ -235,6 +235,12 @@ func _next() -> void:
 	panel.reset_size()
 	hold = HOLD_BASE + text_label.text.length() * HOLD_PER_CHAR
 	panel.visible = true
+	DialogueBox.clock("line %s: %s" % [current_speaker, text_label.text.left(60)])
+
+## art16 P1d: a console line with the game clock (physics frames / 60), read by tools/fresh_web.py on the live web
+## build, where SwiftShader makes wall time useless.
+static func clock(msg: String) -> void:
+	print("Clock %.1f %s" % [Engine.get_physics_frames() / 60.0, msg])
 
 func is_busy() -> bool:
 	return panel.visible

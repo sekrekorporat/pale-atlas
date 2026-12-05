@@ -38,6 +38,7 @@ static func font() -> FontVariation:
 static func show(host: Node, text: String, delay := 0.0) -> CanvasLayer:
 	var ui := CanvasLayer.new()
 	ui.name = "AreaCard"
+	DialogueBox.clock("card " + text)
 	ui.layer = 6
 	host.add_child(ui)
 	var vs := host.get_viewport().get_visible_rect().size

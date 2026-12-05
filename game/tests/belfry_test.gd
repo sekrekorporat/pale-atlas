@@ -89,7 +89,8 @@ func _ready() -> void:
 	var moth: ChoirMoth = bel.moth
 	check("moth in boss group", moth.is_in_group("boss"))
 	# art13 (QA12-03): he waits while his intro line is on screen (released when it closes or after 2.5 s)
-	check("the Cantor holds during his intro line", moth.hold and bel._dialogue_busy())
+	# art16 P2a: the intro line now comes 3.4 s into the staged reveal; he holds while it runs (stage_test has the timeline)
+	check("the Cantor holds during his reveal", moth.hold and bel.reveal_running())
 	# art09 (Parvez msg 36992 "not a moth"): the boss is the Cantor; nothing the player reads at the intro says moth.
 	check("boss is called Cantor", moth.display_name == "Cantor")
 	var moth_text := ""
@@ -358,6 +359,13 @@ func _ready() -> void:
 	moth.health.hurt(moth.health.hp + 1.0, player)
 	await frames(3)
 	check("moth down flag", Save.flag("belfry_moth_down") and Save.flag("mirela_joined"))
+	# art16 P2d: the death beat (~2.8 s real) runs before the fight-over clean-up
+	var bw := 0
+	while bel.beat_t >= 0.0 and bw < 400:
+		await get_tree().process_frame
+		bw += 1
+	check("art16 death beat ends (%d frames)" % bw, bel.beat_t < 0.0 and Engine.time_scale == 1.0)
+	await frames(3)
 	check("fight over: the camera arm no longer sees CameraWalls, the key light is gone", player.arm.collision_mask & Layers.bit(Layers.CAMERA_WALL) == 0 and not is_instance_valid(bel._teo_key))
 	check("fight over: jacket back on its own material", bel.teo_look_info()["jackets"] == 0)
 	check("fight over: seal gone, stair-head side walls back on WORLD and visible", not bel.seal_info()["seal"] and bel._stair_side.all(func(w): return w.visible and w.collision_layer == Layers.bit(Layers.WORLD)) and player.collision_mask & Layers.bit(Layers.STAIR_SIDE_LAYER) == 0)

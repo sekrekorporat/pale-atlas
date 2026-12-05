@@ -1147,6 +1147,7 @@ func _update_camera(delta: float) -> void:
 			squeeze = clampf(1.0 - arm.get_hit_length() / (arm.spring_length * LOCK_SQUEEZE_AT), 0.0, 1.0)
 	_lock_shoulder = lerpf(_lock_shoulder, squeeze * LOCK_SHOULDER, clampf(4.0 * delta, 0.0, 1.0))
 	_talk_camera(delta)
+	_update_fight_frame(delta)
 	# Shake decays in real time so hit-stop doesn't freeze it.
 	shake = maxf(shake - delta * 1.6, 0.0)
 	if view_cam:
@@ -1236,6 +1237,53 @@ func clear_stage_cam(blend: float) -> void:
 
 func stage_cam_on() -> bool:
 	return _stage_goal > 0.0 or _stage_w > 0.0
+
+## art16 P2b: a framing the scene asks for in a fight (Belfry phase 2): the orbit/lock-on arm goes to `arm_len` m
+## and the pitch to `pitch_deg` over `blend` s and stays; clear_fight_frame() blends the arm back (the lock-on pitch
+## lerp takes the pitch back by itself).
+var _frame_on := false
+var _frame_w := 0.0
+var _frame_blend := 0.8
+var _frame_arm := 7.5
+var _frame_pitch := 0.0
+var _frame_from := Vector2.ZERO # arm, pitch when the framing started / ended
+var _frame_base_arm := -1.0
+
+func set_fight_frame(arm_len: float, pitch_deg: float, blend: float) -> void:
+	if arm == null:
+		return
+	if _frame_base_arm < 0.0:
+		_frame_base_arm = arm.spring_length
+	_frame_on = true
+	_frame_w = 0.0
+	_frame_blend = maxf(blend, 0.001)
+	_frame_arm = arm_len
+	_frame_pitch = deg_to_rad(pitch_deg)
+	_frame_from = Vector2(arm.spring_length, cam_pitch.rotation.x)
+
+func clear_fight_frame(blend: float) -> void:
+	if not _frame_on or arm == null:
+		return
+	_frame_on = false
+	_frame_w = 0.0
+	_frame_blend = maxf(blend, 0.001)
+	_frame_from = Vector2(arm.spring_length, cam_pitch.rotation.x)
+
+func fight_frame_on() -> bool:
+	return _frame_on
+
+func _update_fight_frame(delta: float) -> void:
+	if arm == null or _frame_base_arm < 0.0:
+		return
+	_frame_w = minf(_frame_w + delta / _frame_blend, 1.0)
+	var w := smoothstep(0.0, 1.0, _frame_w)
+	if _frame_on:
+		arm.spring_length = lerpf(_frame_from.x, _frame_arm, w)
+		cam_pitch.rotation.x = lerp_angle(_frame_from.y, _frame_pitch, w)
+	else:
+		arm.spring_length = lerpf(_frame_from.x, _frame_base_arm, w)
+		if _frame_w >= 1.0:
+			_frame_base_arm = -1.0
 
 
 ## art13 (QA12-09): Space advances a dialogue line; outside a fight it must not also make Teo hop. In a fight (any

@@ -52,6 +52,7 @@ func open(p := "map") -> void:
 
 func set_page(p: String) -> void:
 	page = p if p in PAGES else "map"
+	DialogueBox.clock("map page " + page)
 	queue_redraw()
 
 func next_page(step: int) -> void:

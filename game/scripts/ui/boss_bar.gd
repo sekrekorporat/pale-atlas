@@ -84,8 +84,8 @@ func _process(delta: float) -> void:
 	var h = boss.get("health") if is_instance_valid(boss) else null
 	var alive: bool = h != null and is_instance_valid(h) and not h.is_dead()
 	if alive:
-		if not bool(boss.get("hold")):
-			_freed = true
+		if boss.get("hold") != true or boss.get("show_bar") == true:
+			_freed = true # art16 P2a: the reveal lets the bar in 0.8 s before he moves
 		var f := clampf(h.hp / maxf(h.max_hp, 0.001), 0.0, 1.0)
 		if f < frac - 0.0001:
 			_lag_hold = 0.15
@@ -111,6 +111,8 @@ func _process(delta: float) -> void:
 	var target := 1.0 if (alive and _freed) else 0.0
 	var rate := FADE_IN if target > modulate.a else FADE_OUT
 	modulate.a = move_toward(modulate.a, target, delta / rate)
+	# art16 P2a: the bar slides in from 40 px above as it fades in (FADE_IN 0.3 s); it fades out in place
+	position.y = -40.0 * (1.0 - modulate.a) if target > 0.0 else 0.0
 	visible = modulate.a > 0.001
 	if visible:
 		queue_redraw()

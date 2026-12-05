@@ -530,6 +530,8 @@ func seal_info() -> Dictionary:
 		"side_hidden": _stair_side.size() == 2 and not _stair_side[0].visible and not _stair_side[1].visible}
 
 func _exit_tree() -> void:
+	if _beat_on or collapsed:
+		Engine.time_scale = 1.0
 	_fight_camera(false)
 
 func _build_shaft() -> void:
@@ -684,6 +686,9 @@ func _dialogue_busy() -> bool:
 func _unhandled_input(event: InputEvent) -> void:
 	if not event.is_action_pressed("interact"):
 		return
+	if reveal_running() and skip_reveal():
+		get_viewport().set_input_as_handled()
+		return
 	if end_card != null:
 		get_viewport().set_input_as_handled()
 		if travel_enabled and _card_ready:
@@ -710,6 +715,7 @@ func start_boss() -> void:
 	moth.center = CHAMBER
 	add_child(moth)
 	moth.global_position = CHAMBER + Vector3(ChoirMoth.CIRCLE_R, ChoirMoth.FLY_H, 0)
+	moth.staged_death = true
 	moth.phase_changed.connect(_on_moth_phase)
 	moth.defeated.connect(_on_moth_down)
 	if player:
@@ -717,27 +723,214 @@ func start_boss() -> void:
 	# art14 P3 / art15 P3: the boss bar (SIDE a, group "boss_bar") carries his name, like the real games; no name card.
 	BelfrySet.boss_light(self)
 	_fight_camera(true)
-	say("boss")
-	# art13 (QA12-03 / QA11-06): the Cantor waits while his intro line is on screen: released when the dialogue box
-	# closes or after INTRO_HOLD s, whichever comes first. (Spec 13 said 2.5 s; the line itself stays up ~6.5 s when
-	# nobody presses F (1.7 s typing + 4.8 s hold), so 2.5 s let him attack under it: the cap is only a safety net.)
 	moth.hold = true
-	var box := get_tree().get_first_node_in_group("dialogue_box") as DialogueBox
-	if box and box.panel.visible:
-		box.finished.connect(_release_intro, CONNECT_ONE_SHOT)
-	get_tree().create_timer(INTRO_HOLD).timeout.connect(_release_intro)
+	_begin_reveal()
 
-const INTRO_HOLD := 7.0
+# ---------- art16 P2a: the reveal (boss_staging_board.png A) ----------
+## Replaces the 7 s stand under the intro line. 0.0 s: Teo held, the StageCam on the deck south of the Cantor's spot
+## (blend 0.25 s); 0.0–2.4 s he comes down the ropes from y 9 to FLY_H (ease-out), arms folded, head bowed, one bell
+## toll at 0.3 s; 2.4–3.4 s he lifts his head, opens the book, the eight eyes open 0.1 s apart, a centred name band;
+## 3.4–4.2 s back to the fight camera (0.8 s), the boss bar slides in, Teo's line (does not hold input); 4.2 s he
+## goes. F from 1.0 s on ends it within 0.5 s. Once per visit (a respawn only holds him RESPAWN_HOLD s).
+## Real game: a boss opens with a short low-angle reveal and a name across the screen (replicant GUIDE §9 @ 9:59:30;
+## automata GUIDE §2 @ 8:53:30); ours is a quiet centred band in our card style, no warning text.
+const REVEAL_TIME := 4.2
+const REVEAL_DESCENT := 2.4
+const REVEAL_LOOK := 3.4
+const REVEAL_TOP_Y := 9.0
+const REVEAL_BELL_AT := 0.3
+const REVEAL_SKIP_FROM := 1.0
+const REVEAL_SKIP_IN := 0.5
+const REVEAL_BLEND_IN := 0.25
+const REVEAL_BLEND_OUT := 0.8
+## StageCam (start values from the spec: 7 m south of his spot, 0.7 m up, 24 deg up; turned toward the bell and
+## raised until his whole descent and the great bell sit in a rendered 1280x720 frame: dev.md "Calls I made").
+const STAGE_OFFSET := Vector3(1.2, 0.7, 8.6)
+const STAGE_YAW := 24.0
+const STAGE_PITCH := 27.0
+const RESPAWN_HOLD := 1.0
+var reveal_t := -1.0
+var reveal_end := REVEAL_TIME
+var reveals := 0
+var _rv := {}
+var _band: CanvasLayer
+var _teo_was_dead := false
+
+func stage_transform() -> Transform3D:
+	var pos := CHAMBER + Vector3(ChoirMoth.CIRCLE_R, 0, 0) + STAGE_OFFSET
+	return Transform3D(Basis.from_euler(Vector3(deg_to_rad(STAGE_PITCH), deg_to_rad(STAGE_YAW), 0.0)), pos)
+
+func reveal_running() -> bool:
+	return reveal_t >= 0.0
+
+func _begin_reveal() -> void:
+	reveals += 1
+	reveal_t = 0.0
+	reveal_end = REVEAL_TIME
+	_rv.clear()
+	moth.global_position = CHAMBER + Vector3(ChoirMoth.CIRCLE_R, REVEAL_TOP_Y, 0)
+	moth.bowed = true
+	moth.eyes_held = true
+	moth.show_bar = false
+	moth.set_all_eyes(0.0)
+	if moth.body_root:
+		var to := stage_transform().origin - moth.global_position
+		moth.body_root.rotation.y = atan2(to.x, to.z)
+	if player:
+		player.input_locked = true
+		player.velocity = Vector3(0, player.velocity.y, 0)
+		player.set_stage_cam(stage_transform(), REVEAL_BLEND_IN)
+
+func _reveal_step(delta: float) -> void:
+	if not is_instance_valid(moth) or moth.health.is_dead():
+		reveal_t = -1.0
+		return
+	reveal_t += delta
+	var t := reveal_t
+	if not _rv.has("snap"):
+		var k := clampf(t / REVEAL_DESCENT, 0.0, 1.0)
+		var e := 1.0 - pow(1.0 - k, 3.0)
+		moth.global_position.y = lerpf(CHAMBER.y + REVEAL_TOP_Y, CHAMBER.y + ChoirMoth.FLY_H, e)
+	if t >= REVEAL_BELL_AT and not _rv.has("bell"):
+		_rv["bell"] = true
+		if has_node("/root/Ambience"):
+			get_node("/root/Ambience").play_stinger("bell")
+	if t >= REVEAL_DESCENT and not _rv.has("look"):
+		_reveal_look()
+	if t >= REVEAL_LOOK and not _rv.has("back"):
+		_reveal_back(REVEAL_BLEND_OUT)
+	if t >= reveal_end:
+		reveal_t = -1.0
+		_release_intro()
+
+func _reveal_look() -> void:
+	_rv["look"] = true
+	moth.bowed = false
+	for n in ChoirMoth.EYES:
+		get_tree().create_timer(0.1 * n, false).timeout.connect(_open_eye.bind(n))
+	_name_band("The Cantor")
+
+func _open_eye(n: int) -> void:
+	if is_instance_valid(moth) and not moth.health.is_dead():
+		moth.open_eye(n)
+
+func _reveal_back(blend: float) -> void:
+	_rv["back"] = true
+	if player:
+		player.clear_stage_cam(blend)
+	moth.show_bar = true
+	say("boss")
+
+## F (or pad A) from REVEAL_SKIP_FROM s on: he snaps to his height, eyes open, the bar comes in; done in 0.5 s.
+func skip_reveal() -> bool:
+	if not reveal_running() or reveal_t < REVEAL_SKIP_FROM or _rv.has("snap"):
+		return false
+	_rv["snap"] = true
+	moth.global_position.y = CHAMBER.y + ChoirMoth.FLY_H
+	moth.bowed = false
+	moth.set_all_eyes(1.0)
+	_rv["look"] = true
+	_rv["bell"] = true
+	if is_instance_valid(_band):
+		_band.queue_free()
+	if not _rv.has("back"):
+		_reveal_back(REVEAL_SKIP_IN * 0.8)
+	reveal_end = minf(reveal_end, reveal_t + REVEAL_SKIP_IN)
+	return true
+
+## The boss's name once, centred (MASTER lesson 4): AreaCard's look (UPPERCASE, 24 px, 5 px spacing, ember rule)
+## on a soft band fading out to both sides, baseline y 520 at 720; in 0.3 s, hold 1.4 s, out 0.4 s.
+func _name_band(text: String) -> void:
+	if is_instance_valid(_band):
+		_band.queue_free()
+	_band = CanvasLayer.new()
+	_band.name = "NameBand"
+	_band.layer = 6
+	add_child(_band)
+	var vs := get_viewport().get_visible_rect().size
+	var f := AreaCard.font()
+	var up := text.to_upper()
+	var tw := f.get_string_size(up, HORIZONTAL_ALIGNMENT_LEFT, -1, AreaCard.SIZE).x
+	var base := vs.y * (520.0 / 720.0)
+	var root := Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.modulate.a = 0.0
+	_band.add_child(root)
+	var g := Gradient.new()
+	g.set_color(0, Color(AreaCard.BAND.r, AreaCard.BAND.g, AreaCard.BAND.b, 0.0))
+	g.set_color(1, Color(AreaCard.BAND.r, AreaCard.BAND.g, AreaCard.BAND.b, 0.0))
+	g.add_point(0.3, AreaCard.BAND)
+	g.add_point(0.7, AreaCard.BAND)
+	var gt := GradientTexture2D.new()
+	gt.gradient = g
+	gt.width = 256
+	gt.height = 4
+	var band := TextureRect.new()
+	band.texture = gt
+	band.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	band.stretch_mode = TextureRect.STRETCH_SCALE
+	band.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var bw := tw + 80.0 + 2.0 * AreaCard.BAND_FADE
+	band.position = Vector2((vs.x - bw) * 0.5, base - AreaCard.BAND_H * 0.5 - 4.0)
+	band.size = Vector2(bw, AreaCard.BAND_H)
+	root.add_child(band)
+	var l := Label.new()
+	l.name = "Name"
+	l.text = up
+	l.add_theme_font_override("font", f)
+	l.add_theme_font_size_override("font_size", AreaCard.SIZE)
+	l.add_theme_color_override("font_color", AreaCard.COLOR)
+	l.position = Vector2((vs.x - tw) * 0.5, base - f.get_ascent(AreaCard.SIZE))
+	l.size = Vector2(tw + 4.0, f.get_height(AreaCard.SIZE))
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(l)
+	var rule := ColorRect.new()
+	rule.color = AreaCard.RULE
+	rule.position = Vector2((vs.x - tw) * 0.5, base + AreaCard.RULE_GAP)
+	rule.size = Vector2(tw, 1.0)
+	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(rule)
+	var tween := _band.create_tween()
+	tween.tween_property(root, "modulate:a", 1.0, 0.3)
+	tween.tween_interval(1.4)
+	tween.tween_property(root, "modulate:a", 0.0, 0.4)
+	tween.tween_callback(_band.queue_free)
 
 var _qa_free_said := false
 
 func _release_intro() -> void:
+	reveal_t = -1.0
+	if player and player.stage_cam_on() and not _beat_on:
+		player.clear_stage_cam(REVEAL_BLEND_OUT)
+	if player:
+		player.input_locked = false
 	if is_instance_valid(moth) and not collapsed:
 		moth.hold = false
+		moth.eyes_held = false
+		moth.bowed = false
+		moth.show_bar = false
 		# art15 P1e (QA14-05): shot_web.py waits for this console line before fight.png (qa runs only, once)
 		if not _qa_free_said and (Arena._qa_flag("boss") or Arena._qa_flag("moth")):
 			_qa_free_said = true
 			print("QA boss: free")
+
+## art16 P2a: after a death and respawn the reveal does not replay: he holds RESPAWN_HOLD s, no camera move.
+func _watch_respawn() -> void:
+	if not boss_started or not is_instance_valid(moth) or moth.health.is_dead() or player == null:
+		return
+	var dead := player.health.is_dead()
+	if _teo_was_dead and not dead and not reveal_running() and not collapsed and not _phase_hold:
+		moth.hold = true
+		get_tree().create_timer(RESPAWN_HOLD, false).timeout.connect(_end_respawn_hold)
+	_teo_was_dead = dead
+
+func _end_respawn_hold() -> void:
+	if is_instance_valid(moth) and not collapsed and not reveal_running() and phase_beats_on() == false:
+		moth.hold = false
+
+func phase_beats_on() -> bool:
+	return _phase_hold
 
 func _on_moth_phase(p: int) -> void:
 	if p == 2:
@@ -748,22 +941,33 @@ func _on_moth_phase(p: int) -> void:
 ## art14 P3b: phase 2 opens with a beat, like the real games mark every phase break: the Cantor holds still for
 ## PHASE_BEAT s (no damage either way: phase 2 starts guarded and no window opens while he holds), a soft white flash,
 ## his one line in the box; the bell rings by itself (Ambience hooks phase_changed). Then he goes on.
+## art16 P2b (board B): during the hold the lock-on camera rises to arm P2_ARM m, pitch P2_PITCH (blend 0.8 s) and
+## keeps that framing for all of phase 2 so the ring waves read on the deck; back to the normal arm when it ends.
+## Real game: a phase break is a camera change (automata GUIDE §8 @ 1:24 top-down phase 2; replicant GUIDE §9 @ 9:33).
 const PHASE_BEAT := 1.2
 const PHASE_FLASH := 0.18
+const P2_ARM := 7.5
+const P2_PITCH := -38.0
+const P2_BLEND := 0.8
 var phase_beats := 0
+var _phase_hold := false
 
 func _phase_beat() -> void:
 	if not is_instance_valid(moth) or collapsed:
 		return
 	phase_beats += 1
 	moth.hold = true
+	_phase_hold = true
 	if is_instance_valid(_flash):
 		_flash.color.a = PHASE_FLASH
 		create_tween().tween_property(_flash, "color:a", 0.0, 0.4)
 	say("phase2")
+	if player and player.has_method("set_fight_frame"):
+		player.set_fight_frame(P2_ARM, P2_PITCH, P2_BLEND)
 	get_tree().create_timer(PHASE_BEAT, false, true).timeout.connect(_end_phase_beat)
 
 func _end_phase_beat() -> void:
+	_phase_hold = false
 	if is_instance_valid(moth) and not collapsed and moth.phase == 2:
 		moth.hold = false
 
@@ -774,10 +978,27 @@ func collapse() -> void:
 	collapsed = true
 	if moth:
 		moth.hold = true
+	if player and player.has_method("clear_fight_frame"):
+		player.clear_fight_frame(0.3) # phase 2's high framing ends with the floor
+	# art16 P2c (board C): 0.35 s at time scale 0.5 into the white flash, and the deck's rumble (SIDE b's sound)
+	Fx._stop_token += 1
+	Engine.time_scale = 0.5
+	get_tree().create_timer(0.35, true, false, true).timeout.connect(_end_collapse_slow)
+	_sfx("rumble")
 	var t := create_tween()
 	t.tween_property(_flash, "color:a", 1.0, 0.25)
 	t.tween_callback(_drop_into_shaft)
 	t.tween_property(_flash, "color:a", 0.0, 0.6)
+
+func _end_collapse_slow() -> void:
+	if not _beat_on:
+		Engine.time_scale = 1.0
+
+## A sound from SIDE b's Sfx autoload, silent if that id was cut (hooks between builders are guarded).
+func _sfx(id: String) -> void:
+	var sfx := get_node_or_null("/root/Sfx")
+	if sfx and sfx.has_method("has_sound") and sfx.has_sound(id):
+		sfx.play(id)
 
 func _drop_into_shaft() -> void:
 	chamber.visible = false
@@ -804,10 +1025,106 @@ func _drop_into_shaft() -> void:
 		moth.hold = false
 
 func _on_moth_down(_e: Enemy) -> void:
-	_fight_camera(false)
 	Save.set_flag("belfry_moth_down")
 	Save.set_flag("mirela_joined")
-	_drift_lines(moth.global_position)
+	_death_beat()
+
+# ---------- art16 P2d: the death beat (board D) ----------
+## 0.0 s hit stop 0.12 s, then time scale 0.35 for 1.6 s of real time, easing back to 1.0 by 2.8 s; the camera
+## pushes in on him (he fills ~52 % of the frame height); the boss cue stops in 0.4 s, the last toll at 0.5 s,
+## Sfx "unravel"; 0.3–2.8 s he unravels (dissolve 0 -> 1 over 2.5 s) and 48 drawn lines leave him over the same time,
+## drifting up and north; 2.8 s time scale 1.0, the "end" cue, Teo's "down" lines, then the chapter card as before.
+## All beat times are REAL seconds (the clock below divides by the time scale). Real game: a fight ends on a staged
+## beat, then a quiet stretch (replicant GUIDE §9 @ 1:32:30; automata GUIDE §11).
+const BEAT_STOP := 0.12
+const BEAT_SLOW := 0.35
+const BEAT_SLOW_END := 1.72   # 0.12 + 1.6
+const BEAT_END := 2.8
+const BEAT_UNRAVEL_AT := 0.3
+const BEAT_UNRAVEL := 2.5
+const BEAT_TOLL_AT := 0.5
+const BEAT_LINES := 48
+const BEAT_FILL := 0.52       # his figure's share of the frame height in the push-in
+const CANTOR_H := 3.0         # hem to hood (m) for the framing
+var beat_t := -1.0
+var _beat_on := false
+var _beat := {}
+var _beat_lines := 0
+var _beat_at := Vector3.ZERO
+
+func _death_beat() -> void:
+	_beat_on = true
+	beat_t = 0.0
+	_beat.clear()
+	_beat_lines = 0
+	_beat_at = moth.global_position if is_instance_valid(moth) else Vector3.ZERO
+	Fx._stop_token += 1 # a pending swing hit-stop must not reset our time scale
+	Engine.time_scale = 0.05
+	if is_instance_valid(_band):
+		_band.queue_free()
+	if has_node("/root/Music"):
+		var m := get_node("/root/Music")
+		m.auto = false
+		m.stop(0.4)
+	_sfx("unravel")
+	if player:
+		player.input_locked = true
+		player.velocity = Vector3(0, player.velocity.y, 0)
+		player.set_stage_cam(_push_in_transform(), 0.25)
+
+## The view camera pushed toward the Cantor until his figure fills BEAT_FILL of the frame height, looking at him.
+func _push_in_transform() -> Transform3D:
+	var c := _beat_at + Vector3(0, 1.3, 0)
+	var cam: Camera3D = player.view_cam if player and player.view_cam else get_viewport().get_camera_3d()
+	var from := cam.global_position if cam else c + Vector3(0, 1, 6)
+	var fov := cam.fov if cam else 65.0
+	var want := CANTOR_H / (2.0 * tan(deg_to_rad(fov) * 0.5) * BEAT_FILL)
+	var d := clampf(minf(from.distance_to(c) * 0.6, want), 2.5, 12.0)
+	var dir := (from - c).normalized()
+	if dir.length() < 0.5:
+		dir = Vector3(0, 0.2, 1).normalized()
+	var pos := c + dir * d
+	return Transform3D(Basis.looking_at(c - pos, Vector3.UP), pos)
+
+func _beat_step(delta: float) -> void:
+	var ts := maxf(Engine.time_scale, 0.001)
+	beat_t += delta / ts # real seconds
+	var t := beat_t
+	if t < BEAT_STOP:
+		Engine.time_scale = 0.05
+	elif t < BEAT_SLOW_END:
+		Engine.time_scale = BEAT_SLOW
+	elif t < BEAT_END:
+		Engine.time_scale = lerpf(BEAT_SLOW, 1.0, smoothstep(BEAT_SLOW_END, BEAT_END, t))
+	if t >= BEAT_TOLL_AT and not _beat.has("toll"):
+		_beat["toll"] = true
+		if has_node("/root/Ambience"):
+			get_node("/root/Ambience").play_stinger("bell")
+	if t >= BEAT_UNRAVEL_AT:
+		var k := clampf((t - BEAT_UNRAVEL_AT) / BEAT_UNRAVEL, 0.0, 1.0)
+		if is_instance_valid(moth):
+			moth.set_dissolve(k)
+		var due := int(ceil(k * BEAT_LINES))
+		while _beat_lines < mini(due, BEAT_LINES):
+			_beat_line(float(_beat_lines) / float(BEAT_LINES))
+			_beat_lines += 1
+	if t >= BEAT_END and not _beat.has("end"):
+		_beat["end"] = true
+		_end_beat()
+
+func _end_beat() -> void:
+	beat_t = -1.0
+	_beat_on = false
+	Engine.time_scale = 1.0
+	if is_instance_valid(moth):
+		moth.set_dissolve(1.0)
+		moth.queue_free()
+	while _beat_lines < BEAT_LINES:
+		_beat_line(1.0)
+		_beat_lines += 1
+	if player:
+		player.input_locked = false
+	_fight_camera(false)
 	if has_node("/root/Music"):
 		var m := get_node("/root/Music")
 		m.auto = false
@@ -815,27 +1132,34 @@ func _on_moth_down(_e: Enemy) -> void:
 	say("down")
 	_end_wait = 0.0 # art13 (QA12-13): the end card follows the last line, not a fixed 6 s
 
+## One drawn line leaving him: `k` 0..1 = how far the unravelling is (hem first: low lines early, high ones late).
+func _beat_line(k: float) -> void:
+	var m := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(randf_range(0.4, 1.4), 0.03, 0.05)
+	m.mesh = bm
+	m.material_override = Fx.unshaded(Color(0.97, 0.96, 0.92, 0.9), 0.8)
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(m)
+	m.global_position = _beat_at + Vector3(randf_range(-0.7, 0.7), lerpf(0.2, 2.8, k) + randf_range(-0.3, 0.3), randf_range(-0.6, 0.6))
+	m.rotation = Vector3(randf() * TAU, randf() * TAU, 0)
+	var tw := m.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(m, "global_position", m.global_position + Vector3(randf_range(-5, 5), 30, randf_range(-14, -4)), 6.0).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(m, "rotation:y", m.rotation.y + 3.0, 6.0)
+	tw.chain().tween_callback(m.queue_free)
 
-## The drawn lines don't vanish: they drift up and away, like seeds.
+## The drawn lines don't vanish: they drift up and away, like seeds. (Kept for callers; the death beat uses _beat_line.)
 func _drift_lines(at: Vector3) -> void:
+	_beat_at = at
 	for i in 16:
-		var m := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = Vector3(randf_range(0.5, 1.6), 0.03, 0.05)
-		m.mesh = bm
-		m.material_override = Fx.unshaded(Color(0.97, 0.96, 0.92, 0.9), 0.8)
-		add_child(m)
-		m.global_position = at + Vector3(randf_range(-1.5, 1.5), randf_range(0.5, 2.0), randf_range(-1, 1))
-		m.rotation = Vector3(randf() * TAU, randf() * TAU, 0)
-		var t := m.create_tween()
-		t.set_parallel(true)
-		t.tween_property(m, "global_position", m.global_position + Vector3(randf_range(-6, 6), 30, randf_range(-14, -4)), 6.0)
-		t.tween_property(m, "rotation:y", m.rotation.y + 3.0, 6.0)
-		t.chain().tween_callback(m.queue_free)
+		_beat_line(randf())
 
 func chapter_end() -> void:
 	if end_card != null:
 		return
+	if player and player.stage_cam_on():
+		player.clear_stage_cam(0.6)
 	Save.set_flag("belfry_moth_down")
 	Save.set_flag("chapter1_done")
 	end_card = CanvasLayer.new()
@@ -876,6 +1200,11 @@ func chapter_end() -> void:
 
 func _process(_delta: float) -> void:
 	_update_seal(_delta)
+	if reveal_t >= 0.0:
+		_reveal_step(_delta)
+	if beat_t >= 0.0:
+		_beat_step(_delta)
+	_watch_respawn()
 	if _dialogue_busy():
 		_dlg_frame = Engine.get_process_frames()
 	if _end_wait >= 0.0:

@@ -259,6 +259,7 @@ func _process_toast(delta: float) -> void:
 			toast_plate.reset_size()
 			toast_t = 0.0
 			toasts_shown += 1
+			DialogueBox.clock("toast " + toast_text)
 			if _map_hint_t < 0.0 and toast_text.begins_with("Quest") and not Save.flag("map_hint_seen"):
 				_map_hint_t = 0.0
 	else:
@@ -571,6 +572,8 @@ func _process(delta: float) -> void:
 	_t += delta
 	if not is_instance_valid(player):
 		player = get_tree().get_first_node_in_group("player") as Player
+	if OS.has_feature("web") and player and int(_t / 2.0) != int((_t - delta) / 2.0): # art16 P1d: where Teo is
+		DialogueBox.clock("pos %.1f %.1f %s" % [player.global_position.x, player.global_position.z, str(get_tree().current_scene.name) if get_tree().current_scene else ""])
 	if player and player.health:
 		hp_bar.value = player.health.hp / player.health.max_hp
 		if _last_hp >= 0.0 and player.health.hp < _last_hp - 0.5:

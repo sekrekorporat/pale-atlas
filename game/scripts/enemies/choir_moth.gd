@@ -126,6 +126,13 @@ var _beat_len := 1.8
 var _stroke := 9.0      # seconds since the last baton stroke
 var _prev_ring := 0.0
 var _pull := 9.0        # seconds since the last bell pull
+## art16 P2a (belfry.gd's reveal): bowed = arms folded, head down, book shut while he comes down the ropes;
+## eyes_held = no idle blinking (the reveal opens the eyes one by one); show_bar = the boss bar may slide in while
+## he is still held (3.4 s into the reveal).
+var bowed := false
+var eyes_held := false
+var show_bar := false
+const FOLD_HANDS := [Vector3(0.25, -0.55, 0.36), Vector3(-0.25, -0.5, 0.4)]
 
 static func _hz(y: float) -> Vector2:
 	# robe half-widths (x, z) at height y (pose space), linear between the design rings
@@ -340,6 +347,17 @@ func _set_eye(v: float, idx: int) -> void:
 	eye_open[idx] = 0.0 if eye_order.find(idx) < eyes_shut else v
 	_push_eyes()
 
+## art16 P2a: every eye shut / open at once (the reveal; the death beat).
+func set_all_eyes(v: float) -> void:
+	for i in EYES:
+		_set_eye(v, i)
+
+## art16 P2a: open the eye that is `n`-th in the reveal's order (0..7), over 0.08 s.
+func open_eye(n: int) -> void:
+	var idx := n % EYES
+	var tw := create_tween()
+	tw.tween_method(_set_eye.bind(idx), 0.0, 1.0, 0.08)
+
 func open_eye_count() -> int:
 	return EYES - eyes_shut
 
@@ -366,7 +384,7 @@ func _process(delta: float) -> void:
 			_guard_said = false
 	_pose(delta)
 	_blink -= delta
-	if _blink <= 0.0 and eyes_shut < EYES:
+	if _blink <= 0.0 and eyes_shut < EYES and not eyes_held:
 		_blink = 0.5
 		var idx := randi() % EYES
 		var tw := create_tween()
@@ -405,12 +423,14 @@ func _pose(delta: float) -> void:
 	# stunned on the deck: the hem rests on the floor instead of sinking into it (visual only; hitbox unchanged)
 	var lift := 0.45 if is_stun and phase == 1 else 0.0
 	pose_root.position.y = lerpf(pose_root.position.y, 1.2 + lift, k)
-	head.rotation.x = lerp_angle(head.rotation.x, deg_to_rad(30.0) if is_stun else 0.0, k)
+	head.rotation.x = lerp_angle(head.rotation.x, deg_to_rad(30.0) if is_stun else (deg_to_rad(38.0) if bowed else 0.0), k)
 	# arms: aim each rigid arm so its hand reaches the pose's target (shoulder space)
 	for i in 2:
 		var rest: Vector3 = HAND_REST[i]
 		var target := rest
-		if is_stun:
+		if bowed:
+			target = FOLD_HANDS[i]
+		elif is_stun:
 			target = Vector3(0.06 if i == 1 else -0.06, -1.0, 0.12)
 		elif phase == 2:
 			# both hands on the middle rope above the hood; each bell strike pulls it down 0.6 m in 0.25 s
@@ -431,7 +451,7 @@ func _pose(delta: float) -> void:
 	# book shuts while stunned (pages together), open 130 deg otherwise
 	for i in 2:
 		var sx := -1.0 if i == 0 else 1.0
-		pages[i].rotation.y = lerp_angle(pages[i].rotation.y, deg_to_rad(90.0 if is_stun else 25.0) * -sx, k)
+		pages[i].rotation.y = lerp_angle(pages[i].rotation.y, deg_to_rad(90.0 if (is_stun or bowed) else 25.0) * -sx, k)
 	# stole streams behind on a dive; the hem lags behind the motion
 	for st in stoles:
 		st.rotation.x = lerp_angle(st.rotation.x, deg_to_rad(45.0) if diving else sin(t * 1.7) * deg_to_rad(3.0), k)
@@ -712,6 +732,24 @@ func _exit_tree() -> void:
 		if is_instance_valid(w["mesh"]):
 			(w["mesh"] as Node).queue_free()
 	waves.clear()
+
+## art16 P2d: in the Belfry his end is staged (belfry.gd `_death_beat` drives the dissolve over 2.5 s and frees him);
+## anywhere else (tests, demos) he burns away like every Pale-born.
+var staged_death := false
+
+func _on_died() -> void:
+	if not staged_death:
+		super()
+		return
+	if _punch and _punch.is_valid():
+		_punch.kill()
+	collision_layer = 0
+	hurtbox.set_deferred("monitorable", false)
+	for m in _mats:
+		m.set_shader_parameter("tell", 0.0)
+		m.set_shader_parameter("flash", 0.0)
+	Fx.puff(get_parent(), global_position + Vector3(0, 0.6, 0), Color(1, 0.8, 0.55, 0.7), 1.6, 0.35)
+	defeated.emit(self)
 
 ## art10: the hem disc is a plain material (no dissolve uniform), so it goes as soon as the body starts to burn away.
 func set_dissolve(v: float) -> void:
