@@ -1,4 +1,4 @@
-## check-frames: 5600
+## check-frames: 6400
 ## art16 P2 (spec 16 MAIN P2, boss_staging_board.png): the Cantor's fight is staged.
 ## a) reveal 4.2 +- 0.3 s then moth.hold == false; Teo held, the stage camera in and back; eyes shut then open; the
 ##    name band; F from 1.0 s ends it within 0.5 s; one reveal per visit (a respawn only holds him 1 s).
@@ -195,6 +195,22 @@ func _ready() -> void:
 	check("48 drawn lines left him (%d)" % bel._beat_lines, bel._beat_lines == 48)
 	check("he is gone, flags set", not is_instance_valid(moth) and Save.flag("belfry_moth_down"))
 	check("the 'down' lines or the chapter card follow", bel._dialogue_busy() or bel.end_card != null or bel._end_wait >= 0.0)
+	# art17 P2b (QA16-03, QA probe case E): 6 s after the beat the stage camera is off, and Teo walking 10 s stays in frame
+	check("P2b: stage camera off 6 s after the beat", not player.stage_cam_on())
+	var out_n := 0
+	var walk_n := 0
+	Input.action_press("move_forward")
+	for i in 20:
+		await frames(30)
+		if bel.end_card != null:
+			break
+		walk_n += 1
+		var vcw: Camera3D = player.view_cam
+		var hp2 := player.head_point()
+		if vcw.is_position_behind(hp2) or not Rect2(Vector2.ZERO, get_viewport().get_visible_rect().size).has_point(vcw.unproject_position(hp2)):
+			out_n += 1
+	Input.action_release("move_forward")
+	check("P2b: Teo stays in frame walking after the beat (%d of %d samples out)" % [out_n, walk_n], out_n == 0 and walk_n >= 6)
 	scene.queue_free()
 	await frames(3)
 	Engine.time_scale = 1.0

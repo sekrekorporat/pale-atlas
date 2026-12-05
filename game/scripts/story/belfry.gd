@@ -1094,6 +1094,19 @@ const BEAT_TOLL_AT := 0.5
 const BEAT_LINES := 48
 const BEAT_FILL := 0.52       # his figure's share of the frame height in the push-in
 const CANTOR_H := 3.0         # hem to hood (m) for the framing
+## art17 P2b (spec 17 ADDENDUM 2, QA16-04 + QA16-03): the push-in holds BEAT_TILT_AT s, then until BEAT_END the StageCam
+## tilts after the rising lines toward the shaft's roof opening (look target _beat_at + (0, 1.3, 0) -> _beat_at +
+## BEAT_SKY_LOOK), so the beat's last frame is the lines crossing into the white sky; _end_beat hands the camera back
+## (1.0 s blend) as Teo's input comes back. Real game: a chapter ends on the subject or the sky, never on a wall
+## (replicant_full GUIDE §12; automata_full GUIDE §13 @ 3:09:30).
+const BEAT_TILT_AT := 1.5
+const BEAT_SKY_LOOK := Vector3(0, 14, -6)
+const BEAT_CAM_BACK := 1.0
+## The beat's clock runs ahead of real time under the 0.05 stop (physics ticks thin out), so _end_beat comes at ~2.5 s
+## real: the sky frame holds BEAT_SKY_HOLD s more (Teo is already free) and then blends back, so beat + 3.0 s real is
+## still the sky frame (spec acceptance) and the follow camera is fully back by ~4.3 s.
+const BEAT_SKY_HOLD := 0.8
+var _beat_cam_hold := -1.0
 var beat_t := -1.0
 var _beat_on := false
 var _beat := {}
@@ -1118,7 +1131,8 @@ func _death_beat() -> void:
 	if player:
 		player.input_locked = true
 		player.velocity = Vector3(0, player.velocity.y, 0)
-		player.set_stage_cam(_push_in_transform(), 0.25)
+		_beat["push_xf"] = _push_in_transform()
+		player.set_stage_cam(_beat["push_xf"], 0.25)
 
 ## The view camera pushed toward the Cantor until his figure fills BEAT_FILL of the frame height, looking at him.
 func _push_in_transform() -> Transform3D:
@@ -1144,6 +1158,11 @@ func _beat_step(delta: float) -> void:
 		Engine.time_scale = BEAT_SLOW
 	elif t < BEAT_END:
 		Engine.time_scale = lerpf(BEAT_SLOW, 1.0, smoothstep(BEAT_SLOW_END, BEAT_END, t))
+	if t >= BEAT_TILT_AT and player and _beat.has("push_xf") and not _beat.has("end"):
+		var xf: Transform3D = _beat["push_xf"]
+		var kt := smoothstep(BEAT_TILT_AT, BEAT_END, t)
+		var look := (_beat_at + Vector3(0, 1.3, 0)).lerp(_beat_at + BEAT_SKY_LOOK, kt)
+		player.set_stage_cam(Transform3D(Basis.looking_at(look - xf.origin, Vector3.UP), xf.origin), 0.25)
 	if t >= BEAT_TOLL_AT and not _beat.has("toll"):
 		_beat["toll"] = true
 		if has_node("/root/Ambience"):
@@ -1172,6 +1191,7 @@ func _end_beat() -> void:
 		_beat_lines += 1
 	if player:
 		player.input_locked = false
+		_beat_cam_hold = BEAT_SKY_HOLD # art17 P2b: then clear_stage_cam(BEAT_CAM_BACK): the follow camera is back while Teo is free
 	_fight_camera(false)
 	if has_node("/root/Music"):
 		var m := get_node("/root/Music")
@@ -1305,6 +1325,10 @@ func _process(_delta: float) -> void:
 		_reveal_step(_delta)
 	if beat_t >= 0.0:
 		_beat_step(_delta)
+	if _beat_cam_hold >= 0.0:
+		_beat_cam_hold -= _delta
+		if _beat_cam_hold < 0.0 and player and end_card == null:
+			player.clear_stage_cam(BEAT_CAM_BACK)
 	_watch_respawn()
 	if _dialogue_busy():
 		_dlg_frame = Engine.get_process_frames()

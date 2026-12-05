@@ -22,7 +22,8 @@ var strokes: Array[MeshInstance3D] = []
 ## white = fan of white shots (cut them), grey = mixed ring, violet = dark spiral (dodge). P1 gap: readable tells.
 var warn_ring: MeshInstance3D
 var _ring_mat: StandardMaterial3D
-const RING_COLORS := [Color(1, 1, 1, 0.8), Color(0.62, 0.6, 0.66, 0.8), Color(0.45, 0.2, 0.6, 0.85)]
+# art17 P1g (spec 17 ADDENDUM 4): the ring that announces the dark spiral shows the ink shot's verdigris (was violet)
+const RING_COLORS := [Color(1, 1, 1, 0.8), Color(0.62, 0.6, 0.66, 0.8), Color(0.25, 0.85, 0.70, 0.85)]
 
 func _init() -> void:
 	max_hp = 50.0
