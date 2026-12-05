@@ -616,6 +616,8 @@ static func _horizon_glow(belfry: Node3D) -> MeshInstance3D:
 	return mi
 
 const BOSS_SKY_YAW := 130.0
+## Height of the deck's tear of light, degrees above the horizon (round 16; MAIN's rim light on Teo reads it).
+const BOSS_SKY_PITCH := 42.0
 
 ## The shaft under the tower: pilasters and a string course on the back wall, hanging timbers, rubble.
 static func _shaft(belfry: Node3D, root: Node3D, rng: RandomNumberGenerator) -> void:
