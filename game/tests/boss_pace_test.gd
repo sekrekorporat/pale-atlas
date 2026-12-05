@@ -102,7 +102,7 @@ func fight(mode: String) -> Dictionary:
 	while t < max_t:
 		if t >= next_log:
 			next_log += 5.0
-			print("[%s %5.1f] ph %d boss %.0f stun %.1f win %s | Teo %.0f st %d cam %s dlg %s" % [mode, t, moth.phase, moth.health.hp, moth.stunned, str(moth.is_window_open()), player.health.hp, player.state, player.camera_mode_name(), str(bel._dialogue_busy())])
+			print("[%s %5.1f] ph %d boss %.0f stun %.1f win %s | Teo %.0f st %d cam %s dlg %s ts %.2f lock %s" % [mode, t, moth.phase, moth.health.hp, moth.stunned, str(moth.is_window_open()), player.health.hp, player.state, player.camera_mode_name(), str(bel._dialogue_busy()), Engine.time_scale, str(player.get("input_locked"))])
 		var dlg: bool = bel._dialogue_busy()
 		if dlg and t < 6.0:
 			r["intro_dmg"] = hp_start - player.health.hp
@@ -195,13 +195,37 @@ func fight(mode: String) -> Dictionary:
 						player.press("light" if mode == "light" else ("heavy" if n % 3 == 0 else "light"))
 						atk = 0.3
 			_:
-				if moth.dive > 0.0 and moth.dive < 0.95 and not dodged_dive and absf(to.x) < 5.0:
-					dodged_dive = true
-					Demo.steer(Vector3(-signf(to.x) if absf(to.x) > 0.1 else 1.0, 0, 0))
-					player.press("dodge")
-				elif moth.dive > 0.0 and moth.dive < 0.95:
-					pass # mid-roll: let it finish
-				elif absf(to.x) > 1.4:
+				# art16: the dive's 0.6 s telegraph is the cue (as for a player watching it). He swoops from where he
+				# hangs to where Teo stood (`_dive_target`) and hits within 1.8 m, so Teo steps 2.2 m past that point,
+				# away from him, and waits; pinned by the rubble or a wall, he rolls through under him just before the
+				# swoop instead (one contact check per dive, refused during the roll's i-frames).
+				if moth.dive > 0.0 and absf(to.x) < 5.0 and not dodged_dive:
+					var tx: float = moth._dive_target.x
+					var hx: float = moth.global_position.x - tx
+					var away := -signf(hx) if absf(hx) > 0.1 else (-signf(to.x) if absf(to.x) > 0.1 else 1.0)
+					var gap: float = (player.global_position.x - tx) * away
+					if _lane_room(player.global_position.x - bel.LANE.x, away) + maxf(gap, 0.0) < 2.4:
+						if player.state == Player.State.DODGE:
+							dodged_dive = true
+						elif moth.dive < 1.0:
+							Demo.steer(Vector3(-away, 0, 0))
+							player.press("dodge")
+						else:
+							Demo.stop()
+					elif gap < 2.2:
+						Demo.steer(Vector3(away, 0, 0))
+					else:
+						Demo.stop()
+				elif moth.dive > 0.0:
+					# rolled through: come back toward the landing point, but stay out of his reach until he is down
+					var back: float = moth._dive_target.x - player.global_position.x
+					if dodged_dive and player.state != Player.State.DODGE and absf(back) > 2.2:
+						Demo.steer(Vector3(signf(back), 0, 0))
+					else:
+						Demo.stop()
+				elif absf(to.x) > 1.9:
+					# art16: 1.9, not 1.4: landed on the lane he is a 1.2 m sphere at Teo's height, so Teo stops ~1.6 m
+					# from his centre and a 1.4 m bot never swung (light reach 2.1 m, +0.4 in the hit test)
 					Demo.steer(Vector3(to.x, 0, 0))
 				else:
 					Demo.stop()
@@ -256,3 +280,13 @@ func _glyph_threat(player: Player) -> int:
 			best_t = tt
 			best = int(gs.get("kind"))
 	return best
+
+## art16: free lane in front of Teo (x along the shaft lane, dir +-1) up to the rubble steps (x +-4.75..7.25, belfry.gd
+## LANE boxes) or the end walls (+-15), minus his half-width.
+func _lane_room(x: float, dir: float) -> float:
+	var best := 99.0
+	for e in [-15.0, -7.25, -4.75, 4.75, 7.25, 15.0]:
+		var d: float = (float(e) - x) * dir
+		if d > 0.05:
+			best = minf(best, d)
+	return best - 0.4
