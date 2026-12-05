@@ -122,7 +122,9 @@ func _process(_d: float) -> void:
 	if i >= shots.size():
 		if variants.is_empty():
 			if cur_dir != out_dir: # look.sh waits for wd_end.png (and retries without it)
-				get_viewport().get_texture().get_image().save_png("%s/wd_end.png" % out_dir)
+				var img := get_viewport().get_texture().get_image()
+				if img:
+					img.save_png("%s/wd_end.png" % out_dir)
 			get_tree().quit()
 			return
 		hub.queue_free()
