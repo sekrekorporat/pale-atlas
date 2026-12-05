@@ -877,7 +877,7 @@ static func near_layout() -> Dictionary:
 				top = minf(top, SIGHT_NEAR_H) # art23a: the sight lanes stay low (<= 0.30 m)
 			var ys := top / NEAR_H.y
 			out.append(Transform3D(Basis(Vector3.UP, rot).scaled(Vector3(ws, ys, ws)), Vector3(px, height(px, pz) - 0.02, pz)))
-			var ct := cover_tint(px, pz, rng)
+			var ct := _near_tint(px, pz, cover_tint(px, pz, rng))
 			var v := NEAR_LIFT * (0.94 + tv * 0.12)
 			cols.append(Color(ct.r * v, ct.g * v, ct.b * v, 1.0))
 		z += step
@@ -914,11 +914,29 @@ static func near_layout() -> Dictionary:
 			if in_sight_lane(px, pz):
 				top = minf(top, SIGHT_NEAR_H)
 			out.append(Transform3D(Basis(Vector3.UP, rot).scaled(Vector3(ws, top / NEAR_H.y, ws)), Vector3(px, height(px, pz) - 0.02, pz)))
-			var ct := cover_tint(px, pz, erng)
+			var ct := _near_tint(px, pz, cover_tint(px, pz, erng))
 			var v := NEAR_LIFT * (0.94 + tv * 0.12)
 			cols.append(Color(ct.r * v, ct.g * v, ct.b * v, 1.0))
 		z += estep
 	return {"near": out, "ncols": cols}
+
+## art23a A1.3 (spec 23 A1.3, "tuft grid"): each near tuft takes one of three tints by a position hash (no random stream
+## touched): olive NEAR_OLIVE, the drift tint it had (the "lime") x NEAR_LIME_V, or dry straw NEAR_STRAW; a second hash
+## gives the olive / straw ones a value spread like cover_tint()'s (0.88-1.08). The grid's jitter is already a whole
+## cell (x + randf() * step), >= the spec's 0.35 x the cell.
+const NEAR_OLIVE := Color(0.86, 0.9, 0.74)
+const NEAR_STRAW := Color(1.12, 1.02, 0.78)
+const NEAR_LIME_V := 0.9
+const NEAR_TINT_SPLIT := Vector2(0.34, 0.67)
+
+static func _near_tint(x: float, z: float, drift: Color) -> Color:
+	var h := _hash2(x * 1.31 + 7.0, z * 0.77 - 3.0)
+	var v := 0.88 + 0.2 * _hash2(x * 0.53 - 11.0, z * 1.91 + 5.0)
+	if h < NEAR_TINT_SPLIT.x:
+		return Color(NEAR_OLIVE.r * v, NEAR_OLIVE.g * v, NEAR_OLIVE.b * v, 1.0)
+	if h < NEAR_TINT_SPLIT.y:
+		return Color(drift.r * NEAR_LIME_V, drift.g * NEAR_LIME_V, drift.b * NEAR_LIME_V, 1.0)
+	return Color(NEAR_STRAW.r * v, NEAR_STRAW.g * v, NEAR_STRAW.b * v, 1.0)
 
 ## art22a A1.2: the dark-gap factor of the terrain mask's B channel at a spot (0 = untouched; col *= 1 - B * 0.55).
 static func gap_shade(x: float, z: float, g: Vector3) -> float:

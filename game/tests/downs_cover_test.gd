@@ -162,6 +162,19 @@ func _ready() -> void:
 	check("Downs sun %s vs hub sun %s: %.2f deg apart (<= 6)" % [str(sun.rotation_degrees), str(ThistlecombeSet.HUB_SUN_ROT), ang], ang <= 6.0)
 	var env := we.environment
 	check("Downs light: energy %.2f (1.3-1.6), ambient %.2f (0.60-0.70), lit saturation %.2f, fog %.4f / sky affect %.2f" % [sun.light_energy, env.ambient_light_energy if env else -1.0, env.adjustment_saturation if env else -1.0, env.fog_density if env else -1.0, env.fog_sky_affect if env else -1.0], env != null and sun.light_energy >= 1.3 and sun.light_energy <= 1.6 and env.ambient_light_energy >= 0.6 and env.ambient_light_energy <= 0.7)
+	# art23a A1.3: three tints on the near tufts (olive / drift x 0.9 / straw), each 20-50 % of them
+	var nclr: Array[Color] = lay["ncols"]
+	var n_ol := 0
+	var n_st2 := 0
+	for c in nclr:
+		var rb := c.r / maxf(c.b, 0.001)
+		if rb > 1.36:
+			n_st2 += 1   # straw 1.12 / 0.78 = 1.44
+		elif absf(rb - 0.86 / 0.74) < 0.01 and absf(c.g / maxf(c.b, 0.001) - 0.9 / 0.74) < 0.01:
+			n_ol += 1    # olive 0.86 / 0.74 = 1.16 (exact ratio)
+	var fo := float(n_ol) / maxf(nclr.size(), 1)
+	var fs := float(n_st2) / maxf(nclr.size(), 1)
+	check("near tufts in three tints (by colour; drift tints that sit on olive / straw count there): olive %.0f %%, straw %.0f %%, other %.0f %% (olive, straw 20-50 %%, other >= 10 %%)" % [fo * 100.0, fs * 100.0, (1.0 - fo - fs) * 100.0], fo >= 0.2 and fo <= 0.5 and fs >= 0.2 and fs <= 0.5 and 1.0 - fo - fs >= 0.1)
 	# the ground mask: dark gaps on grass only, solid dirt on the trodden line
 	var gq := SaltgrassSet.gap_shade(-8.0, 0.0, SaltgrassSet.ground_at(-8.0, 0.0))
 	var gr := SaltgrassSet.gap_shade(0.0, -3.0, SaltgrassSet.ground_at(0.0, -3.0))
