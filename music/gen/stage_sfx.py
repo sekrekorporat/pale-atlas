@@ -27,7 +27,7 @@ orb_fire_1..3 (0.18 s, art17b B3.4) a shot leaving the hand: a soft glassy pulse
 orb_pop_1..2  (0.12 s, art17b B3.4) a shot cut by the sword: a 3-9 kHz noise crack + a 1.8 kHz ping, 2 ms attack;
                  momentary max -17.8 target (-18.8 / -19.4 after the -3.2 dBTP trim): +0.6 / +0.1 LU over boss_full
                  on laptop speakers (spec 17: >= 0; -22 gave -2.6).
-  python3 -I stage_sfx.py <out_dir> rumble   -> only that file (names: area, rumble, unravel, orb_fire_1..3, orb_pop_1..2)
+  python3 -I stage_sfx.py <out_dir> rumble   -> only that file (names: area, rumble, unravel, orb_fire_1..3, orb_pop_1..4)
 Each file is Vorbis mono (44.1 kHz; unravel 22.05 kHz); the script trims until the decoded true peak is <= -3.2 dBTP.
 """
 import json
@@ -182,18 +182,35 @@ def make_unravel(seed=11):
     return fade(y, 0.01, 0.25)
 
 
+# art18b (MEVAL 17 sound package step 2): three DIFFERENT glassy pulses instead of one pulse +-5 % (attack
+# similarity 0.93 between the takes in round 17): partial pair per take, take 2 glides down 3 % in 60 ms, take 3
+# breathes twice (+40 ms, -16 dB); same ~3 ms attack, ~100 ms decay to -20 dB, 0.18 s.
+ORB_FIRE_PAIRS = {1: (900.0, 1.5), 2: (780.0, 1.68), 3: (1040.0, 1.33)}
+
+
 def make_orb_fire(take, seed=21):
     rng = np.random.default_rng(seed + take)
     n = int(0.18 * SR)
     t = np.arange(n) / SR
-    k = 1.0 + rng.uniform(-0.05, 0.05)
-    env = np.minimum(1, t / 0.004) * np.exp(-np.maximum(0, t - 0.004) / 0.12 * 3.0)
-    y = np.sin(2 * np.pi * 900 * k * t) + 0.6 * np.sin(2 * np.pi * 1350 * k * t + 0.7)
+    f0, ratio = ORB_FIRE_PAIRS[take]
+    tau = 0.1 / np.log(10.0)  # -20 dB at 100 ms
+    env = np.minimum(1, t / 0.003) * np.exp(-np.maximum(0, t - 0.003) / tau)
+    glide = 1.0 - 0.03 * np.minimum(t / 0.06, 1.0) * (1.0 if take == 2 else 0.0)
+    ph = 2 * np.pi * np.cumsum(f0 * glide) / SR
+    y = np.sin(ph) + 0.6 * np.sin(ph * ratio + 0.7)
     y = y / (np.max(np.abs(y)) + 1e-12) * env
     br = band(n, 2000, 6000, rng)
-    br = br / (np.max(np.abs(br)) + 1e-12) * np.minimum(1, t / 0.004) * np.exp(-t / 0.05)
+    benv = np.minimum(1, t / 0.003) * np.exp(-t / 0.05)
+    if take == 3:  # a second breath 40 ms later, 16 dB under the first
+        t2 = np.maximum(0, t - 0.04)
+        benv = benv + (t >= 0.04) * np.minimum(1, t2 / 0.003) * np.exp(-t2 / 0.05) * 10 ** (-16 / 20)
+    br = br / (np.max(np.abs(br)) + 1e-12) * benv
     y = y + br * 10 ** (-12 / 20)
     return fade(y, 0.001, 0.03)
+
+
+# takes 1-2 (round 17): crack 3-9 kHz, ping 1.8 kHz; takes 3-4 (art18b): crack 2.5-7 kHz, ping 1.5 / 2.1 kHz
+ORB_POP = {1: (3000, 9000, 1800.0), 2: (3000, 9000, 1800.0), 3: (2500, 7000, 1500.0), 4: (2500, 7000, 2100.0)}
 
 
 def make_orb_pop(take, seed=41):
@@ -201,9 +218,10 @@ def make_orb_pop(take, seed=41):
     n = int(0.12 * SR)
     t = np.arange(n) / SR
     att = np.minimum(1, t / 0.002)
-    cr = band(n, 3000, 9000, rng)
+    lo, hi, fp = ORB_POP[take]
+    cr = band(n, lo, hi, rng)
     cr = cr / (np.max(np.abs(cr)) + 1e-12) * att * np.exp(-t / (0.018 + 0.006 * take))
-    f = 1800 * (1.0 + rng.uniform(-0.04, 0.04))
+    f = fp * (1.0 + rng.uniform(-0.04, 0.04))
     ping = np.sin(2 * np.pi * f * t) * att * np.exp(-t / 0.035)
     y = cr + 0.7 * ping
     return fade(y, 0.0005, 0.03)
@@ -267,7 +285,7 @@ def main():
             ('rumble', make_rumble(), -14.0, 4, -2.0, SR),
             ('unravel', make_unravel(), -18.0, 2, None, 22050)]
     jobs += [(f'orb_fire_{k}', make_orb_fire(k), -23.5, 3, None, SR) for k in (1, 2, 3)]
-    jobs += [(f'orb_pop_{k}', make_orb_pop(k), -17.8, 3, None, SR) for k in (1, 2)]
+    jobs += [(f'orb_pop_{k}', make_orb_pop(k), -17.8, 3, None, SR) for k in (1, 2, 3, 4)]
     only = set(sys.argv[2:])
     for name, y, target, q, pmax, sr in jobs:
         if only and name not in only:

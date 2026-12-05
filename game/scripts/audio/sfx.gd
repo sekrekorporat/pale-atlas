@@ -55,7 +55,7 @@ const SOUNDS := {
 	# art17b (spec 17 B3.4): shot sounds, synthesised (stage_sfx.py): orb_fire once per volley (-30 LUFS momentary
 	# max, heard not loud), orb_pop when the sword cuts a shot (-22); glyph_shot.gd calls them guarded with has_sound
 	"orb_fire": ["orb_fire_1.ogg", "orb_fire_2.ogg", "orb_fire_3.ogg"],
-	"orb_pop": ["orb_pop_1.ogg", "orb_pop_2.ogg"],
+	"orb_pop": ["orb_pop_1.ogg", "orb_pop_2.ogg", "orb_pop_3.ogg", "orb_pop_4.ogg"], # art18b: 3-4 crack 2.5-7 kHz, ping 1.5 / 2.1 kHz
 }
 ## Per-id trim in dB on top of the file's own level (files are mastered: swings -26, steps -30 (art15b), hits/hurt/
 ## flare/burn -20 LUFS short-term max; art15b hits/hurt -12 LUFS momentary max at <= -2 dBTP; art16b stone steps

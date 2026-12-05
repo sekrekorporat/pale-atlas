@@ -67,7 +67,7 @@
   **CC BY 3.0** (https://creativecommons.org/licenses/by/3.0/), https://opengameart.org/content/water-step-splashes-yo-frankie —
   the wading steps in the flooded Belfry, `game/audio/sfx/step_wade_1/2/3/4.ogg` (round 17): four cuts, high-passed, levelled,
   limited (`music/gen/build_steps.py wade`).
-- Shot sounds `orb_fire_1/2/3.ogg` (a Smudge's volley) and `orb_pop_1/2.ogg` (the sword cutting a shot): synthesised for this
+- Shot sounds `orb_fire_1/2/3.ogg` (a Smudge's volley) and `orb_pop_1/2/3/4.ogg` (the sword cutting a shot): synthesised for this
   game by `music/gen/stage_sfx.py` (our own code, no samples; rounds 17–18).
   The short noise "dust" layer in the hits and hurts is our own (band-passed noise, `build_hits.py`).
 - Sword swings and the dodge roll (art loop 14, `game/audio/sfx/swing_light_1.ogg`, `swing_light_2.ogg`, `swing_heavy.ogg`,

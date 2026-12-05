@@ -121,7 +121,8 @@ func run() -> void:
 			check(absf(st.get_length() - want) < 0.1, "stage sound %s lasts %.2f s (%.2f)" % [sid, want, st.get_length()])
 	# art16b (spec 16 B4, QA15-11): wading steps in the flooded nave, read through guards
 	check(sfx.available("step_wade").size() == 4, "all 4 wading step files load (%s)" % [sfx.available("step_wade")])
-	check(sfx.available("orb_fire").size() == 3 and sfx.available("orb_pop").size() == 2, "art17b: shot sounds load (orb_fire x3, orb_pop x2)")
+	check(sfx.available("orb_fire").size() == 3 and sfx.available("orb_pop").size() == 4, "art17b/18b: shot sounds load (orb_fire x3, orb_pop x4)")
+	check(sfx.available("swing_light").size() == 3 and sfx.available("swing_heavy").size() == 1, "art18b: swings load (light x3 with the swish layer, heavy x1)")
 	var gs := GDScript.new()
 	gs.source_code = "extends Node3D\nconst WET_RECT := Rect2(-8, -20, 22, 22)\nvar dry := false\nfunc is_drained() -> bool:\n\treturn dry\n"
 	gs.reload()
