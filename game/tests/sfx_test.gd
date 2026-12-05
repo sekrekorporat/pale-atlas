@@ -110,6 +110,15 @@ func run() -> void:
 	var cache_now: Dictionary = sfx._streams.duplicate()
 	sfx._streams.clear()
 	check(sfx.available("step_stone").size() == 4, "all 4 stone step files load (%s)" % [sfx.available("step_stone")])
+	# art16b (spec 16 B4): the three stage sounds MAIN calls guarded with has_sound
+	for sid in ["area", "rumble", "unravel"]:
+		var st: AudioStream = null
+		if sfx.has_sound(sid):
+			st = sfx.stream(sfx.available(sid)[0])
+		check(st != null, "stage sound %s loads" % sid)
+		if st != null:
+			var want: float = {"area": 1.1, "rumble": 0.8, "unravel": 2.5}[sid]
+			check(absf(st.get_length() - want) < 0.1, "stage sound %s lasts %.2f s (%.2f)" % [sid, want, st.get_length()])
 	sfx._streams = cache_now
 	# 6: the real game
 	sfx.requested.connect(func(id: String): heard.append(id))

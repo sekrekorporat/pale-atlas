@@ -61,6 +61,8 @@
   `roll_cloth.ogg`): our own,
   synthesised from filtered noise by `music/gen/whoosh.py` (no samples, no model). The burn-away of a defeated
   Pale-born (art loop 15, `game/audio/sfx/burn_away.ogg`): our own, filtered noise and crackle by `music/gen/burn_away.py`.
+  The stage sounds (art loop 16, `game/audio/sfx/area.ogg`, `rumble.ogg`, `unravel.ogg`: area-card chime, deck collapse,
+  the Cantor's end): synthesised for this game by `music/gen/stage_sfx.py` (additive bells, filtered noise, plucked threads; no samples, no model).
 - External assets (add each one here: what, author, URL, licence; CC0, CC-BY or our own; each one also goes into the in-game credits, `game/scripts/ui/title_screen.gd` CREDITS_TEXT):
   - **Universal Base Characters [Standard]** by Quaternius, https://quaternius.com/packs/universalbasecharacters.html
     (download: https://quaternius.itch.io/universal-base-characters), licence **CC0 1.0**. Used: male and female base bodies

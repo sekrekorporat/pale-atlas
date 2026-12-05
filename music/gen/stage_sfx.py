@@ -1,0 +1,213 @@
+"""stage_sfx: three stage sounds for round 16 (art loop 16, side b). Our own synthesis, no samples, no model.
+
+  python3 -I stage_sfx.py <out_dir>      -> <out_dir>/area.ogg, rumble.ogg, unravel.ogg + one JSON line each
+
+area    (1.1 s)  one soft two-note chime for the area card: two struck notes 0.2 s apart (A5 then E6), each a
+                 small additive bell (partials 1, 2.0, 3.0, 4.07 with faster decay up the series, 12 ms sin^2 attack),
+                 a touch of 2.2 kHz air; peak-normalised so the decoded file sits at <= -9.5 dBFS (no limiter).
+rumble  (0.8 s)  low stone for the deck collapse: 25-180 Hz noise swelling in 60 ms and dying away, with a slow
+                 grinding flutter, five stone knocks (90-260 Hz, 40-90 ms decays) and a little gravel (1-3 kHz
+                 grains); build_hits' saturation + limiter to a momentary-max target.
+unravel (2.5 s)  paper and thread pulling apart, rising, for the Cantor's end: a paper-fibre layer of short
+                 band-noise grains whose density and centre frequency rise over the clip (0.9 -> 4.5 kHz), a
+                 soft tearing hiss under it, and thread snaps (short Karplus-Strong plucks, pitch rising
+                 300 -> 1400 Hz); low-passed at 9 kHz, limiter to a momentary-max target, 0.25 s fade, Vorbis q2
+                 at 22.05 kHz (44.1 kHz q3 was 27 KB, q1 23 KB; the budget is 20 KB).
+Each file is Vorbis mono (44.1 kHz; unravel 22.05 kHz); the script trims until the decoded true peak is <= -3.2 dBTP.
+"""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+
+import numpy as np
+import soundfile as sf
+from scipy.signal import butter, sosfilt
+
+sys.path.insert(0, __file__.rsplit('/', 1)[0])
+import build_hits as bh  # noqa: E402
+
+SR = bh.SR
+TP_MAX = -3.2
+
+
+def band(n, lo, hi, rng, order=2):
+    sos = butter(order, [lo, hi], btype='band', fs=SR, output='sos')
+    return sosfilt(sos, rng.standard_normal(n))
+
+
+def lowp(y, f, order=2):
+    return sosfilt(butter(order, f, btype='low', fs=SR, output='sos'), y)
+
+
+def highp(y, f, order=2):
+    return sosfilt(butter(order, f, btype='high', fs=SR, output='sos'), y)
+
+
+def fade(y, fi, fo):
+    a, b = int(fi * SR), int(fo * SR)
+    if a:
+        y[:a] *= np.linspace(0, 1, a)
+    if b:
+        y[-b:] *= np.cos(np.linspace(0, np.pi / 2, b)) ** 2
+    return y
+
+
+def chime_note(f0, n, rng):
+    t = np.arange(n) / SR
+    y = np.zeros(n)
+    for k, (r, a, tau) in enumerate([(1.0, 1.0, 0.55), (2.0, 0.42, 0.30), (3.0, 0.20, 0.17), (4.07, 0.12, 0.09)]):
+        y += a * np.exp(-t / tau) * np.sin(2 * np.pi * f0 * r * t)
+    att = int(0.012 * SR)   # soft mallet: a 4 ms ramp left a broadband click in the spectrogram
+    y[:att] *= np.sin(np.linspace(0, np.pi / 2, att)) ** 2
+    return y
+
+
+def make_area(seed=3):
+    rng = np.random.default_rng(seed)
+    n = int(1.1 * SR)
+    y = np.zeros(n)
+    y += 0.8 * chime_note(880.0, n, rng)
+    s = int(0.2 * SR)
+    y[s:] += 0.75 * chime_note(1318.5, n - s, rng)
+    air = band(n, 1800, 2600, rng) * np.exp(-np.arange(n) / SR / 0.12)
+    y += 0.02 * air / (np.max(np.abs(air)) + 1e-12)
+    y = highp(y, 200)
+    return fade(y, 0.0, 0.15)
+
+
+def make_rumble(seed=5):
+    rng = np.random.default_rng(seed)
+    n = int(0.8 * SR)
+    t = np.arange(n) / SR
+    env = np.minimum(1, t / 0.06) * np.exp(-np.maximum(0, t - 0.06) / 0.28)
+    flutter = 0.7 + 0.3 * lowp(rng.standard_normal(n), 14)
+    flutter /= np.max(np.abs(flutter)) + 1e-12
+    body = band(n, 25, 180, rng) * env * (0.6 + 0.4 * flutter)
+    body /= np.max(np.abs(body)) + 1e-12
+    knocks = np.zeros(n)
+    for tc, f, tau, a in [(0.0, 120, 0.09, 1.0), (0.09, 90, 0.07, 0.8), (0.21, 200, 0.05, 0.6),
+                          (0.34, 150, 0.06, 0.55), (0.48, 260, 0.04, 0.35)]:
+        i = int(tc * SR)
+        L = n - i
+        tt = np.arange(L) / SR
+        k = np.sin(2 * np.pi * f * tt * (1 - 0.15 * tt)) * np.exp(-tt / tau)
+        k += 0.5 * band(L, f, 3 * f, rng) / 3.0 * np.exp(-tt / (tau * 0.5))
+        knocks[i:] += a * k
+    knocks /= np.max(np.abs(knocks)) + 1e-12
+    gravel = np.zeros(n)
+    for tc in np.sort(rng.uniform(0.03, 0.6, 18)):
+        L = int(rng.uniform(0.004, 0.01) * SR)
+        g = band(L + 256, 1000, 3000, rng)[256:] * np.hanning(L)
+        g /= np.max(np.abs(g)) + 1e-12
+        i = int(tc * SR)
+        gravel[i:i + L] += rng.uniform(0.2, 0.6) * np.exp(-tc / 0.3) * g[: n - i]
+    y = 1.0 * body + 0.8 * knocks + 0.12 * gravel
+    y = highp(y, 22)
+    return fade(y, 0.002, 0.12)
+
+
+def ks_pluck(f, L, rng, decay=0.996):
+    p = max(2, int(SR / f))
+    buf = rng.uniform(-1, 1, p)
+    out = np.empty(L)
+    for i in range(L):
+        v = buf[i % p]
+        out[i] = v
+        buf[i % p] = decay * 0.5 * (v + buf[(i + 1) % p])
+    return out
+
+
+def make_unravel(seed=11):
+    rng = np.random.default_rng(seed)
+    dur = 2.5
+    n = int(dur * SR)
+    t = np.arange(n) / SR
+    rise = (t / dur) ** 1.5
+    # paper fibres: grains whose rate and centre rise
+    fib = np.zeros(n)
+    tc = 0.02
+    while tc < dur - 0.06:
+        u = tc / dur
+        rate = 18 + 160 * u ** 1.6             # grains per second
+        fc = 900 + 3600 * u
+        L = int(rng.uniform(0.003, 0.009) * SR)
+        g = band(L + 256, fc * 0.6, min(fc * 1.6, 16000), rng)[256:] * np.hanning(L)
+        g /= np.max(np.abs(g)) + 1e-12
+        i = int(tc * SR)
+        fib[i:i + L] += rng.uniform(0.3, 1.0) * (0.35 + 0.65 * u) * g[: n - i]
+        tc += rng.exponential(1.0 / rate)
+    fib /= np.max(np.abs(fib)) + 1e-12
+    # tearing hiss: band noise, centre rising, amplitude flutter
+    hiss = np.zeros(n)
+    seg = int(0.05 * SR)
+    for i in range(0, n, seg):
+        u = i / n
+        lo, hi = 700 + 2500 * u, 2500 + 6000 * u
+        hiss[i:i + seg] = band(seg + 512, lo, hi, rng)[512:][: n - i]
+    fl = 0.5 + 0.5 * np.abs(lowp(rng.standard_normal(n), 30))
+    fl /= np.max(fl) + 1e-12
+    hiss = hiss * fl * (0.15 + 0.85 * rise)
+    hiss /= np.max(np.abs(hiss)) + 1e-12
+    # thread snaps
+    snaps = np.zeros(n)
+    times = [0.18, 0.47, 0.71, 0.92, 1.1, 1.26, 1.41, 1.55, 1.68, 1.8, 1.93, 2.05, 2.2]
+    for k, tc in enumerate(times):
+        u = tc / dur
+        f = 300 * (1400 / 300) ** u * rng.uniform(0.94, 1.06)
+        L = int(0.22 * SR)
+        s = ks_pluck(f, L, rng, decay=0.993) * np.exp(-np.arange(L) / SR / 0.06)
+        s = highp(s, 250)
+        s /= np.max(np.abs(s)) + 1e-12
+        i = int(tc * SR)
+        snaps[i:i + L] += rng.uniform(0.5, 0.9) * s[: n - i]
+    y = 0.7 * fib + 0.55 * hiss + 0.4 * snaps
+    y = lowp(highp(y, 300), 9000, 4)   # nothing above 9 kHz: keeps the file under 20 KB
+    return fade(y, 0.01, 0.25)
+
+
+def enc(y, out, q, sr=SR):
+    with tempfile.TemporaryDirectory() as td:
+        w = f'{td}/x.wav'
+        sf.write(w, np.clip(y, -1, 1), SR, subtype='PCM_24')
+        subprocess.run(['ffmpeg', '-loglevel', 'error', '-y', '-i', w, '-ac', '1', '-ar', str(sr), '-c:a', 'libvorbis',
+                        '-q:a', str(q), out], check=True)
+
+
+def finish(y, out, q, peak_max=None, sr=SR):
+    """Encode, then trim until the decoded true peak (and sample peak, if asked) are under their ceilings."""
+    for _ in range(4):
+        enc(y, out, q, sr)
+        d = bh.decode(out)
+        tp = bh.true_peak_db(d)
+        pk = 20 * np.log10(np.max(np.abs(d)) + 1e-12)
+        over = max(tp - TP_MAX, (pk - peak_max) if peak_max is not None else -99)
+        if over <= 0:
+            break
+        y = y * 10 ** (-(over + 0.15) / 20)
+    return d, tp, pk
+
+
+def main():
+    od = sys.argv[1]
+    os.makedirs(od, exist_ok=True)
+    # area: no limiter, plain gain to -10 dBFS sample peak before encoding
+    a = make_area()
+    a = a / (np.max(np.abs(a)) + 1e-12) * 10 ** (-10.0 / 20)
+    jobs = [('area', a, None, 4, -9.5, SR),
+            ('rumble', make_rumble(), -14.0, 4, None, SR),
+            ('unravel', make_unravel(), -18.0, 2, None, 22050)]
+    for name, y, target, q, pmax, sr in jobs:
+        gr = 0.0
+        if target is not None:
+            y, _, gr = bh.level(y, target, 1.2)
+        out = f'{od}/{name}.ogg'
+        d, tp, pk = finish(y, out, q, pmax, sr)
+        print(json.dumps({'file': out, 'dur_s': round(len(d) / SR, 3), 'bytes': os.path.getsize(out),
+                          'm_max': round(bh.mom_max(d), 2), 'limiter_gr_db': gr, 'tp_db': round(tp, 2),
+                          'peak_dbfs': round(pk, 2)}))
+
+
+if __name__ == '__main__':
+    main()

@@ -43,6 +43,11 @@ const SOUNDS := {
 	# round-15 Step Indoors body at -9 dB (music/gen/build_steps.py stone); round 15's three were one thud cut three ways
 	"step_stone": ["step_stone_1.ogg", "step_stone_2.ogg", "step_stone_3.ogg", "step_stone_4.ogg"],
 	"step_grass": ["step_grass_1.ogg", "step_grass_2.ogg", "step_grass_3.ogg", "step_grass_4.ogg"],
+	# art16b (spec 16 B4): stage sounds, synthesised for this game (music/gen/stage_sfx.py); MAIN calls them guarded
+	# with has_sound: the area-card chime (peak -10 dBFS), the deck collapse, the Cantor's end (2.5 s, rising)
+	"area": ["area.ogg"],
+	"rumble": ["rumble.ogg"],
+	"unravel": ["unravel.ogg"],
 }
 ## Per-id trim in dB on top of the file's own level (files are mastered: swings -26, steps -30 (art15b), hits/hurt/
 ## flare/burn -20 LUFS short-term max; art15b hits/hurt -12 LUFS momentary max at <= -2 dBTP; art16b stone steps
