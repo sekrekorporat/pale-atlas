@@ -119,6 +119,33 @@ func run() -> void:
 		if st != null:
 			var want: float = {"area": 1.1, "rumble": 0.8, "unravel": 2.5}[sid]
 			check(absf(st.get_length() - want) < 0.1, "stage sound %s lasts %.2f s (%.2f)" % [sid, want, st.get_length()])
+	# art16b (spec 16 B4, QA15-11): wading steps in the flooded nave, read through guards
+	check(sfx.available("step_wade").size() == 4, "all 4 wading step files load (%s)" % [sfx.available("step_wade")])
+	var gs := GDScript.new()
+	gs.source_code = "extends Node3D\nconst WET_RECT := Rect2(-8, -20, 22, 22)\nvar dry := false\nfunc is_drained() -> bool:\n\treturn dry\n"
+	gs.reload()
+	var nave := Node3D.new()
+	nave.set_script(gs)
+	check(sfx.wading_at(nave, Vector3(3, 0.0, -9)), "wading: flooded nave floor")
+	check(not sfx.wading_at(nave, Vector3(3, -14.0, -9)), "not wading: the shaft below the nave")
+	check(not sfx.wading_at(nave, Vector3(20, 0.0, -9)), "not wading: outside the wet rect")
+	nave.set("dry", true)
+	check(not sfx.wading_at(nave, Vector3(3, 0.0, -9)), "not wading: drained")
+	var plain := Node3D.new()
+	check(not sfx.wading_at(plain, Vector3(3, 0.0, -9)), "not wading: a scene without is_drained")
+	check(not sfx.wading_at(null, Vector3.ZERO), "not wading: no scene")
+	nave.free()
+	plain.free()
+	# the real Belfry keeps what wading() reads: a child of the scene root with is_drained() and WET_RECT
+	var bel: Node = load("res://scenes/belfry.tscn").instantiate()
+	var found: Node = null
+	for n in [bel] + bel.get_children():
+		if n.has_method("is_drained"):
+			found = n
+			break
+	check(found != null and found.get_script().get_script_constant_map().get("WET_RECT") is Rect2,
+		"belfry.tscn: a root/child node with is_drained() and WET_RECT (%s)" % [found.name if found else "none"])
+	bel.free()
 	sfx._streams = cache_now
 	# 6: the real game
 	sfx.requested.connect(func(id: String): heard.append(id))

@@ -43,6 +43,9 @@ const SOUNDS := {
 	# round-15 Step Indoors body at -9 dB (music/gen/build_steps.py stone); round 15's three were one thud cut three ways
 	"step_stone": ["step_stone_1.ogg", "step_stone_2.ogg", "step_stone_3.ogg", "step_stone_4.ogg"],
 	"step_grass": ["step_grass_1.ogg", "step_grass_2.ogg", "step_grass_3.ogg", "step_grass_4.ogg"],
+	# art16b (spec 16 B4, QA15-11): wading in the flooded Belfry nave = the grass steps low-passed at 1.2 kHz, 4 dB under
+	# them (music/gen/build_steps.py wade); step_id picks them while wading()
+	"step_wade": ["step_wade_1.ogg", "step_wade_2.ogg", "step_wade_3.ogg", "step_wade_4.ogg"],
 	# art16b (spec 16 B4): stage sounds, synthesised for this game (music/gen/stage_sfx.py); MAIN calls them guarded
 	# with has_sound: the area-card chime (peak -10 dBFS), the deck collapse, the Cantor's end (2.5 s, rising)
 	"area": ["area.ogg"],
@@ -73,6 +76,7 @@ var _busy_until: Array[float] = []
 var _audio := true
 var _clock := 0.0
 var _player: Node = null
+var _wet_scene: Node = null    # the Belfry script node, found once per scene (wading)
 var _p := {}                    # last polled player state
 var _step_t := 0.0
 var _hooked := {}               # instance ids already connected
@@ -270,8 +274,39 @@ func _poll_player(pl: Node, delta: float) -> void:
 		_step_t = gap * 0.6 # the first step lands soon after he starts moving
 
 
-## Footstep surface: grass on the Downs, stone in the village and the Belfry.
+## Footstep surface: grass on the Downs, stone in the village and the Belfry, wading in the flooded nave (art16b).
 func step_id() -> String:
 	var amb = get_node_or_null("/root/Ambience")
 	var area := str(amb.area) if amb != null else ""
-	return "step_grass" if area == "downs" else "step_stone"
+	if area == "downs":
+		return "step_grass"
+	if wading() and has_sound("step_wade"):
+		return "step_wade"
+	return "step_stone"
+
+
+## art16b (QA15-11): true while Teo walks the flooded nave: the Belfry script (on the scene root or one of its
+## children: belfry.tscn keeps it on the child "Belfry") is not drained yet and he stands inside its WET_RECT at floor
+## height. Read through guards (has_method / the script's constants), no edit in belfry.gd.
+func wading() -> bool:
+	if not (is_instance_valid(_player) and _player is Node3D):
+		return false
+	var root := get_tree().current_scene
+	if root == null:
+		return false
+	if not is_instance_valid(_wet_scene) or not root.is_ancestor_of(_wet_scene):
+		_wet_scene = null
+		for n in [root] + root.get_children():
+			if n.has_method("is_drained"):
+				_wet_scene = n
+				break
+	return wading_at(_wet_scene, (_player as Node3D).global_position)
+
+
+func wading_at(sc: Node, p: Vector3) -> bool:
+	if sc == null or not sc.has_method("is_drained") or bool(sc.is_drained()) or sc.get_script() == null:
+		return false
+	var r = (sc.get_script() as Script).get_script_constant_map().get("WET_RECT")
+	if not (r is Rect2):
+		return false
+	return (r as Rect2).has_point(Vector2(p.x, p.z)) and p.y > -1.0 and p.y < 1.5

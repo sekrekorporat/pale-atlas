@@ -50,7 +50,8 @@
   - "Hit 2 (Gravity Sound).wav", https://commons.wikimedia.org/wiki/File:Hit_2_(Gravity_Sound).wav — trimmed and layered into `hurt_teo_1/2/3.ogg`.
   - "Punch Flesh (Gravity Sound).mp3", https://commons.wikimedia.org/wiki/File:Punch_Flesh_(Gravity_Sound).mp3 — trimmed and layered into `hurt_teo_1/2/3.ogg`.
   - "Walking on grass (Gravity Sound).wav", https://commons.wikimedia.org/wiki/File:Walking_on_grass_(Gravity_Sound).wav — three single steps cut,
-    high-passed and levelled: `step_grass_2/3/4.ogg`.
+    high-passed and levelled: `step_grass_2/3/4.ogg`; since round 16 also low-passed at 1.2 kHz into the wading steps
+    `step_wade_2/3/4.ogg` (`step_wade_1.ogg` is `step_grass_1.ogg`, the Stability AI take above, low-passed the same way).
   - "Step Indoors (Gravity Sound).mp3", https://commons.wikimedia.org/wiki/File:Step_Indoors_(Gravity_Sound).mp3 — cut three ways, high-passed,
     high shelf +4…+9 dB at 2 kHz, levelled (round 15); since round 16 the body layer under the stone steps
     (`step_stone_1..4.ogg`, at -9 / -10 dB under the "Walking in sandals" click).

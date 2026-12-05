@@ -213,7 +213,35 @@ def build_stone(out_dir):
                               's': round(len(_dec48(o)) / SR_STONE, 3), 'kb': round(os.path.getsize(o) / 1024, 1)}), flush=True)
 
 
+def _m_max(path, af=''):
+    """EBU momentary max (LUFS) of a file + 3 s of silence, optionally through a filter chain first."""
+    import re
+    chain = (af + ',' if af else '') + 'apad=pad_dur=3,ebur128'
+    e = subprocess.run(['ffmpeg', '-nostats', '-i', path, '-af', chain, '-f', 'null', '-'],
+                       capture_output=True, text=True).stderr
+    body = e[:e.rfind('Summary:')]
+    mv = [float(v) for v in re.findall(r' M:\s*(-?[\d.]+)', body) if float(v) > -120]
+    return max(mv)
+
+
+def build_wade(sfx_dir):
+    """art16b (spec 16 B4, QA15-11): wading steps for the flooded Belfry nave = the four grass steps low-passed at
+    1.2 kHz (two 2-pole passes), each set 4 dB under its own grass step's momentary max (the low-pass alone took
+    10-16 dB away, which would leave them inaudible under the belfry bed), Vorbis q4 mono: step_wade_1..4.ogg."""
+    import json as _json
+    lp = 'lowpass=f=1200,lowpass=f=1200'
+    for k in (1, 2, 3, 4):
+        src, out = f'{sfx_dir}/step_grass_{k}.ogg', f'{sfx_dir}/step_wade_{k}.ogg'
+        g = (_m_max(src) - 4.0) - _m_max(src, lp)
+        subprocess.run(['ffmpeg', '-loglevel', 'error', '-y', '-i', src, '-af', f'{lp},volume={g:.2f}dB', '-ac', '1',
+                        '-c:a', 'libvorbis', '-q:a', '4', out], check=True)
+        print(_json.dumps({'file': out, 'gain_db': round(g, 2), 'bytes': os.path.getsize(out)}))
+
+
 def main():
+    if sys.argv[1] == 'wade':
+        build_wade(sys.argv[2])
+        return
     if sys.argv[1] == 'build':
         build(sys.argv[2], sys.argv[3:] or list(STEPS))
     elif sys.argv[1] == 'stone':
