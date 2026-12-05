@@ -383,7 +383,9 @@ func _process(delta: float) -> void:
 			health.invulnerable = true
 			_guard_said = false
 	_pose(delta)
-	_blink -= delta
+	# QA16-02: the blink timer ran down during the reveal's eyes_held, so the first frame after it fired a blink at
+	# once (a random eye at 0.8 on the release frame: stage_test "eyes open after the reveal" failed 3 of 4 runs).
+	_blink = maxf(_blink, 0.5) if eyes_held else _blink - delta
 	if _blink <= 0.0 and eyes_shut < EYES and not eyes_held:
 		_blink = 0.5
 		var idx := randi() % EYES
