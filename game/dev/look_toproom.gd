@@ -13,7 +13,7 @@ var perf := {}
 const FOCI := {"south": Vector3(0, 0.9, -1.35), "mid": Vector3(0, 0.9, -5.0), "north": Vector3(0, 0.9, -14.0), "vestry": Vector3(8.0, 0.9, -9.0)}
 ## every key of the first entry must be a TopRoom tuning static; later entries change some of them
 const VARIANTS := [
-	{"name": "base", "SUN_TOP": 0.35, "POOL_HI": 1.5, "POOL_LO": 0.45, "FRAME_TONE": Color(0.165, 0.165, 0.175), "WATERLINE_TOP": 0.07, "THRESHOLD_A": 0.16, "THRESHOLD_N": 0.16},
+	{"name": "base", "SUN_TOP": 0.2, "POOL_HI": 1.8, "POOL_LO": 0.45, "FRAME_TONE": Color(0.165, 0.165, 0.175), "WATERLINE_TOP": 0.07, "THRESHOLD_A": 0.16, "THRESHOLD_N": 0.16},
 	{"name": "sun20hi18", "SUN_TOP": 0.2, "POOL_HI": 1.8},
 	{"name": "sun25hi17", "SUN_TOP": 0.25, "POOL_HI": 1.7},
 	{"name": "lo38", "POOL_LO": 0.38},

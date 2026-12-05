@@ -16,14 +16,14 @@ const FADE := 0.6
 static var FRAME_TONE := Color(0.165, 0.165, 0.175) # looks 11:40/11:46: 0.16 + EDGE 0.45 -> margins 0.107; 0.19 + EDGE 0.25 -> 0.151 but the floor's edge step fell to +0.047
 ## A2 (tuned on look_toproom frames, see iter_17/side_a.md). Static vars, not consts, so dev/look_toproom.gd can try
 ## variants in one render; the game never changes them.
-static var SUN_TOP := 0.35
+static var SUN_TOP := 0.2 # look 12:10 (no top_fill since MAIN P1): 0.35 + gain 1.5 -> centre 0.474; 0.2 + gain 1.8 -> PASS (tr_var_sun20hi18)
 static var AMBIENT_TOP := 0.5
 const POOL_LIGHTS := [Vector3(0, 6.0, -3.0), Vector3(0, 6.0, -9.0), Vector3(0, 6.0, -15.0), Vector3(11.0, 5.0, -9.0)]
 static var POOL_ENERGY := 1.6
 const POOL_RANGE := 9.0
 const POOL_COLOR := Color(1.0, 0.94, 0.84)
 static var POOL_LO := 0.45
-static var POOL_HI := 1.5 # painted gain on the centre line (look 11:40: lights + sun alone gave 0.40 there; 1.8 -> 0.66, 1.5 -> 0.575)
+static var POOL_HI := 1.8 # painted gain on the centre line (look 12:10 with sun 0.2, tr_var_sun20hi18; 1.5 at sun 0.35 gave 0.474 once MAIN dropped top_fill)
 static var POOL_HI_DRY := 1.0 # the stone's own gain over POOL_HI (look 11:46 at 1.8: drained centre 0.564, flooded - drained +0.056)
 const POOL_WZ := 1.5 # the end walls darken only their last 1.5 m: the pool runs down the hall
 static var FOLLOW_ENERGY := 1.2
