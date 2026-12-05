@@ -1580,7 +1580,7 @@ const DOOR_LIGHT_POS := Vector3(6.0, -11.6, -34.0)
 ## art20 P6 (eval 19: light on the step 1.25x the lane floor, want >= 1.4x): a spot straight down on the east step in
 ## front of the doorway, faded in with the door; it reaches neither the lane floor at x 0 nor the wall 3 m west.
 const STEP_LIGHT_POS := Vector3(6.0, -10.3, -33.4)
-const STEP_LIGHT_ENERGY := 1.6
+const STEP_LIGHT_ENERGY := 4.0   # 1.6 read 1.27x on look_wayout (20:55): the pool was too small and too faint
 ## art20 P6 (eval 19: the floor in the south door's corners read 0.219, want 0.25-0.50): daylight from the door itself.
 const DOOR_DAY_LIGHT_POS := Vector3(0.0, 1.3, 1.8)
 const DOOR_DAY_LIGHT_ENERGY := 0.9
@@ -1737,8 +1737,8 @@ func _build_back_wall() -> void:
 	_step_light = SpotLight3D.new()
 	_step_light.name = "StepLight"
 	_step_light.light_color = DOOR_LIGHT_COLOR
-	_step_light.spot_range = 4.0
-	_step_light.spot_angle = 38.0
+	_step_light.spot_range = 5.0   # 2.5 m above the step top (-12.8): less falloff at the step than with 4.0
+	_step_light.spot_angle = 45.0   # the pool covers the whole step top in front of the doorway (x 5.2...6.8)
 	_step_light.light_energy = 0.0
 	_step_light.shadow_enabled = false
 	_step_light.position = STEP_LIGHT_POS
