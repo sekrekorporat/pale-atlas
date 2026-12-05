@@ -70,7 +70,7 @@ AMBIENCE, STINGERS AND SOUND EFFECTS
 Generated with Stable Audio Open Small by Stability AI
 Stability AI Community License — Powered by Stability AI
 Sound effects: Gravity Sound (CC BY 4.0)
-Water steps: Yo Frankie! (Blender Foundation, CC BY 3.0)
+Water steps and landings: Yo Frankie! (Blender Foundation, CC BY 3.0)
 Sword swings, the dodge roll, the burn-away and the stage sounds: synthesised for this game
 Shot sounds: synthesised for this game · swish layer of the swings: Gravity Sound
 

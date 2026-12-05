@@ -14,6 +14,9 @@ Sources (outside git): one SAO Small take from round 14 (loop/iter_14/side_b_wor
 License), "Walking on grass (Gravity Sound).wav" and "Step Indoors (Gravity Sound).mp3" (CC BY 4.0, Wikimedia Commons;
 CREDITS.md). Copies of the Gravity Sound files: /work/pale-atlas-assets-src/sfx_gravity.
 
+Landings (art loop 19, side b):
+  build_steps.py land <sfx_dir> [out_dir]     -> land_stone/grass/wade_1..2.ogg from the shipped step files
+
 Stone steps v2 (art loop 16, side b; spec 16 B1 step 2 = MUSIC EVALUATOR 15 package, music_eval 15 2c):
   build_steps.py stone <out_dir>              -> out_dir/step_stone_1..4.ogg + one JSON line per file
 The round-15 stone steps were one wooden-floor thud cut three ways (83-92 % below 250 Hz, attack correlation 0.92-0.98,
@@ -316,7 +319,101 @@ def build_wade(sfx_dir):
                            'bytes': os.path.getsize(out)}), flush=True)
 
 
+# --- landings (art19b, spec 19 B2 step 2 = MUSIC EVALUATOR 18 package, music_eval 18 §5.2) -----------------------------
+# Teo lands from a jump/drop: per surface two takes, each = step take A + step take B 22 ms later at -3 dB + take A at
+# varispeed 0.8 under both at -6 dB (a heavier, lower heel), re-levelled to the surface's step momentary max +4 dB with
+# a look-ahead limiter at <= -3 dBTP. The takes are the shipped step files (same sources, same credits: Gravity Sound
+# "Walking on grass" / "Walking in sandals" / "Step Indoors", CC BY 4.0; Yo Frankie! water steps, CC BY 3.0).
+LAND_SR = 48000
+LAND_TAKES = {  # id -> [(take A, take B), ...] (shipped step files)
+    'land_stone': [('step_stone_1', 'step_stone_2'), ('step_stone_3', 'step_stone_4')],
+    'land_grass': [('step_grass_2', 'step_grass_3'), ('step_grass_4', 'step_grass_1')],
+    'land_wade': [('step_wade_1', 'step_wade_2'), ('step_wade_3', 'step_wade_4')],
+}
+LAND_OVER_STEP = 4.0   # dB over the surface's step momentary max (median of its step files)
+LAND_TP = -3.0         # dBTP ceiling
+
+
+def _dec(path, sr):
+    raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', path, '-ac', '1', '-ar', str(sr), '-f', 'f32le', '-'],
+                         capture_output=True, check=True).stdout
+    return np.frombuffer(raw, np.float32).astype(np.float64)
+
+
+def _mom_kw(y, sr=48000):
+    """EBU momentary max (K-weighted 400 ms, 100 ms hop) of y + silence, LUFS."""
+    w, h = int(0.4 * sr), int(0.1 * sr)
+    z = _kw48(np.concatenate([y, np.zeros(w)]))
+    c = np.concatenate([[0], np.cumsum(z ** 2)])
+    v = [(c[i + w] - c[i]) / w for i in range(0, len(z) - w + 1, h)]
+    return -0.691 + 10 * np.log10(max(v) + 1e-20)
+
+
+def build_land(sfx_dir, out_dir=None):
+    from build_hits import limit as _limit, true_peak_db as _tp
+    import build_hits as _bh
+    out_dir = out_dir or sfx_dir
+    os.makedirs(out_dir, exist_ok=True)
+    for lid, pairs in LAND_TAKES.items():
+        surf = lid.split('_')[1]
+        steps = sorted(f for f in os.listdir(sfx_dir) if f.startswith('step_' + surf + '_') and f.endswith('.ogg'))
+        step_m = float(np.median([_mom_kw(_dec(os.path.join(sfx_dir, f), LAND_SR)) for f in steps]))
+        target = step_m + LAND_OVER_STEP
+        for n, (ta, tb) in enumerate(pairs, 1):
+            a = _dec(os.path.join(sfx_dir, ta + '.ogg'), LAND_SR)
+            b = _dec(os.path.join(sfx_dir, tb + '.ogg'), LAND_SR)
+            slow = signal.resample_poly(a, 5, 4)  # varispeed 0.8: 1.25x longer, pitch down by the same ratio
+            d = int(0.022 * LAND_SR)
+            y = np.zeros(max(len(a), d + len(b), len(slow)))
+            y[:len(slow)] += slow * 10 ** (-6 / 20)
+            y[:len(a)] += a
+            y[d:d + len(b)] += b * 10 ** (-3 / 20)
+            k = np.nonzero(np.abs(y) > np.max(np.abs(y)) * 10 ** (-40 / 20))[0]
+            y = y[:min(len(y), int(k[-1]) + int(0.03 * LAND_SR))]  # the tail under -40 dB of the peak goes (size)
+            fo = int(0.05 * LAND_SR)
+            y[-fo:] *= np.linspace(1, 0, fo) ** 2
+            o = os.path.join(out_dir, f'{lid}_{n}.ogg')
+            g, gr, ceil = 0.0, 0.0, LAND_TP - 0.4
+            for _ in range(6):  # level and ceiling measured on the ENCODED file (Vorbis moves both a little)
+                yl, gr = _limit_at(y * 10 ** (g / 20), _limit, _bh, ceil)
+                _enc_land(yl, o)
+                z = _dec(o, LAND_SR)
+                m, tp = _mom_kw(z), _tp(z)
+                if abs(m - target) < 0.15 and tp <= LAND_TP:
+                    break
+                g += target - m
+                if tp > LAND_TP:
+                    ceil -= tp - LAND_TP + 0.1
+            print(json.dumps({'id': f'{lid}_{n}', 'takes': [ta, tb, ta + '@0.8'], 'step_mom_max': round(step_m, 1),
+                              'target': round(target, 1), 'mom_max': round(float(_mom_kw(z)), 1),
+                              'over_step_db': round(float(_mom_kw(z)) - step_m, 1), 'limiter_gr_db': round(gr, 1),
+                              'tp_dbtp': round(float(_tp(z)), 2), 's': round(len(z) / LAND_SR, 3),
+                              'bytes': os.path.getsize(o)}), flush=True)
+
+
+def _limit_at(y, _limit, _bh, ceil):
+    sr0 = _bh.SR
+    _bh.SR = LAND_SR
+    try:
+        return _limit(y, ceil_db=ceil)
+    finally:
+        _bh.SR = sr0
+
+
+LAND_OGG = ['-ar', '24000', '-c:a', 'libvorbis', '-q:a', '0', '-map_metadata', '-1', '-fflags', '+bitexact', '-flags:a', '+bitexact']  # 6 files <= 30 KB (Vorbis headers are ~3 KB of each)
+
+
+def _enc_land(y, o):
+    with tempfile.TemporaryDirectory() as td:
+        w = f'{td}/w.wav'
+        sf.write(w, np.clip(y, -1, 1), LAND_SR, subtype='PCM_24')
+        subprocess.run(['ffmpeg', '-loglevel', 'error', '-y', '-i', w, '-ac', '1'] + LAND_OGG + [o], check=True)
+
+
 def main():
+    if sys.argv[1] == 'land':
+        build_land(sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else None)
+        return
     if sys.argv[1] == 'wade':
         build_wade(sys.argv[2])
         return

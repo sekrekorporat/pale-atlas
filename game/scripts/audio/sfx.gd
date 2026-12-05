@@ -47,6 +47,12 @@ const SOUNDS := {
 	# Blender Foundation, CC BY 3.0 (music/gen/build_steps.py wade; round 16's low-passed grass steps were a muffled
 	# thud); step_id picks them while wading()
 	"step_wade": ["step_wade_1.ogg", "step_wade_2.ogg", "step_wade_3.ogg", "step_wade_4.ogg"],
+	# art19b (spec 19 B2.2 = MEVAL 18 §5.2): Teo lands. Two takes per surface from the step files above (take A + take B
+	# 22 ms later -3 dB + take A at varispeed 0.8 -6 dB), the surface's step momentary max +4 dB, <= -3 dBTP
+	# (music/gen/build_steps.py land); played from this script's own poll of Player.landed_frame
+	"land_stone": ["land_stone_1.ogg", "land_stone_2.ogg"],
+	"land_grass": ["land_grass_1.ogg", "land_grass_2.ogg"],
+	"land_wade": ["land_wade_1.ogg", "land_wade_2.ogg"],
 	# art16b (spec 16 B4): stage sounds, synthesised for this game (music/gen/stage_sfx.py); MAIN calls them guarded
 	# with has_sound: the area-card chime (peak -10 dBFS), the deck collapse, the Cantor's end (2.5 s, rising)
 	"area": ["area.ogg"],
@@ -62,6 +68,7 @@ const SOUNDS := {
 ## -35 LUFS short-term max at -3.5 dBFS peak). Safe since Master sits at -6 dB (art16b, default_bus_layout.tres).
 const SOUND_DB := {
 	"step_stone": 3.0,    # art16b (MEVAL 15 2c): the hard-floor clicks are short; +3 puts them level with the grass steps
+	"land_stone": 3.0,    # art19b: the same trim as its steps, so a landing stays +4 dB over the step as heard
 	"swing_heavy": 3.0,   # art16b (QA14-16): the heavy swing was the quietest swing
 }
 ## A refused hit (Health.evaded: the Cantor's guard, i-frames) makes a thin tick, never closer than this to the last
@@ -86,6 +93,8 @@ var _p := {}                    # last polled player state
 var _step_t := 0.0
 var _hooked := {}               # instance ids already connected
 var _last_tick := -1.0          # _clock of the last hit_pale (real hit or guard tick)
+var _land_frame := -2            # art19b: last Player.landed_frame seen (-2 = not read yet: no sound for the old one)
+const LAND_SOFT := 4.0          # m/s: a landing slower than this plays 3 dB down
 var _last_hit_real := -1.0      # art19b B2.1: _clock of the last REAL hit sound (one blow = one hit sound)
 const HIT_GAP := 0.04           # a second enemy damaged by the same blow (< 0.04 s later) stays silent
 
@@ -242,6 +251,7 @@ func _physics_process(delta: float) -> void:
 	if not is_instance_valid(_player):
 		_player = get_tree().get_first_node_in_group("player")
 		_p = {}
+		_land_frame = -2
 		if _player == null:
 			return
 	_poll_player(_player, delta)
@@ -268,6 +278,14 @@ func _poll_player(pl: Node, delta: float) -> void:
 		if ember > float(_p.ember) + 0.05:
 			play("flare")
 	_p = {"st": st, "ph": ph, "combo": combo, "kind": kind, "ember": ember}
+	# art19b B2.2: a landing (Player.landed_frame changes on the frame Teo touches down); same surface as the steps,
+	# -3 dB for a small hop (land_speed < LAND_SOFT m/s). Read only, never called from player.gd.
+	var lf = pl.get("landed_frame")
+	if lf != null:
+		if _land_frame != -2 and int(lf) != _land_frame and int(lf) >= 0:
+			var ls = pl.get("land_speed")
+			play(step_id().replace("step_", "land_"), 1.0, -3.0 if ls == null or float(ls) < LAND_SOFT else 0.0)
+		_land_frame = int(lf)
 	# footsteps
 	var body := pl as CharacterBody3D
 	if body == null:

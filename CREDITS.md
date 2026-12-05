@@ -51,12 +51,14 @@
   - "Punch Flesh (Gravity Sound).mp3", https://commons.wikimedia.org/wiki/File:Punch_Flesh_(Gravity_Sound).mp3 — trimmed and layered into `hurt_teo_1/2/3.ogg`.
   - "Walking on grass (Gravity Sound).wav", https://commons.wikimedia.org/wiki/File:Walking_on_grass_(Gravity_Sound).wav — three single steps cut,
     high-passed and levelled: `step_grass_2/3/4.ogg`. (Round 16 also low-passed them into the wading steps; since round 17 the
-    wading steps come from the Yo Frankie! recording below.)
+    wading steps come from the Yo Frankie! recording below.) Round 19: those steps (and the SAO `step_grass_1.ogg`) layered
+    into the landings `land_grass_1/2.ogg` (`music/gen/build_steps.py land`: take A + take B 22 ms later + take A at varispeed 0.8).
   - "Step Indoors (Gravity Sound).mp3", https://commons.wikimedia.org/wiki/File:Step_Indoors_(Gravity_Sound).mp3 — cut three ways, high-passed,
     high shelf +4…+9 dB at 2 kHz, levelled (round 15); since round 16 the body layer under the stone steps
     (`step_stone_1..4.ogg`, at -9 / -10 dB under the "Walking in sandals" click).
   - "Walking in sandals (Gravity Sound).wav", https://commons.wikimedia.org/wiki/File:Walking_in_sandals_(Gravity_Sound).wav —
     four single steps cut, high-passed, limited, layered over the Step Indoors body: `step_stone_1/2/3/4.ogg` (round 16).
+    Round 19: the stone steps (this click + the Step Indoors body) layered into the landings `land_stone_1/2.ogg` (`build_steps.py land`).
   - "Dropping rocks on ground (Gravity Sound).wav", https://commons.wikimedia.org/wiki/File:Dropping_rocks_on_ground_(Gravity_Sound).wav —
     rumble: debris layer from Dropping rocks on ground (cut 0.12–0.82 s, high-passed 300 Hz, faded, levelled) added on top of
     the synthesised deck-collapse rumble in `rumble.ogg` by `music/gen/stage_sfx.py` (round 17).
@@ -66,7 +68,8 @@
 - **"Water Step Splashes (Yo Frankie!)"** by the **Blender Foundation** (Yo Frankie! open game project), licence
   **CC BY 3.0** (https://creativecommons.org/licenses/by/3.0/), https://opengameart.org/content/water-step-splashes-yo-frankie —
   the wading steps in the flooded Belfry, `game/audio/sfx/step_wade_1/2/3/4.ogg` (round 17): four cuts, high-passed, levelled,
-  limited (`music/gen/build_steps.py wade`).
+  limited (`music/gen/build_steps.py wade`). Round 19: those wading steps layered into the landings `land_wade_1/2.ogg`
+  (`build_steps.py land`: take A + take B 22 ms later + take A at varispeed 0.8, levelled, limited).
 - Shot sounds `orb_fire_1/2/3.ogg` (a Smudge's volley) and `orb_pop_1/2/3/4.ogg` (the sword cutting a shot): synthesised for this
   game by `music/gen/stage_sfx.py` (our own code, no samples; rounds 17–18).
   The short noise "dust" layer in the hits and hurts is our own (band-passed noise, `build_hits.py`).

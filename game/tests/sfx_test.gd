@@ -8,6 +8,7 @@
 ##   6. the real game (main.tscn, arena off): light / heavy / dodge / magic / a hit on an enemy / a hit on Teo / an enemy
 ##      burning away / running on the floor each ask for their sound, only by listening (no game script calls Sfx);
 ##      footsteps never come closer than STEP_MIN_GAP and not while standing still.
+##   (art19b B2.2) Teo dropped from 1.6 m -> one land_<surface> request
 ##   (art19b B2.1) two enemies damaged by one blow (same frame) -> ONE hit_pale; a second blow 0.1 s later -> one more
 ## Ids whose files did not ship get a stand-in stream for part 3 and 6, so the wiring is tested either way.
 extends Node
@@ -241,6 +242,16 @@ func run() -> void:
 		"a second blow 0.1 s later -> its own hit_pale (%d hits, requests +%d)" % [heard.count("hit_pale"), sfx.requests - rq0])
 	for ek in pair:
 		ek.queue_free()
+	await wait(0.3)
+	# art19b B2.2: Teo dropped from 1.6 m: air -> ground gives ONE land_* request (the surface of step_id())
+	heard.clear()
+	var lf0: int = player.landed_frame
+	player.global_position += Vector3(0, 1.6, 0)
+	player.velocity = Vector3.ZERO
+	await wait(1.2)
+	var lands := heard.filter(func(x): return str(x).begins_with("land_"))
+	check(player.landed_frame != lf0 and lands.size() == 1 and lands[0] == sfx.step_id().replace("step_", "land_"),
+		"air -> ground: one land_* request (%s, step_id %s, land_speed %.1f)" % [lands, sfx.step_id(), player.land_speed])
 	await wait(0.3)
 	# footsteps: none standing still, then a run
 	heard.clear()
