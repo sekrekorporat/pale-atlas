@@ -59,8 +59,8 @@ const NAVE_CHOP := 0.45
 const NAVE_CLARITY := 0.18
 const NAVE_SCUM := 0.15
 ## art16a A2.2: the glint net's strength and ridge threshold (tuned on the native TOP look frame, dev/look_stage.gd).
-const NAVE_GLINT := 0.6
-const NAVE_GLINT_LO := 0.9
+const NAVE_GLINT := 0.28
+const NAVE_GLINT_LO := 0.93
 
 static func bronze() -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
@@ -647,7 +647,7 @@ static func _horizon_glow(belfry: Node3D) -> MeshInstance3D:
 
 const BOSS_SKY_YAW := 130.0
 ## Height of the deck's tear of light, degrees above the horizon (round 16; MAIN's rim light on Teo reads it).
-const BOSS_SKY_PITCH := 42.0
+const BOSS_SKY_PITCH := 36.0
 
 ## The shaft under the tower: pilasters and a string course on the back wall, hanging timbers, rubble.
 static func _shaft(belfry: Node3D, root: Node3D, rng: RandomNumberGenerator) -> void:
@@ -736,8 +736,10 @@ const SEA_R0 := 18.0         # inner rim: >= 2 m outside the tower's corners (15
 const SEA_R1 := 900.0        # outer rim (feathered from 0.62 x)
 ## Drowned roofs and spires in the white: [bearing deg (0 = north = -Z, 90 = east = +X), distance m, kind, width m].
 ## Heights stay <= ~2.2 deg above the white (4 % of a 70 deg frame), so none stands up out of the band.
-const ROOFS := [[-58.0, 96.0, "roof", 9.0], [-31.0, 150.0, "spire", 3.0], [-9.0, 205.0, "roof", 16.0],
-		[14.0, 128.0, "roof", 11.0], [33.0, 176.0, "spire", 3.6], [58.0, 112.0, "roof", 10.0], [84.0, 84.0, "roof", 7.0]]
+# look 09:59 (st_after_deck): 4 shapes in the fight frame (bearings ~ -10..+87 there); the spire at 33 hid behind the
+# frame post and -9 sat at the edge: moved to 24 / 2, spires wider.
+const ROOFS := [[-58.0, 96.0, "roof", 9.0], [-31.0, 150.0, "spire", 4.5], [2.0, 205.0, "roof", 16.0],
+		[14.0, 128.0, "roof", 11.0], [24.0, 176.0, "spire", 5.0], [58.0, 112.0, "roof", 10.0], [84.0, 84.0, "roof", 7.0]]
 
 static func _stage(chamber: Node3D, deck: Node3D, c: Vector3) -> void:
 	var rng := RandomNumberGenerator.new()
@@ -798,7 +800,7 @@ static func _staff_rings(deck: Node3D, c: Vector3) -> void:
 			st.set_normal(Vector3.UP)
 			st.add_vertex(v)
 	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(0.25, 0.21, 0.14)
+	m.albedo_color = Color(0.33, 0.28, 0.19) # look 09:59: rings at deck - 0.14 with 0.25/0.21/0.14; target - 0.10
 	m.metallic = 0.55
 	m.roughness = 0.42
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
@@ -1103,7 +1105,7 @@ static func _sky_tear(chamber: Node3D, c: Vector3) -> MeshInstance3D:
 	var dir := boss_sky_dir()
 	var dist := 300.0
 	var q := QuadMesh.new()
-	q.size = Vector2(dist * 0.42, dist * 0.2) # ~23 x 11 deg
+	q.size = Vector2(dist * 0.55, dist * 0.26) # ~30 x 15 deg (look 09:59: the 23 x 11 deg tear only reached the StageCam corner)
 	var sm := ShaderMaterial.new()
 	sm.shader = SKY_TEAR
 	sm.render_priority = -5
@@ -1158,11 +1160,18 @@ static func _waterline(belfry: Node3D) -> void:
 			var r: Vector2 = q.rotated(-deg_to_rad(yaw_deg))
 			pts.append(Vector2(cx, cz) + r)
 		return pts
-	# inner walls x -8 / +8, z +2 / -20 (the bright line hugs the wall, inside the dark wall band)
-	var walls := []
-	for q in [Vector2(-8, 2), Vector2(8, 2), Vector2(8, -20), Vector2(-8, -20)]:
-		walls.append(Vector2(q.x - o.x, q.y - o.z))
-	loop.call(walls, false)
+	# inner wall faces (belfry.gd _build_world): open runs, the band on the inner side; gaps at the south entrance
+	# (x -2..2) and the vestry door (x 8, z -7..-12); the stair gate fills the north gap.
+	for sg in [[Vector2(-8, 2), Vector2(-8, -20), Vector2(1, 0)], [Vector2(8, 2), Vector2(8, -7), Vector2(-1, 0)],
+			[Vector2(8, -12), Vector2(8, -20), Vector2(-1, 0)], [Vector2(-8, 2), Vector2(-2, 2), Vector2(0, -1)],
+			[Vector2(2, 2), Vector2(8, 2), Vector2(0, -1)], [Vector2(-8, -20), Vector2(8, -20), Vector2(0, 1)],
+			[Vector2(8, -6), Vector2(14, -6), Vector2(0, -1)], [Vector2(8, -12), Vector2(14, -12), Vector2(0, 1)],
+			[Vector2(14, -6), Vector2(14, -12), Vector2(-1, 0)]]:
+		var a: Vector2 = sg[0] - Vector2(o.x, o.z)
+		var b: Vector2 = sg[1] - Vector2(o.x, o.z)
+		var nn: Vector2 = sg[2]
+		for v in [a, b, b + nn * w, a, b + nn * w, a + nn * w]:
+			st.add_vertex(Vector3(v.x, y, v.y))
 	# nave piers: drums r 0.44 meet the water
 	for pp in NAVE_PIERS:
 		var pts := []
@@ -1184,7 +1193,7 @@ static func _waterline(belfry: Node3D) -> void:
 		loop.call(rect.call(b.position.x, b.position.z, b.size.x * 0.5, b.size.z * 0.5, b.rotation_degrees.y), true)
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.albedo_color = Color(0.8, 0.84, 0.84, 0.4)
+	m.albedo_color = Color(0.8, 0.84, 0.84, 0.3)
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.disable_fog = true
 	m.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED

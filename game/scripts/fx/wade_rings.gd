@@ -16,7 +16,7 @@ const MIN_SPEED := 0.5
 const THICK := 0.06 # ring line width in metres
 ## art16a A2.1 (spec 16, belfry_water_notes.png 1): rings that still show on the web at 2 fps. Radius 0.45 -> 1.0 m,
 ## 0.085 m line (2-3 px at the nave TOP camera), alpha 0.8; a mover standing still (Teo, a Pale-born) gets one slow ring
-## every STAND_EVERY s; walking leaves a wake as before. Teo also gets a soft cool multiply disc on the surface that
+## every STAND_EVERY s; walking leaves a wake as before. Teo also gets a soft cool dark disc on the surface that
 ## darkens what is under the water (his shins x ~0.72, bluer), drawn after the water and before nothing above it.
 const R16_R0 := 0.45
 const R16_R1 := 1.0
@@ -158,17 +158,20 @@ func _spawn(at: Vector3, life := LIFE) -> void:
 	spawned += 1
 
 ## art16a A2.4: a soft multiply disc on the surface round Teo (r 0.55 m): what is seen through the water there (his shins,
-## the floor at his feet) goes x ~0.72 and cooler. Depth-tested at the surface, so his body above the water is untouched.
+## the floor at his feet) goes x ~0.72 and cooler (blend_mix with a dark blue at 0.3: blend_mul rendered a black square
+## in Compatibility, look frame st_after_water 09:59). Depth-tested at the surface, so his body above the water is untouched.
 func _make_shin() -> void:
 	if _shin_shader == null:
 		_shin_shader = Shader.new()
 		_shin_shader.code = """shader_type spatial;
-render_mode unshaded, blend_mul, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
-uniform vec3 tint : source_color = vec3(0.66, 0.72, 0.8);
+render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
+uniform vec3 tint : source_color = vec3(0.07, 0.11, 0.17);
+uniform float strength = 0.3;
 void fragment() {
 	float d = length(UV - vec2(0.5)) * 2.0;
-	float k = 1.0 - smoothstep(0.55, 1.0, d);
-	ALBEDO = mix(vec3(1.0), tint, k);
+	float k = 1.0 - smoothstep(0.45, 1.0, d);
+	ALBEDO = tint;
+	ALPHA = k * strength;
 }
 """
 	var pm := PlaneMesh.new()

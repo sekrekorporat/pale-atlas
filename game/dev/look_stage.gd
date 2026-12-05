@@ -47,6 +47,8 @@ func _place(p: Vector3) -> void:
 func _shot(tag: String, name: String, pos: Vector3, look: Vector3, up := Vector3.UP) -> void:
 	cam.global_position = pos
 	cam.look_at(look, up)
+	for cl in scene.find_children("*", "CanvasLayer", true, false): # no HUD / name band over the crops
+		(cl as CanvasLayer).visible = false
 	await _wait(3)
 	get_viewport().get_texture().get_image().save_png("%s/st_%s_%s.png" % [out_dir, tag, name])
 	perf["%s_%s" % [tag, name]] = [RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
@@ -88,8 +90,12 @@ func _pass(tag: String, on: bool) -> void:
 	var fwd := Vector3(mp.x - TEO_D.x, 0, mp.z - TEO_D.z).normalized()
 	var cp := TEO_D - fwd * 4.9 + Vector3(0, 2.5, 0)
 	await _shot(tag, "deck", cp, cp + fwd * 10.0 + Vector3(0, -10.0 * tan(deg_to_rad(12.3)), 0))
-	var rp := Vector3(7.0, 0.7, -26.0)
-	await _shot(tag, "reveal", rp, rp + Vector3(0, tan(deg_to_rad(24.0)) * 10.0, -10.0))
+	if bel.has_method("stage_transform"): # MAIN's StageCam spot (art16 P2a)
+		var stf: Transform3D = bel.call("stage_transform")
+		await _shot(tag, "reveal", stf.origin, stf.origin - stf.basis.z * 10.0)
+	else:
+		var rp := Vector3(7.0, 0.7, -26.0)
+		await _shot(tag, "reveal", rp, rp + Vector3(0, tan(deg_to_rad(24.0)) * 10.0, -10.0))
 	await _shot(tag, "deckwide", Vector3(-14, 9.0, -17), Vector3(0, 2.0, -33))
 	# --- phase 3: the chamber is gone; the shaft view must not change
 	(bel.get("chamber") as Node3D).visible = false
