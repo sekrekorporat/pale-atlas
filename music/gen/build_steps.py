@@ -13,6 +13,16 @@ same short-term max (-30 LUFS, file + 3 s of silence, as build_sfx.py measure), 
 Sources (outside git): one SAO Small take from round 14 (loop/iter_14/side_b_work/takes, Stability AI Community
 License), "Walking on grass (Gravity Sound).wav" and "Step Indoors (Gravity Sound).mp3" (CC BY 4.0, Wikimedia Commons;
 CREDITS.md). Copies of the Gravity Sound files: /work/pale-atlas-assets-src/sfx_gravity.
+
+Stone steps v2 (art loop 16, side b; spec 16 B1 step 2 = MUSIC EVALUATOR 15 package, music_eval 15 2c):
+  build_steps.py stone <out_dir>              -> out_dir/step_stone_1..4.ogg + one JSON line per file
+The round-15 stone steps were one wooden-floor thud cut three ways (83-92 % below 250 Hz, attack correlation 0.92-0.98,
+lost 5-9 LU on small speakers). v2 = four single hard-floor steps from "Walking in sandals" (Gravity Sound, CC BY 4.0,
+Wikimedia Commons; cuts at 2.52, 3.72, 14.26, 3.06 s, 0.27 s each), hp 60 Hz, 3 ms in / 40 ms out fades, ONE gain pass to
+-32 LUFS short-term max, a 4x-oversampled limiter at -3.5 dBFS (ffmpeg alimiter at 192 kHz, attack 1 ms, release 30 ms;
+the peak gain reduction is printed) = MEVAL 15's eval15/stone_try/lim_stone.py; then the round-15 Step Indoors body
+(step_stone_1/2/3.ogg of 8a7476b, copies in SRC as body15_step_stone_N.ogg; _1 again for step 4) at -9 dB under the
+click, and the sum peak-normalised to -3.5 dBFS. Ogg q5 mono 48 kHz.
 """
 import json
 import os
@@ -146,9 +156,68 @@ def sim(d, prefix, n=400, seed=1):
                       'sign_flip_share': round(alt_share, 2)}))
 
 
+# --- stone steps v2 (art16b) -------------------------------------------------------------------------------------------
+STONE_SRC = SRC + '/ref_Walking_in_sandals.wav'
+STONE_CUTS = [2.52, 3.72, 14.26, 3.06]
+STONE_BODY = [SRC + '/body15_step_stone_%d.ogg' % k for k in (1, 2, 3, 1)]
+STONE_TARGET = -32.0      # LUFS short-term max of the click before the limiter (ONE gain pass, no loop)
+STONE_LIMIT_DB = -3.5     # limiter ceiling and the final peak of the layered step
+STONE_BODY_DB = [-9.0, -9.0, -9.0, -10.0]  # the round-15 body under each click (step 4: body _1 again, 1 dB lower: at -9 its
+#                                            low250 read 0.555 against the 0.55 bound, its click being capped by STONE_MAX_GR)
+STONE_MAX_GR = 6.0        # dB, most peak gain reduction the limiter may apply
+SR_STONE = 48000
+
+
+def _ff_st(path):
+    import re
+    e = subprocess.run(['ffmpeg', '-v', 'info', '-i', path, '-af', 'apad=pad_dur=3,ebur128=peak=true', '-f', 'null', '-'],
+                       capture_output=True).stderr.decode()
+    return (max(float(m) for m in re.findall(r'S:\s*(-?[\d.]+)', e)),
+            float(re.findall(r'Peak:\s*(-?[\d.inf]+)\s*dBFS', e)[-1]))
+
+
+def _dec48(path):
+    raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', path, '-ac', '1', '-ar', str(SR_STONE), '-f', 'f32le', '-'],
+                         capture_output=True, check=True).stdout
+    return np.frombuffer(raw, np.float32).astype(np.float64)
+
+
+def build_stone(out_dir):
+    os.makedirs(out_dir, exist_ok=True)
+    lim = 10 ** (STONE_LIMIT_DB / 20)
+    with tempfile.TemporaryDirectory() as td:
+        for n, t in enumerate(STONE_CUTS, 1):
+            raw, clk = f'{td}/r{n}.wav', f'{td}/c{n}.wav'
+            subprocess.run(['ffmpeg', '-v', 'error', '-y', '-ss', str(t), '-t', '0.27', '-i', STONE_SRC, '-ac', '1', '-ar',
+                            str(SR_STONE), '-af', 'highpass=f=60,afade=t=in:d=0.003,afade=t=out:st=0.23:d=0.04', raw], check=True)
+            s0, p0 = _ff_st(raw)
+            # ONE gain pass to the target, capped so the limiter takes at most STONE_MAX_GR dB off the peak (the spec's
+            # bound; cut 4's raw peak is high for its loudness and would take 7 dB at the full -32 target)
+            g = min(STONE_TARGET - s0, STONE_LIMIT_DB + STONE_MAX_GR - p0)
+            subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', raw, '-af',
+                            f'volume={g:.2f}dB,aresample=192000,alimiter=limit={lim:.3f}:attack=1:release=30:level=disabled:asc=1,'
+                            f'aresample={SR_STONE}', '-c:a', 'pcm_f32le', clk], check=True)
+            c = _dec48(clk)
+            b = _dec48(STONE_BODY[n - 1]) * 10 ** (STONE_BODY_DB[n - 1] / 20)
+            y = np.zeros(max(len(c), len(b)))
+            y[:len(c)] += c
+            y[:len(b)] += b
+            y *= lim / (np.max(np.abs(y)) + 1e-12)
+            o = os.path.join(out_dir, f'step_stone_{n}.ogg')
+            w = f'{td}/y{n}.wav'
+            sf.write(w, y, SR_STONE, subtype='PCM_24')
+            subprocess.run(['ffmpeg', '-loglevel', 'error', '-y', '-i', w, '-ac', '1', '-c:a', 'libvorbis', '-q:a', '5', o], check=True)
+            st, tp = _ff_st(o)
+            print(json.dumps({'id': f'step_stone_{n}', 'cut_s': t, 'gain_db': round(g, 1), 'raw_peak_dbfs': p0,
+                              'peak_gr_db': round(max(0.0, p0 + g - STONE_LIMIT_DB), 1), 'st_max': st, 'peak_dbfs': tp,
+                              's': round(len(_dec48(o)) / SR_STONE, 3), 'kb': round(os.path.getsize(o) / 1024, 1)}), flush=True)
+
+
 def main():
     if sys.argv[1] == 'build':
         build(sys.argv[2], sys.argv[3:] or list(STEPS))
+    elif sys.argv[1] == 'stone':
+        build_stone(sys.argv[2])
     elif sys.argv[1] == 'sim':
         sim(sys.argv[2], sys.argv[3], int(sys.argv[4]) if len(sys.argv) > 4 else 400)
 

@@ -1,4 +1,5 @@
 ## Headless test of the Sfx autoload (art loop 13, side b, spec 13 B2):
+##   (art16b) trims swing_heavy / step_stone +3 dB, four stone step files, a guarded hit -> a thin hit_pale tick
 ##   1. bus "SFX" -> Master at BUS_DB, a pool of exactly POOL voices
 ##   2. every listed file that ships loads as an AudioStream (and every id that ships has all its files)
 ##   3. the pool never grows past POOL however many sounds are asked for at once
@@ -101,6 +102,15 @@ func run() -> void:
 	# 5
 	check(DisplayServer.get_name() == "headless", "running headless")
 	check(sfx.play_calls == 0, "headless: AudioStreamPlayer.play() never called (%d requests, %d calls)" % [sfx.requests, sfx.play_calls])
+	# art16b: trims + the four stone steps (spec 16 B1 step 2, B3)
+	check(is_equal_approx(float(sfx.SOUND_DB.get("swing_heavy", 0.0)), 3.0), "heavy swing trim +3 dB (QA14-16)")
+	check(is_equal_approx(float(sfx.SOUND_DB.get("step_stone", 0.0)), 3.0), "stone step trim +3 dB (MEVAL 15 2c)")
+	var stones: Array = sfx.SOUNDS.get("step_stone", [])
+	check(stones.size() == 4, "step_stone has 4 variants (%d)" % stones.size())
+	var cache_now: Dictionary = sfx._streams.duplicate()
+	sfx._streams.clear()
+	check(sfx.available("step_stone").size() == 4, "all 4 stone step files load (%s)" % [sfx.available("step_stone")])
+	sfx._streams = cache_now
 	# 6: the real game
 	sfx.requested.connect(func(id: String): heard.append(id))
 	var main: Node = load("res://scenes/main.tscn").instantiate()
@@ -139,6 +149,17 @@ func run() -> void:
 	e.health.hurt(10.0, player)
 	await wait(0.05)
 	check(heard.has("hit_pale"), "hit on a Pale-born -> hit_pale (%s)" % [heard])
+	# art16b (QA14-14): a refused hit makes a thin tick, but not within TICK_GAP of the last hit
+	heard.clear()
+	e.health.invulnerable = true
+	e.health.hurt(10.0, player)
+	await wait(0.02)
+	check(heard.is_empty(), "guarded hit within %.2f s of a real hit -> no tick (%s)" % [sfx.TICK_GAP, heard])
+	await wait(0.2)
+	e.health.hurt(10.0, player)
+	await wait(0.05)
+	check(heard.has("hit_pale") and e.health.hp >= 19.9, "guarded hit (no damage) -> a hit_pale tick (%s, hp %.0f)" % [heard, e.health.hp])
+	e.health.invulnerable = false
 	heard.clear()
 	e.health.hurt(50.0, player)
 	await wait(2.5)

@@ -52,7 +52,10 @@
   - "Walking on grass (Gravity Sound).wav", https://commons.wikimedia.org/wiki/File:Walking_on_grass_(Gravity_Sound).wav — three single steps cut,
     high-passed and levelled: `step_grass_2/3/4.ogg`.
   - "Step Indoors (Gravity Sound).mp3", https://commons.wikimedia.org/wiki/File:Step_Indoors_(Gravity_Sound).mp3 — cut three ways, high-passed,
-    high shelf +4…+9 dB at 2 kHz, levelled: `step_stone_1/2/3.ogg`.
+    high shelf +4…+9 dB at 2 kHz, levelled (round 15); since round 16 the body layer under the stone steps
+    (`step_stone_1..4.ogg`, at -9 / -10 dB under the "Walking in sandals" click).
+  - "Walking in sandals (Gravity Sound).wav", https://commons.wikimedia.org/wiki/File:Walking_in_sandals_(Gravity_Sound).wav —
+    four single steps cut, high-passed, limited, layered over the Step Indoors body: `step_stone_1/2/3/4.ogg` (round 16).
   The short noise "dust" layer in the hits and hurts is our own (band-passed noise, `build_hits.py`).
 - Sword swings and the dodge roll (art loop 14, `game/audio/sfx/swing_light_1.ogg`, `swing_light_2.ogg`, `swing_heavy.ogg`,
   `roll_cloth.ogg`): our own,

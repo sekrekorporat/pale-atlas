@@ -39,12 +39,21 @@ const SOUNDS := {
 	"roll_cloth": ["roll_cloth.ogg"],
 	"flare": ["flare.ogg"],
 	"burn_away": ["burn_away.ogg"],
-	"step_stone": ["step_stone_1.ogg", "step_stone_2.ogg", "step_stone_3.ogg"],
+	# art16b (spec 16 B1 step 2): four single hard-floor steps ("Walking in sandals", Gravity Sound, CC BY 4.0) over the
+	# round-15 Step Indoors body at -9 dB (music/gen/build_steps.py stone); round 15's three were one thud cut three ways
+	"step_stone": ["step_stone_1.ogg", "step_stone_2.ogg", "step_stone_3.ogg", "step_stone_4.ogg"],
 	"step_grass": ["step_grass_1.ogg", "step_grass_2.ogg", "step_grass_3.ogg", "step_grass_4.ogg"],
 }
 ## Per-id trim in dB on top of the file's own level (files are mastered: swings -26, steps -30 (art15b), hits/hurt/
-## flare/burn -20 LUFS short-term max; art15b hits/hurt -12 LUFS momentary max at <= -2 dBTP).
-const SOUND_DB := {}
+## flare/burn -20 LUFS short-term max; art15b hits/hurt -12 LUFS momentary max at <= -2 dBTP; art16b stone steps
+## -35 LUFS short-term max at -3.5 dBFS peak). Safe since Master sits at -6 dB (art16b, default_bus_layout.tres).
+const SOUND_DB := {
+	"step_stone": 3.0,    # art16b (MEVAL 15 2c): the hard-floor clicks are short; +3 puts them level with the grass steps
+	"swing_heavy": 3.0,   # art16b (QA14-16): the heavy swing was the quietest swing
+}
+## A refused hit (Health.evaded: the Cantor's guard, i-frames) makes a thin tick, never closer than this to the last
+## tick or real hit (QA14-14).
+const TICK_GAP := 0.12
 
 var dir := "res://audio/sfx/"   # var, not const: the test points it at a missing folder
 var enabled := true
@@ -62,6 +71,7 @@ var _player: Node = null
 var _p := {}                    # last polled player state
 var _step_t := 0.0
 var _hooked := {}               # instance ids already connected
+var _last_tick := -1.0          # _clock of the last hit_pale (real hit or guard tick)
 
 
 func _ready() -> void:
@@ -173,6 +183,7 @@ func _hook_health(h) -> void:
 	if owner_node is Enemy:
 		_hooked[h.get_instance_id()] = true
 		h.damaged.connect(_on_enemy_damaged)
+		h.evaded.connect(_on_enemy_evaded) # art16b, QA14-14: a hit on the guard still makes contact
 	elif owner_node is Player:
 		_hooked[h.get_instance_id()] = true
 		h.damaged.connect(_on_player_damaged)
@@ -187,7 +198,16 @@ func _hook_enemy(e: Enemy) -> void:
 
 func _on_enemy_damaged(amount: float, _source: Node) -> void:
 	# a big blow (heavy, light 3, ember) lands lower and a little louder
+	_last_tick = _clock
 	play("hit_pale", 0.9 if amount >= 20.0 else 1.0, 1.5 if amount >= 20.0 else 0.0)
+
+
+## A hit the target refused (guard window, invulnerable): a thin, high, quiet tick (QA14-14's tested patch).
+func _on_enemy_evaded(source: Node) -> void:
+	if source == null or (_last_tick >= 0.0 and _clock - _last_tick < TICK_GAP):
+		return
+	_last_tick = _clock
+	play("hit_pale", 1.6, -10.0)
 
 
 func _on_player_damaged(_amount: float, _source: Node) -> void:
