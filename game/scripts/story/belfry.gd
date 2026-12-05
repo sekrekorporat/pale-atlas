@@ -1371,6 +1371,13 @@ func chapter_end() -> void:
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	bg.modulate.a = 0.0
 	end_card.add_child(bg)
+	# art23 P3.1 (eval 22, gap 7.4): the text had come in WITH the veil (children of bg), so Teo and the Belfry showed
+	# through it as grey shapes. Now the veil closes first (opaque at 1.6 s), then the text comes in over paper.
+	var text := Control.new()
+	text.set_anchors_preset(Control.PRESET_FULL_RECT)
+	text.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	text.modulate.a = 0.0
+	end_card.add_child(text)
 	var lines := [
 		["CHAPTER ONE  ·  KINDLING", 34, 230],
 		["Back outside, the Saltgrass waystone glows.", 22, 330],
@@ -1387,11 +1394,12 @@ func chapter_end() -> void:
 		lab.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		lab.add_theme_font_size_override("font_size", l[1])
 		lab.add_theme_color_override("font_color", Color(0.14, 0.14, 0.16))
-		bg.add_child(lab)
+		text.add_child(lab)
 	_card_ready = false
 	hint.modulate.a = 0.0 # "[F] return" shows only once F works
 	var tw := create_tween()
-	tw.tween_property(bg, "modulate:a", 1.0, 2.0)
+	tw.tween_property(bg, "modulate:a", 1.0, 1.6)
+	tw.tween_property(text, "modulate:a", 1.0, 0.6)
 	tw.tween_callback(func(): _qa_say("card"))
 	tw.tween_interval(1.5)
 	tw.tween_callback(func(): _card_ready = true)
