@@ -1,7 +1,8 @@
 ## art19a (spec 19 PARALLEL A3, NieR gap 4.1): enemies on the minimap. Every living enemy inside the square (inset 6 px)
 ## is one rust dot r 3 px, the boss r 4.5 px (drawn first), at most 12; a dead one is gone at once; none in the hub
 ## without enemies; one far outside the square is not drawn. Reads Minimap.enemy_marks() (what _draw_enemies draws).
-## Headless, run with --fixed-fps 60 (tools/check.sh does).
+## art23 P1.2: + the Downs: one hollow ring per waiting field pack, 3 rings + the woken pack's dots after one wakes,
+## 0 rings once cleared and after a reload. Headless, run with --fixed-fps 60 (tools/check.sh does).
 extends Node
 
 var fails: Array[String] = []
@@ -87,7 +88,60 @@ func _ready() -> void:
 	check("a node in group boss: drawn first at r 4.5 (%s)" % [bm[0][1] if bm.size() > 0 else "none"], bm.size() == Minimap.ENEMY_MAX and is_equal_approx(float(bm[0][1]), Minimap.BOSS_R))
 	# (the look of the dots is judged on a rendered frame: iter_19/shots/side_a/minimap_dots.png)
 	far.queue_free()
+	hub_scene.queue_free()
+	await frames(2)
+	await _packs()
 	_end()
+
+## art23 P1.2: the field packs on the Downs minimap: one ring per waiting pack, rings go when a pack wakes, none for
+## a cleared pack after a reload.
+func _downs() -> Array:
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	main.get_node("Arena").process_mode = Node.PROCESS_MODE_DISABLED
+	add_child(main)
+	await frames(6)
+	var player := main.get_node("Player") as Player
+	player.global_position = Vector3(-5, 1.0, -2)
+	player.process_mode = Node.PROCESS_MODE_DISABLED
+	var mm: Minimap = main.get_node("HUD").wayfinder.minimap
+	var fp: FieldPacks = main.get_node("Prologue").field_packs
+	await frames(3)
+	return [main, mm, fp]
+
+func _packs() -> void:
+	Save.set_flag("saltgrass_lit")
+	Save.set_flag("downs_cleared")
+	var d: Array = await _downs()
+	var main: Node = d[0]
+	var mm: Minimap = d[1]
+	var fp: FieldPacks = d[2]
+	var rings := mm.pack_marks()
+	var n0 := FieldPacks.PACKS.size()
+	check("after the arena: %d rings for %d waiting packs, %d dots" % [rings.size(), n0, mm.enemy_marks().size()], rings.size() == n0 and mm.enemy_marks().is_empty())
+	var edge_ok := true
+	for c in rings:
+		var p: Vector2 = c
+		edge_ok = edge_ok and p.x >= Minimap.PACK_INSET - 0.01 and p.y >= Minimap.PACK_INSET - 0.01 and p.x <= Minimap.SIZE - Minimap.PACK_INSET + 0.01 and p.y <= Minimap.SIZE - Minimap.PACK_INSET + 0.01
+	check("every ring inside the square inset 6 px (clamped like the goal)", edge_ok)
+	fp._age = FieldPacks.ARRIVAL_CALM + 1.0
+	fp.wake_pack("w1")
+	for e in fp.state["w1"]["members"]:
+		(e as Node).process_mode = Node.PROCESS_MODE_DISABLED # parked: the map is the subject
+	await frames(2)
+	var nw: int = (fp.state["w1"]["members"] as Array).size()
+	check("w1 woken: %d rings + %d rust dots (want %d + %d)" % [mm.pack_marks().size(), mm.enemy_marks().size(), n0 - 1, nw], mm.pack_marks().size() == n0 - 1 and mm.enemy_marks().size() == nw)
+	for id in fp.state:
+		for e in fp.state[id]["members"]:
+			if is_instance_valid(e):
+				(e as Enemy).health.hurt(9999.0)
+	await frames(3)
+	check("every pack cleared: %d rings (0)" % mm.pack_marks().size(), mm.pack_marks().is_empty())
+	main.queue_free()
+	await frames(2)
+	d = await _downs()
+	check("reload with the packs cleared: %d rings (0), %d dots (0)" % [(d[1] as Minimap).pack_marks().size(), (d[1] as Minimap).enemy_marks().size()], (d[1] as Minimap).pack_marks().is_empty() and (d[1] as Minimap).enemy_marks().is_empty())
+	(d[0] as Node).queue_free()
+	await frames(2)
 
 func _end() -> void:
 	if fails.is_empty():

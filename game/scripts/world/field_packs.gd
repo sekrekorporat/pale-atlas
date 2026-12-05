@@ -2,9 +2,11 @@
 ## Real game: Automata City Ruins free roam (automata_full/GUIDE.md §1 @ 0:42:30-0:49:00, §9): small groups of
 ## machines stand VISIBLE in the open, idle, and come at you when you get close; no ring, no wave counter.
 ## Replicant: small groups (3-6) in the field. Ours: 4 packs of 2-4 Pale, waiting in their idle pose.
-##  - Before the waystone is lit there are no packs (the Downs are blank paper; Mirela's "walk on past the stone and
-##    they'll wake for you" is the arena's). At the kindle each pack is drawn in (the dissolve run backwards) as the
-##    colour ring reaches it.
+##  - Before the arena's third wave is down there are no packs (art23 P1.6, QA22-07: E1 woke during arena wave 1, and
+##    the packs stood before Mirela's wave_3 line "More of them graze out in the open" announced them). When the third
+##    wave is cleared (Save flag "downs_cleared") each pack is drawn in (the dissolve run backwards), nearest the stone
+##    first; on a load with the arena already done they stand at once. While an arena Pale lives, no pack wakes by
+##    proximity (a hit still wakes it).
 ##  - A pack wakes when Teo comes within WAKE_R (WAKE_R_LANE in the 8-m south lane) of its centre, or when one of it
 ##    is hit: the arena's spawn puff over each member, then they fight as the arena's Pale do (the round-21 wind-up
 ##    sound plays on the first tell, through Sfx). Nothing wakes in the first ARRIVAL_CALM s after a scene arrival.
@@ -22,14 +24,15 @@ const SPREAD := 2.2 # every member within this of its pack centre (spec: <= 2.5 
 const HUB_ARRIVAL := Vector2(0, 4)
 const NORTH_ARRIVAL := Vector2(0, -53)
 ## The packs. "c" = centre (x, z); "face" = where they look (the road they watch); "lane" = in the 8-m lane.
-## W1 / E1 are fights you choose (seen from the stone); S1 watches the trodden line to the south gate; S2 stands in
-## the south lane on the walk home (spec 22 packs_plan.png; S1 moved from (-8, 14), 12.8 m from the hub arrival, then
-## to (-16, 20): at (-12, 17) 19 long tufts stood within 2.5 m and hid the pack; W1 from (-18, -12), 43 tufts, to (-25, 2),
-## the nearest open patch west of the stone that keeps 15 m from the hub arrival).
+## W1 / E1 are fights you choose (seen from the stone); S1 and S2 are the two fights of the road home (art23 P1.1,
+## QA22-01: S1 at (-16, 20) stood 16 m off the road and only S2 woke on the walk; at (-9, 18) the road x = 0 passes it
+## at 9 m < WAKE_R, so a run home wakes S1 at z ~10 and S2 at z 34). W1 (-25, 2) -> (-20, 0) (QA22-05: the hares stood
+## 1 m from the west wall x = -26 and read as wall). Spot history: S1 (-8, 14) -> (-16, 20) -> (-9, 18); W1 (-18, -12)
+## -> (-25, 2) -> (-20, 0). The set clears long grass round each centre (SaltgrassSet.PACK_CLEARINGS, same centres).
 const PACKS := [
-	{"id": "w1", "c": Vector2(-25, 2), "hares": 3, "smudges": 0, "face": Vector2(0, -3), "lane": false},
+	{"id": "w1", "c": Vector2(-20, 0), "hares": 3, "smudges": 0, "face": Vector2(0, -3), "lane": false},
 	{"id": "e1", "c": Vector2(20, -16), "hares": 2, "smudges": 1, "face": Vector2(0, -16), "lane": false},
-	{"id": "s1", "c": Vector2(-16, 20), "hares": 3, "smudges": 0, "face": Vector2(0, 15), "lane": false},
+	{"id": "s1", "c": Vector2(-9, 18), "hares": 3, "smudges": 0, "face": Vector2(0, 15), "lane": false},
 	{"id": "s2", "c": Vector2(0, 42), "hares": 3, "smudges": 0, "face": Vector2(0, 30), "lane": true},
 ]
 
@@ -85,17 +88,30 @@ static func wake_radius(lane: bool) -> float:
 
 func _ready() -> void:
 	name = "FieldPacks"
+	add_to_group("field_packs") # art23 P1.2: the minimap draws a ring per waiting pack (Minimap.pack_marks)
 	for pk in layout():
 		state[pk["id"]] = {"members": [], "woken": false, "spawned": false, "pk": pk}
 	await get_tree().process_frame
 	player = get_tree().get_first_node_in_group("player") as Node3D
-	if Save.flag("saltgrass_lit"):
+	arena = get_tree().get_first_node_in_group("arena") as Arena
+	if arena_done():
 		_lit_seen = true
 		spawn_all(false)
+
+## art23 P1.6: the packs belong to the Downs after the arena (Mirela's wave_3 line announces them).
+static func arena_done() -> bool:
+	return bool(Save.flag("saltgrass_lit")) and bool(Save.flag("downs_cleared"))
+
+var arena: Arena
+
+func _arena_fighting() -> bool:
+	return is_instance_valid(arena) and arena.alive_count() > 0
 
 ## Draw in every pack that is not cleared and not up yet. `drawn` = the dissolve run backwards as the kindle's colour
 ## ring reaches the pack; false = already standing (a loaded game, a scene arrival).
 func spawn_all(drawn := true) -> void:
+	if not arena_done():
+		return # art23 P1.6: a rest before the third wave draws nothing in
 	var stone := Vector3(SaltgrassSet.STONE_POS.x, 0, SaltgrassSet.STONE_POS.y)
 	for id in state:
 		var st: Dictionary = state[id]
@@ -137,13 +153,13 @@ func _spawn(id: String, delay: float) -> void:
 
 func _process(delta: float) -> void:
 	_age += delta
-	if not _lit_seen and Save.flag("saltgrass_lit"):
+	if not _lit_seen and arena_done():
 		_lit_seen = true
 		spawn_all(true)
 	if not is_instance_valid(player):
 		player = get_tree().get_first_node_in_group("player") as Node3D
 		return
-	if _age < ARRIVAL_CALM:
+	if _age < ARRIVAL_CALM or _arena_fighting():
 		return
 	var pp := Vector2(player.global_position.x, player.global_position.z)
 	for id in state:
@@ -191,6 +207,19 @@ func reset_cleared() -> void:
 		if Save.flag(flag_name(id)):
 			Save.set_flag(flag_name(id), false)
 	spawn_all(true)
+
+## art23 P1.2: centres of the packs standing and still waiting (not woken, at least one member alive), for the minimap.
+func waiting_centres() -> Array:
+	var out := []
+	for id in state:
+		var st: Dictionary = state[id]
+		if not st["spawned"] or st["woken"]:
+			continue
+		for e in st["members"]:
+			if is_instance_valid(e) and not (e as Node).is_queued_for_deletion() and not (e as Enemy).health.is_dead():
+				out.append(st["pk"]["c"])
+				break
+	return out
 
 ## Woken Pale of the packs within `r` m of `at` (for Prologue._enemies_up).
 func woken_near(at: Vector3, r: float) -> bool:

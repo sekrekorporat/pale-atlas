@@ -1,10 +1,16 @@
+## check-frames: 6000
 ## art22 P1 (spec 22 MAIN P1 acceptance): the field packs of the Saltgrass Downs (scripts/world/field_packs.gd).
 ## (a) 3-5 packs, 2-4 members, <= 1 smudge each; (b) every placement rule on every member start + <= 2 long saltgrass
 ## tufts within 2.5 m of a pack centre; (c) before the stone is lit: no pack member exists, none moves or hurts with Teo
 ## 2 m from each centre; (d) after the kindle: each pack wakes at <= its radius (12 m, 8 m in the lane) and not at
 ## 1.2x it; (e) a woken Pale within 20 m blocks can_rest(), one 22 m away does not; (f) clearing a pack sets
 ## pack_<id>, a reload keeps it down, rest() clears the flags and draws the packs in again. Prints PASS.
-## Frame budget: ~2600 of check.sh's 4000.
+## art23 P1.6 (QA22-07): the packs come after the arena's third wave (Save flag downs_cleared), not at the kindle:
+## (c2) after the kindle with the arena not done: 0 members; (d2) with an arena Pale alive a pack in range does not wake.
+## art23 P1.1 (QA22-01): (g) a run home along x = 0 from the Belfry arrival (0, -53) to z 51 at run speed wakes >= 2
+## packs (S1, then S2) with >= 20 m of road between the wake points, nothing in the arrival calm, no arena wave;
+## every pack centre >= 20 m from the stone (a rest wakes nothing).
+## Frame budget: ~3700 of check.sh's 4000 (the run home is ~16 s = 970 frames).
 extends Node
 
 var main: Node
@@ -44,9 +50,13 @@ func _put(x: float, z: float) -> void:
 
 func _ready() -> void:
 	Save.set_flag("saltgrass_lit", false)
+	Save.set_flag("downs_cleared", false)
 	# (a) + (b): the layout, as data
 	var lay: Array = FieldPacks.layout()
 	_check(lay.size() >= 3 and lay.size() <= 5, "(a) %d packs (3-5)" % lay.size())
+	for pk in lay: # art23 P1.1: a rest at the stone wakes nothing
+		var dst: float = (pk["c"] as Vector2).distance_to(SaltgrassSet.STONE_POS)
+		_check(dst >= 20.0, "(g) pack %s centre %.1f m from the stone (>= 20)" % [pk["id"], dst])
 	var tf: Array = SaltgrassSet.cover_layout()["tf"]
 	var total := 0
 	for pk in lay:
@@ -80,12 +90,16 @@ func _ready() -> void:
 	player.iframes = 0.0
 	await _frames(2)
 	_check(player.health.hp == hp0, "(c) before saltgrass_lit: Teo's hp %.0f -> %.0f" % [hp0, player.health.hp])
-	# (d) the kindle: packs drawn in; wake at <= the radius, not at 1.2x
+	# (c2) art23 P1.6: the kindle alone draws nothing in (the arena's three waves come first)
 	pro.done["waystone"] = true # no kindling dialogue in the way of the rest test
 	_put(0, -2) # away from every pack and the arena (wakes at 13 m of (0, -26))
 	pro._kindle_waystone(true)
 	await _frames(20)
-	_check(_members().size() == total, "(d) after the kindle: %d of %d members standing" % [_members().size(), total])
+	_check(_members().is_empty(), "(c2) after the kindle, arena not done: %d pack members (0)" % _members().size())
+	# (d) the arena's third wave is down (the wave_3 beat sets downs_cleared): packs drawn in; wake at <= the radius, not at 1.2x
+	Save.set_flag("downs_cleared")
+	await _frames(20)
+	_check(_members().size() == total, "(d) after the arena's third wave: %d of %d members standing" % [_members().size(), total])
 	var waiting := 0
 	for e in _members():
 		if (e as Enemy).dormant and not (e as Enemy).is_in_group("enemies"):
@@ -93,6 +107,29 @@ func _ready() -> void:
 	_check(waiting == total, "(d) all %d wait (dormant, not in group enemies)" % waiting)
 	await _frames(240) # past FieldPacks.ARRIVAL_CALM
 	var fp: FieldPacks = pro.field_packs
+	# (d2) art23 P1.6: while an arena Pale lives, a pack in range does not wake by proximity
+	var ar: Arena = pro.arena
+	ar.autostart = false
+	pro.done["wave_1"] = true # no wave_1 dialogue box in the way of the rest test (e)
+	ar.spawn_wave()
+	for e in ar._enemies:
+		(e as Node).process_mode = Node.PROCESS_MODE_DISABLED # parked where they spawned
+	var w1c: Vector2 = lay[0]["c"]
+	_put(w1c.x + 4.0, w1c.y)
+	await _frames(20)
+	_check(ar.alive_count() > 0 and not fp.state[lay[0]["id"]]["woken"], "(d2) arena Pale alive (%d): pack %s waits with Teo 4 m away" % [ar.alive_count(), lay[0]["id"]])
+	for e in ar._enemies:
+		if is_instance_valid(e):
+			(e as Enemy).health.hurt(9999.0)
+	await _frames(4)
+	_check(ar.alive_count() == 0 and fp.state[lay[0]["id"]]["woken"], "(d2) arena wave down: pack %s wakes (woken %s)" % [lay[0]["id"], fp.state[lay[0]["id"]]["woken"]])
+	_put(0, -2)
+	for e in _members(lay[0]["id"]): # back to the waiting pose for (d)'s radius checks
+		(e as Node).queue_free()
+	await _frames(2)
+	fp.state[lay[0]["id"]]["spawned"] = false
+	fp._spawn(lay[0]["id"], 0.0)
+	await _frames(70) # the arena's spawn puffs and burn-aways run out
 	var approach := {"w1": Vector2(1, 0), "e1": Vector2(0, 1), "s1": Vector2(1, 0), "s2": Vector2(0, -1)}
 	for pk in lay:
 		var id: String = pk["id"]
@@ -149,5 +186,42 @@ func _ready() -> void:
 			flags += 1
 	_check(flags == 0, "(f) rest() cleared the pack flags (%d left)" % flags)
 	_check(_members().size() == total, "(f) rest(): %d of %d members drawn in again" % [_members().size(), total])
+	# (g) art23 P1.1: the run home from the Belfry arrival (a scene arrival: the calm starts again)
+	main.queue_free()
+	await _frames(2)
+	await _load()
+	await _frames(10)
+	_check(_members().size() == total, "(g) arrival with the arena done: %d of %d members stand at once" % [_members().size(), total])
+	var fp2: FieldPacks = pro.field_packs
+	var ar2: Arena = pro.arena
+	fp2._age = 0.0
+	var z := -53.0
+	var woke_at := {}
+	var t := 0.0
+	var calm_wake := false
+	_put(0, z)
+	while z < 51.0:
+		await get_tree().physics_frame
+		player.iframes = 1.0
+		t += 1.0 / 60.0
+		z += player.run_speed / 60.0
+		_put(0, z)
+		for id in fp2.state:
+			if fp2.state[id]["woken"] and not woke_at.has(id):
+				woke_at[id] = z
+				if t < FieldPacks.ARRIVAL_CALM:
+					calm_wake = true
+				for e in _members(id): # a woken pack is parked (no chase), as in (d)
+					(e as Node).process_mode = Node.PROCESS_MODE_DISABLED
+	var order := woke_at.keys()
+	order.sort_custom(func(a, b): return woke_at[a] < woke_at[b])
+	var desc := ", ".join(order.map(func(k): return "%s at z %.1f" % [k, woke_at[k]]))
+	_check(order.size() >= 2, "(g) the run home wakes %d packs (>= 2): %s" % [order.size(), desc])
+	_check(order.size() >= 2 and order[0] == "s1" and order[1] == "s2", "(g) S1 wakes first, then S2: %s" % desc)
+	if order.size() >= 2:
+		var gap: float = woke_at[order[1]] - woke_at[order[0]]
+		_check(gap >= 20.0, "(g) %.1f m of road between the first two wake points (>= 20)" % gap)
+	_check(not calm_wake, "(g) nothing wakes in the arrival calm (%.0f s)" % FieldPacks.ARRIVAL_CALM)
+	_check(ar2.wave == 0 and ar2.alive_count() == 0, "(g) passing the arena after its third wave starts no wave (wave %d)" % ar2.wave)
 	print("PASS" if fails.is_empty() else "FAIL (%d): %s" % [fails.size(), ", ".join(fails)])
 	get_tree().quit(0 if fails.is_empty() else 1)

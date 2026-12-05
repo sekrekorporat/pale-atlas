@@ -53,6 +53,13 @@ const ENEMY_R := 3.0
 const BOSS_R := 4.5
 const ENEMY_INSET := 6.0
 const ENEMY_MAX := 12
+## art23 P1.2 (spec 23 MAIN P1 step 2, NieR gap 4.4): a field pack still waiting in its idle pose is one hollow INK ring
+## at its centre, r 4 px, stroke 1.5 px, no fill, clamped to the map edge like the goal (inset 6 px), drawn under the
+## goal and the rust dots. When the pack wakes its ring goes and the members' rust dots take over; a cleared pack shows
+## nothing. Real game: Replicant marks every enemy on its minimap before it notices you (replicant_full KHq3bFyyPtw @ 1:01:05).
+const PACK_R := 4.0
+const PACK_STROKE := 1.5
+const PACK_INSET := 6.0
 
 var wayfinder: Wayfinder
 ## Camera heading in degrees (0 = north = -Z, 90 = east = +X): the map turns by -heading.
@@ -186,6 +193,7 @@ func _draw() -> void:
 		"hub": _draw_hub(ink)
 		"downs": _draw_downs(ink)
 		"belfry": _draw_belfry(ink)
+	_draw_packs()
 	_draw_goal()
 	_draw_enemies()
 	_rounded(r.grow(-0.75), 4.0, LOCKED if locked else INK, 1.5)
@@ -294,6 +302,26 @@ func enemy_marks() -> Array:
 	for f in found.slice(0, ENEMY_MAX):
 		out.append([f[1], f[2]])
 	return out
+
+## art23 P1.2: the waiting packs' rings to draw now, as local points (tests read it).
+func pack_marks() -> Array:
+	var out := []
+	var p := _player()
+	if p == null or not is_inside_tree():
+		return out
+	var fp := get_tree().get_first_node_in_group("field_packs")
+	if fp == null or not fp.has_method("waiting_centres"):
+		return out
+	var me := Vector2(p.global_position.x, p.global_position.z)
+	var centre := Vector2(SIZE, SIZE) * 0.5
+	for c in fp.waiting_centres():
+		var off := to_map((c as Vector2) - me, heading, ppm())
+		out.append(centre + (clamp_square(off, PACK_INSET)[0] as Vector2))
+	return out
+
+func _draw_packs() -> void:
+	for c in pack_marks():
+		draw_arc(c, PACK_R, 0.0, TAU, 18, INK, PACK_STROKE, true)
 
 func _draw_enemies() -> void:
 	for m in enemy_marks():

@@ -8,6 +8,10 @@ extends Node3D
 @export var autostart := true
 ## The first wave wakes when the player comes this close to the arena centre.
 @export var wake_distance := 13.0
+## art23 P1.6: the arena's last wave (Mirela's wave_3 line "That's three. Even the blank gets bored eventually."). After
+## it the Downs' fights are the field packs (scripts/world/field_packs.gd); before, waves 4, 5 ... spawned every time
+## Teo passed the arena on the road (it sits on x = 0). 0 = endless (the old test-arena behaviour).
+@export var last_wave := 3
 
 signal wave_cleared(wave: int)
 
@@ -73,6 +77,8 @@ func _process(_delta: float) -> void:
 		if _cleared != wave:
 			_cleared = wave
 			wave_cleared.emit(wave)
+		if last_wave > 0 and wave >= last_wave:
+			return
 		# QA14: the next wave only wakes while Teo is near the arena (the lit waystone 18 m away stays a safe rest spot)
 		var p := get_tree().get_first_node_in_group("player") as Node3D
 		if p == null or p.global_position.distance_to(global_position) < wake_distance:

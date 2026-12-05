@@ -60,6 +60,11 @@ func _ready() -> void:
 		# Loaded game: the stone is already lit, colour is back, no kindling dialogue again.
 		done["waystone"] = true
 		_kindle_waystone(true)
+	if arena and Save.flag("downs_cleared"):
+		# art23 P1.6: the arena's three waves are done; the field packs (FieldPacks) are the Downs' fights now
+		arena.autostart = false
+		done["wave_1"] = true
+		done["wave_3"] = true
 	if Arena._qa_flag("waystone") and player:
 		# QA shortcut: ?qa=waystone starts next to the waystone so the first dialogue plays at once.
 		var w := get_tree().get_first_node_in_group("waystones") as Node3D
@@ -280,6 +285,10 @@ func _process(_delta: float) -> void:
 
 # ---------- waystone lighting (SPEC S2): the Downs start washed out; kindling floods colour back in a ring ----------
 const WASHED_SAT := 0.3
+## art23 (spec 23 ADDENDUM 1, saturation contract): the lit Downs at 0.85, not 1.0 (QA 22: lit Downs / hub saturation was
+## 2.0; Replicant's village -> plains 1.0-1.1, Automata's camp -> City Ruins 1.3-1.6). Side A sets the same 0.85 in
+## saltgrass_set.gd _light(); the number is written on both sides on purpose.
+const LIT_SAT := 0.85
 const GRASS := Color(0.34, 0.42, 0.2)
 var env: Environment
 var _ground_mat: StandardMaterial3D
@@ -304,13 +313,13 @@ func saturation() -> float:
 func _colour_flood(at: Vector3, instant: bool) -> void:
 	if instant:
 		if env:
-			env.adjustment_saturation = 1.0
+			env.adjustment_saturation = LIT_SAT
 		if _ground_mat:
 			_ground_mat.albedo_color = GRASS
 		return
 	var t := create_tween().set_parallel(true)
 	if env:
-		t.tween_property(env, "adjustment_saturation", 1.0, 3.0).set_delay(0.4)
+		t.tween_property(env, "adjustment_saturation", LIT_SAT, 3.0).set_delay(0.4)
 	if _ground_mat:
 		t.tween_property(_ground_mat, "albedo_color", GRASS, 3.0).set_delay(0.4)
 	# A gold ring of colour rolling outward over the grass.

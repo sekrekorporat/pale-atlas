@@ -89,7 +89,7 @@ func _ready() -> void:
 	check("lit flag saved", Save.flag("saltgrass_lit"))
 	for i in 240:
 		await get_tree().process_frame
-	check("colour restored", pro.saturation() > 0.95)
+	check("colour restored", pro.saturation() > 0.8) # art23: lit saturation 0.85 (spec 23 ADDENDUM 1)
 	main.queue_free()
 	await get_tree().process_frame
 	var main2: Node = load("res://scenes/main.tscn").instantiate()
@@ -98,7 +98,7 @@ func _ready() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	var pro2 := main2.get_node("Prologue")
-	check("loaded game: already lit", pro2.saturation() > 0.95 and pro2.done.has("waystone"))
+	check("loaded game: already lit", pro2.saturation() > 0.8 and pro2.done.has("waystone"))
 	Save.delete()
 	print("PASS" if fails.is_empty() else "FAIL %s" % [fails])
 	get_tree().quit()
