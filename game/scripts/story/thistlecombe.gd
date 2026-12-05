@@ -36,7 +36,7 @@ const TALK := {
 		["Mirela", "Here. Your mother's lantern. It's been in my drawer for eight years. It's sulking."],
 		["Mirela", "A waystone holds its piece of the map. When its lamp dies, the hill around it goes white."],
 		["Teo", "It's cold."],
-		["Mirela", "So is the Saltgrass waystone. West gate, past the fence, out on the Downs. Light it and come back with your eyebrows."],
+		["Mirela", "So is the Saltgrass waystone, and the Downs are going white with it. West gate, past the fence. Light it and come back with your eyebrows."],
 		["Mirela", "And Teo. If the map goes white where you're standing, keep walking. Don't wait for it to finish."],
 	],
 	"Mirela_again": [

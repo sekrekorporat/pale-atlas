@@ -118,7 +118,7 @@ static func quest_details(state: Dictionary = {}) -> Array:
 		"detail": "Her door is under the map sign, up the square from the well."})
 	if lantern:
 		out.append({"name": "Light the Saltgrass waystone", "done": lit,
-			"detail": "Out the west gate past the washing lines, then the cart track over the Downs to the stone pillar with the dead lamp."})
+			"detail": "Its lamp keeps the Downs drawn on Mirela's map; while it's cold the hill goes white. Out the west gate past the washing lines, then the cart track to the stone pillar with the dead lamp."})
 	if lit and state.get("wave_up", false):
 		out.append({"name": "Drive the Pale-born off the waystone", "done": false,
 			"detail": "They came for the new light; stay by the stone until the last of them is chalk."})
@@ -306,6 +306,21 @@ func area_card_showing() -> bool:
 	var b := belfry_node() # the Belfry makes its own card layer (belfry.gd `_card_ui`, not in the group)
 	return b != null and is_instance_valid(b.get("_card_ui"))
 
+## art16 P4g: a living, non-boss enemy within `r` m of Teo (a fight is on around him).
+func _enemy_within(r: float) -> bool:
+	if not is_instance_valid(player):
+		return false
+	var pp: Vector3 = player.global_position
+	for e in get_tree().get_nodes_in_group("enemies"):
+		if not (e is Node3D) or not e.is_inside_tree() or e.is_in_group("boss"):
+			continue
+		var h = e.get("health")
+		if h != null and is_instance_valid(h) and h.is_dead():
+			continue
+		if (e as Node3D).global_position.distance_to(pp) < r:
+			return true
+	return false
+
 ## Why the minimap is hidden right now ("" = shown).
 func hide_reason() -> String:
 	if scene_key == "title" or scene_key == "":
@@ -314,7 +329,8 @@ func hide_reason() -> String:
 		return "no player"
 	if map_open:
 		return "map"
-	if dialogue_open() and (dialogue_holds() or not boss_fighting()):
+	# art16 P4g (QA15-10): a narration line in a fight (boss, or a living enemy within 20 m) keeps the minimap
+	if dialogue_open() and (dialogue_holds() or (not boss_fighting() and not _enemy_within(20.0))):
 		return "dialogue"
 	if menu_open():
 		return "menu"

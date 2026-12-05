@@ -269,5 +269,9 @@ func _draw_teo() -> void:
 		var fy := p.body.rotation.y
 		f = to_map(Vector2(sin(fy), cos(fy)), heading).normalized()
 	var side := Vector2(-f.y, f.x)
-	# 12 x 14 px arrowhead with a notch at the back
-	draw_colored_polygon(PackedVector2Array([c + f * 8.0, c - f * 6.0 + side * 6.0, c - f * 2.5, c - f * 6.0 - side * 6.0]), INK)
+	# art16 P1f (QA15-13): x1.4 (tip 11, back 8.5, half-width 8.5, notch 3.5) so the tip still reads at 640x360,
+	# with a 1.5 px paper outline under it (the ink arrow sits on ink roads/houses too)
+	var pts := PackedVector2Array([c + f * 11.0, c - f * 8.5 + side * 8.5, c - f * 3.5, c - f * 8.5 - side * 8.5])
+	var rim := Color(PAPER.r, PAPER.g, PAPER.b, 1.0)
+	draw_polyline(PackedVector2Array([pts[0], pts[1], pts[2], pts[3], pts[0]]), rim, 3.0, true)
+	draw_colored_polygon(pts, INK)

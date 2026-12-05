@@ -1204,7 +1204,38 @@ func _update_view(delta: float) -> void:
 		var from := _mode_transform(_prev_mode, _prev_zone)
 		var w := smoothstep(0.0, 1.0, cam_blend)
 		target = from.interpolate_with(target, w)
+	# art16 P2: a staged shot (boss reveal, death beat) blends over whatever the mode camera does, like a zone
+	if _stage_w > 0.0 or _stage_goal > 0.0:
+		var rate := 1.0 / maxf(_stage_blend, 0.001)
+		_stage_w = move_toward(_stage_w, _stage_goal, delta * rate)
+		if _stage_w > 0.0:
+			target = target.interpolate_with(_stage_xf, smoothstep(0.0, 1.0, _stage_w))
 	view_cam.global_transform = target
+
+# ---------------------------------------------------------------- stage camera (art16 P2)
+## A fixed shot the scene asks for (belfry.gd: the Cantor's reveal, his death beat). view_cam blends to `xf` over
+## `blend` s and holds it; clear_stage_cam() blends back to the mode camera (orbit / lock-on / zone), which kept
+## running underneath, so lock-on and zones resume where they are.
+var _stage_xf := Transform3D()
+var _stage_w := 0.0
+var _stage_goal := 0.0
+var _stage_blend := 0.25
+
+func set_stage_cam(xf: Transform3D, blend: float) -> void:
+	_stage_xf = xf
+	_stage_goal = 1.0
+	_stage_blend = maxf(blend, 0.001)
+	if blend <= 0.0:
+		_stage_w = 1.0
+
+func clear_stage_cam(blend: float) -> void:
+	_stage_goal = 0.0
+	_stage_blend = maxf(blend, 0.001)
+	if blend <= 0.0:
+		_stage_w = 0.0
+
+func stage_cam_on() -> bool:
+	return _stage_goal > 0.0 or _stage_w > 0.0
 
 
 ## art13 (QA12-09): Space advances a dialogue line; outside a fight it must not also make Teo hop. In a fight (any

@@ -191,6 +191,26 @@ func _ready() -> void:
 	check("P1g: it does NOT heal (hp %.0f, want 10)" % player.health.hp, is_equal_approx(player.health.hp, 10.0))
 	check("P1g: card closed, game resumed", not get_tree().paused and not hud.is_menu_open())
 	player.health.hp = player.health.max_hp
+	# --- art16 P1c (QA15-03 / QA15-04): the rest-point row is off mid-talk and while dying ---
+	var talk := DialogueBox.say(get_tree(), [["Mirela", "a line"], ["Mirela", "another line"]])
+	await frames(2)
+	var at := player.global_position
+	hud.open_menu()
+	await frames(2)
+	check("P1c: rest-point button disabled while someone is talking", hud.waystone_btn.disabled)
+	hud.return_to_waystone()
+	await frames(2)
+	check("P1c: no move mid-talk (%.2f m)" % player.global_position.distance_to(at), player.global_position.distance_to(at) < 0.05)
+	talk.queue.clear()
+	talk._next()
+	await frames(2)
+	player.health.hp = 0.0
+	hud.open_menu()
+	await frames(2)
+	check("P1c: rest-point button disabled while Teo is dying", hud.waystone_btn.disabled)
+	player.health.hp = player.health.max_hp
+	hud.resume()
+	await frames(2)
 
 	# --- art15 P5 (QA14-07): Music / Sound on the pause card ---
 	hud.open_menu()

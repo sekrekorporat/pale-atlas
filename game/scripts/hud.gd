@@ -482,7 +482,7 @@ func is_menu_open() -> bool:
 
 func open_menu() -> void:
 	_forced = true
-	waystone_btn.disabled = _fight_on() # art15 P1g
+	_lock_rest_btn()
 
 ## The pause card's Map / Quests buttons: the paper map on that page; closing it comes back to the card.
 func open_map_page(page: String) -> void:
@@ -503,10 +503,16 @@ func resume() -> void:
 ## with zero velocity, no health reset and no i-frames, and the button is disabled while a fight is on. Resting AT a
 ## lit waystone stays the heal (prologue.gd). Real game: neither pause menu heals or moves you (automata GUIDE §6).
 func return_to_waystone() -> void:
-	if is_instance_valid(player) and not player.health.is_dead() and not _fight_on():
+	if is_instance_valid(player) and not player.health.is_dead() and not _fight_on() and not _talking():
 		player.global_position = player.spawn_point + Vector3(0, 0.5, 0)
 		player.velocity = Vector3.ZERO
 	resume()
+
+## art16 P1c (QA15-03 / QA15-04): the rest-point row is off while a fight is on, while someone is talking (a line
+## would be cut mid-sentence) and while Teo is dying (the death card owns the respawn).
+func _lock_rest_btn() -> void:
+	var dead := is_instance_valid(player) and player.health != null and player.health.is_dead()
+	waystone_btn.disabled = _fight_on() or _talking() or dead
 
 ## A fight is on: a node of group "boss" is alive and let go (not held by the Belfry intro), or a living node of
 ## group "enemies" is within 20 m of Teo.
@@ -561,7 +567,7 @@ func _process(delta: float) -> void:
 	pause_card.visible = want_pause and not map_up
 	_cover_play(pause_card.visible)
 	if pause_card.visible:
-		waystone_btn.disabled = _fight_on() # art15 P1g: also when the card opens by losing the mouse
+		_lock_rest_btn() # art15 P1g: also when the card opens by losing the mouse
 	_t += delta
 	if not is_instance_valid(player):
 		player = get_tree().get_first_node_in_group("player") as Player
