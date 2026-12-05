@@ -17,6 +17,15 @@ enum Mode { ORBIT, SIDE, TOP }
 @export var top_height := 13.0
 @export var top_back := 5.0
 @export var top_yaw_deg := 0.0
+## art17 P1b (spec 17, msg 37243): a top-down ROOM does not chase the hero. With top_fix_x the focus x is fixed:
+## top_x_a while the player's world x <= top_x_edge.x, top_x_b once x >= top_x_edge.y, smoothstep between (Belfry:
+## nave centre line 0, vestry 8). With top_clamp_z the focus z follows the player only inside top_z_range (world z).
+@export var top_fix_x := false
+@export var top_x_a := 0.0
+@export var top_x_b := 0.0
+@export var top_x_edge := Vector2(1e6, 1e6)
+@export var top_clamp_z := false
+@export var top_z_range := Vector2(-1e6, 1e6)
 ## Faint floor tint so the zone is visible in greybox; off for final art.
 @export var show_floor := true
 ## QA shortcut: ?qa=<qa_name> (web) or `-- qa=<qa_name>` starts the player inside this zone.
@@ -81,5 +90,15 @@ func view_transform(p: Vector3) -> Transform3D:
 		var pos := focus + lane_normal() * side_distance + Vector3.UP * side_height
 		return Transform3D(Basis(), pos).looking_at(focus, Vector3.UP)
 	var b := top_basis()
-	var pos2 := p + b * Vector3(0.0, top_height, top_back)
-	return Transform3D(Basis(), pos2).looking_at(p, b * Vector3(0, 0, -1))
+	var f := top_focus(p)
+	var pos2 := f + b * Vector3(0.0, top_height, top_back)
+	return Transform3D(Basis(), pos2).looking_at(f, b * Vector3(0, 0, -1))
+
+## TOP: the point the camera looks at for a player at p (p itself unless the room fixes x / clamps z, see above).
+func top_focus(p: Vector3) -> Vector3:
+	var f := p
+	if top_fix_x:
+		f.x = lerpf(top_x_a, top_x_b, smoothstep(top_x_edge.x, top_x_edge.y, p.x))
+	if top_clamp_z:
+		f.z = clampf(p.z, top_z_range.x, top_z_range.y)
+	return f

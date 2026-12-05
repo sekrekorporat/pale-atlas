@@ -1,5 +1,5 @@
 ## The Drowned Belfry (SPEC S3/S4, docs/STORY.md "Dungeon" + "Boss"). Greybox built in code, like Thistlecombe.
-## - Flooded nave + vestry under one TOP CameraZone (second camera-mode switch). Water to the knees, floating pews.
+## - Flooded nave + vestry under one TOP CameraZone (second camera-mode switch). Water to the knees (art17: no pews, a clean floor).
 ## - Brazier puzzle: three braziers with I / II / III cut into their plinths. Light them (F, the lantern) in that
 ##   order and the water drains and the stair gate drops; a wrong one hisses and puts them all out.
 ## - Lore find: the courier's satchel (N.H.) in the vestry, reachable once the water is down.
@@ -25,7 +25,7 @@ const SATCHEL_POS := Vector3(11, 0, -9)
 
 const LINES := {
 	"enter": [
-		["Teo", "Water to the knees. The pews are floating."],
+		["Teo", "Water to the knees. Cold, and very still."],
 		["Teo", "Three braziers. Someone cut marks into the stone. One, two, three."],
 	],
 	"wrong": [["Teo", "The water hissed and took all of them. In order, then."]],
@@ -107,10 +107,14 @@ func _ready() -> void:
 	if (Arena._qa_flag("moth") or Arena._qa_flag("boss")) and player: # ?qa=boss (art09) = old ?qa=moth
 		_drain(true)
 		player.global_position = Vector3(0, 1, -22)
-	_qa_drain_poll = OS.has_feature("web") and Arena._qa_flag("belfry") and not is_drained()
+	_qa_drain_poll = OS.has_feature("web") and Arena._qa_flag("belfry")
 	if spawn_enemies and not Save.flag("belfry_water_low"):
 		for p in [Vector3(1.5, 0.2, -9), Vector3(-2.5, 0.2, -16)]:
 			var s := Smudge.new()
+			# art17 P1g: fewer shots per volley in the top-down room (spiral 16, ring 8, <= 16 in the air per Smudge)
+			s.spiral_tick_s = SMUDGE_SPIRAL_TICK
+			s.ring_count = SMUDGE_RING
+			s.max_live_shots = SMUDGE_MAX_SHOTS
 			add_child(s)
 			s.global_position = p
 	_area_card("The Drowned Belfry")
@@ -173,7 +177,7 @@ func _build_world() -> void:
 		var sw := _box(self, Vector3(sx, 1.5, -22), Vector3(0.6, 3, 4), STONE)
 		_stair_wall(sw)
 		_stair_side.append(sw)
-	# Water (knee height) + floating pews.
+	# Water (knee height).
 	water = MeshInstance3D.new()
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(22, 22)
@@ -182,14 +186,7 @@ func _build_world() -> void:
 	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	water.position = Vector3(3, 0.55, -9)
 	add_child(water)
-	for i in 6:
-		var pew := _box(water, Vector3(-4.5 + (i % 2) * 7.5 - 3, 0.05, -4.0 - i * 2.2), Vector3(3.2, 0.25, 0.7),
-			Color(0.36, 0.28, 0.2), false)
-		pew.rotation_degrees.y = [8, -14, 21, -5, 12, -26][i]
-		var back := _box(pew, Vector3(0, 0.32, -0.31), Vector3(3.2, 0.5, 0.08), Color(0.36, 0.28, 0.2), false)
-		back.rotation_degrees.x = -8
-		for e in [-1.5, 1.5]:
-			_box(pew, Vector3(e, 0.2, 0), Vector3(0.1, 0.62, 0.72), Color(0.36, 0.28, 0.2), false)
+	# art17 P1e (spec 17 point 5, msg 37243): the six floating pews are gone; a top-down room keeps its floor clean.
 	# TOP camera over the nave and vestry.
 	var zone := CameraZone.new()
 	zone.mode = CameraZone.Mode.TOP
@@ -198,6 +195,15 @@ func _build_world() -> void:
 	# so Teo is a small figure (>= 44 px at 720p) and not a dot. Real game: 5.5–7 % of the frame (automata GUIDE §1).
 	zone.top_height = TOP_HEIGHT
 	zone.top_back = TOP_BACK
+	# art17 P1a/P1b (spec 17 MAIN P1, msg 37243 point 1): pitch 80 deg (8.5 up, 1.5 back) and the frame does not chase
+	# Teo: focus x fixed on the nave's centre line (equal dark margins), the vestry's at x 8 (smoothstep over x 6.5..9),
+	# focus z clamped so the top edge stops at the north wall and Teo at the south door stays well inside the frame.
+	zone.top_fix_x = true
+	zone.top_x_a = TOP_FOCUS_X_NAVE
+	zone.top_x_b = TOP_FOCUS_X_VESTRY
+	zone.top_x_edge = TOP_FOCUS_X_EDGE
+	zone.top_clamp_z = true
+	zone.top_z_range = TOP_FOCUS_Z
 	zone.show_floor = false
 	zone.qa_name = "belfry_top"
 	zone.position = Vector3(3, 0, -9)
@@ -216,19 +222,22 @@ func _build_world() -> void:
 			CamFade.register(n as GeometryInstance3D)
 
 const TOP_HEIGHT := 8.5
-const TOP_BACK := 6.0
+const TOP_BACK := 1.5 # art17 P1a: 6.0 -> 1.5 = pitch 80 deg (QA 16 v1 table: Teo ~39 px, floor ~74 % of the width)
+const TOP_FOCUS_X_NAVE := 0.0
+const TOP_FOCUS_X_VESTRY := 8.0
+const TOP_FOCUS_X_EDGE := Vector2(6.5, 9.0)
+const TOP_FOCUS_Z := Vector2(-16.5, -1.35)
+const SMUDGE_SPIRAL_TICK := 0.20 # 2 arms x 1.6 s / 0.2 s = 16 shots per spiral (was 0.09 = 36)
+const SMUDGE_RING := 8
+const SMUDGE_MAX_SHOTS := 16
 ## The nave's wet floor rect on XZ (the water plane: x -8..14, z -20..2).
 const WET_RECT := Rect2(-8, -20, 22, 22)
-## Shadowless fill while the view is TOP (P2.5: wall faces p05 >= 0.20, caps >= face + 0.08).
-## art15 looks 3-6 (native hud_belfry, crop_luma): fill 0.55 -> face p05 0.152; 0.8 -> 0.167; 1.1 at -40 deg -> 0.168 but
-## water mean 0.478 (> 0.46); 1.1 at -27 deg (kept) -> face p05 0.181, cap +0.064, water mean 0.41/0.45. ESE, not SW:
-## the measured west face looks east.
-const TOP_FILL_ENERGY := 1.1
+## art17 P1d (spec 17): the TOP fill that lit the wall faces (round 15 P2.5) is gone: in the top-down room the walls are
+## the dark frame (side A, TopRoom) and the light is one pool down the nave's centre line.
 var wade_rings: WadeRings
 var top_vignette: TopVignette
-var top_fill: DirectionalLight3D
 
-## art15 P2.3–P2.5: wade rings on the flood, a darker band along the inner walls, the TOP-only vignette + fill light.
+## art15 P2.3–P2.5: wade rings on the flood, a darker band along the inner walls, the TOP-only vignette (art17: no fill light).
 func _build_wet_look() -> void:
 	wade_rings = WadeRings.new()
 	wade_rings.name = "WadeRings"
@@ -259,25 +268,6 @@ func _build_wet_look() -> void:
 	top_vignette = TopVignette.new()
 	top_vignette.name = "TopVignette"
 	add_child(top_vignette)
-	top_fill = DirectionalLight3D.new()
-	top_fill.name = "TopFill"
-	# from the east-south-east, low (27° up): lights the west wall's inner face (the black slab, belfry_notes 4) and
-	# the north face, and grazes the flagstones so their relief reads through the water (P2.2). A SW fill (the spec's
-	# first idea) cannot light the west wall's inner face: it faces east.
-	top_fill.rotation_degrees = Vector3(-27, 64, 0)
-	top_fill.light_color = Color(0.86, 0.9, 0.95)
-	top_fill.light_energy = 0.0
-	top_fill.shadow_enabled = false
-	top_fill.light_specular = 0.5 # glints on the ripples: the water reads as water, not a sheet (P2.2)
-	top_fill.visible = false
-	add_child(top_fill)
-
-func _update_top_fill(delta: float) -> void:
-	if top_fill == null or player == null:
-		return
-	var want := TOP_FILL_ENERGY if player.cam_mode == CameraZone.Mode.TOP else 0.0
-	top_fill.light_energy = move_toward(top_fill.light_energy, want, delta * TOP_FILL_ENERGY / 0.6)
-	top_fill.visible = top_fill.light_energy > 0.001
 
 func _stair_wall(b: CSGBox3D) -> void:
 	b.add_to_group("cam_fade")
@@ -426,7 +416,43 @@ const SEAL_FLARE_ENERGY := 4.0
 const SEAL_NEAR := 0.5            # Teo's body (capsule edge) this close to the line -> flare
 const SEAL_FLARE_TIME := 0.4   # art15 P4
 
+## art17 P2 (spec 17 MAIN P2, QA 16 v3 "second fault"): while Teo stands in the stair passage (|x| < 1.5,
+## -24.6 < z < -20.3) and the Cantor circles to x +-6..7, the lock-on yaw put the camera at x +-2.2..2.6 beside the
+## 3 m passage, inside the tower masonry, looking through the hidden side wall. The guard keeps the yaw within
+## PASSAGE_YAW_MAX of the passage axis (looking north, yaw 0) while Teo is in the passage, and at the stair head
+## (PASSAGE_GUARD_RECT: the passage plus 2.5 m of deck north of it, |x| < 3) narrows the yaw toward 0 until the
+## camera's ground point is not beside the side walls (they span z -24..-20 at x +-1.5..2.1): inside the passage
+## (|x| <= PASSAGE_CAM_X), over the nave (z >= -19.9) or north of the walls (z <= PASSAGE_WALL_N).
+const PASSAGE_RECT := Rect2(-1.5, -24.6, 3.0, 4.3)
+const PASSAGE_GUARD_RECT := Rect2(-3.0, -27.1, 6.0, 6.8)
+const PASSAGE_YAW_MAX := deg_to_rad(25.0)
+const PASSAGE_CAM_X := 0.9 # 0.6 m inside the 1.5 m half-width: the camera yaw eases behind the guard (a back dodge: 1.58 at 1.2)
+const PASSAGE_WALL_N := -24.3
+
+func passage_yaw_guard(teo: Vector3, want: float) -> float:
+	var t2 := Vector2(teo.x, teo.z)
+	if not PASSAGE_GUARD_RECT.has_point(t2):
+		return want
+	var y := wrapf(want, -PI, PI)
+	if PASSAGE_RECT.has_point(t2):
+		y = clampf(y, -PASSAGE_YAW_MAX, PASSAGE_YAW_MAX)
+	var arm_len := 5.0
+	var pitch := -0.38
+	if player and player.arm:
+		arm_len = player.arm.spring_length
+		pitch = player.cam_pitch.rotation.x
+	var h := arm_len * cos(pitch)
+	for i in 181:
+		var cx := teo.x + h * sin(y)
+		var cz := teo.z + h * cos(y)
+		if absf(cx) <= PASSAGE_CAM_X or cz >= -19.9 or cz <= PASSAGE_WALL_N:
+			break
+		y = move_toward(y, 0.0, deg_to_rad(1.0))
+	return y
+
 func _fight_camera(on: bool) -> void:
+	if player and is_instance_valid(player):
+		player.lock_yaw_guard = Callable(self, "passage_yaw_guard") if on else Callable()
 	for sw in _stair_side:
 		if is_instance_valid(sw):
 			sw.collision_layer = Layers.bit(Layers.STAIR_SIDE_LAYER) if on else Layers.bit(Layers.WORLD)
@@ -1230,10 +1256,46 @@ func _poll_qa_drain(delta: float) -> void:
 	if _qa_drain_t < 0.5:
 		return
 	_qa_drain_t = 0.0
-	if JavaScriptBridge.eval("window.paleDrain === true", true) == true:
-		_qa_drain_poll = false
+	# art17 P5: window.paleGo = "vestry" | "nave" moves Teo there (vestry.png, and drained.png from the top camera:
+	# round 16's route had walked Teo out of the south door before the drain, so drained.png showed the outside).
+	var go = JavaScriptBridge.eval("(function(){ var g = window.paleGo || ''; window.paleGo = ''; return g; })()", true)
+	if go is String and go != "" and player:
+		player.global_position = Vector3(11, 1, -9) if go == "vestry" else Vector3(0, 1, -6)
+		player.velocity = Vector3.ZERO
+		print("QA belfry: at %s" % go)
+	if not is_drained() and JavaScriptBridge.eval("window.paleDrain === true", true) == true:
 		_drain(true)
 		print("QA belfry: drained")
+
+## art17 P1f: console lines for tools/shot_web.py (and the LEAD's ruler): once per entry into the TOP view, when the 0.6 s
+## blend has finished, "QA belfry: top pitch 80.0 focus (x, z)"; then, once, the first moment >= 3 enemy shots are in the
+## air while Teo is in the nave or vestry: "QA belfry: shots N teo (x, z)" (fight.png is taken right after it).
+var _qa_top_said := false
+var _qa_shots_said := false
+
+func _qa_top_lines() -> void:
+	var top := player.cam_mode == CameraZone.Mode.TOP and player.cam_blend >= 1.0 and is_instance_valid(player.cam_zone)
+	if not top:
+		if player.cam_mode != CameraZone.Mode.TOP:
+			_qa_top_said = false
+			_qa_shots_said = false
+		return
+	if not _qa_top_said:
+		_qa_top_said = true
+		var f: Vector3 = player.cam_zone.top_focus(player.global_position)
+		print("QA belfry: top pitch %.1f focus (%.2f, %.2f)" % [top_pitch_deg(), f.x, f.z])
+	if not _qa_shots_said:
+		var n := get_tree().get_nodes_in_group("glyph_shots").size()
+		if n >= 3:
+			_qa_shots_said = true
+			print("QA belfry: shots %d teo (%.2f, %.2f)" % [n, player.global_position.x, player.global_position.z])
+
+## Pitch of the view camera below the horizon, degrees (80 in the nave's TOP view since art17).
+func top_pitch_deg() -> float:
+	var cam := player.view_cam if player != null and player.view_cam != null else get_viewport().get_camera_3d()
+	if cam == null:
+		return 0.0
+	return rad_to_deg(asin(clampf(cam.global_basis.z.y, -1.0, 1.0)))
 
 func _process(_delta: float) -> void:
 	_update_seal(_delta)
@@ -1256,7 +1318,7 @@ func _process(_delta: float) -> void:
 		return
 	update_pier_fade(_delta)
 	update_nave_fade(_delta)
-	_update_top_fill(_delta)
+	_qa_top_lines()
 	var u := nearest_use() if end_card == null else ""
 	prompt.visible = u != "" and not _dialogue_busy()
 	prompt.text = "[F]  pick up the satchel" if u == "satchel" else "[F]  light the brazier (%s)" % (MARKS[int(u.substr(7))] if u.begins_with("brazier") else "")

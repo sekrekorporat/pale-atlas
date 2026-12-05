@@ -57,6 +57,16 @@ with sync_playwright() as p:
             sl(1)
         logs.append("shot_web: " + ("QA boss free after %.0f s" % (time.time() - t2) if any("QA boss: free" in l for l in logs) else "no free line"))
     pg.keyboard.down("e"); sl(0.4); pg.keyboard.up("e"); sl(0.6)
+    # art17 P1f: in ?qa=belfry fight.png is the top-down room: wait for belfry.gd's "QA belfry: top" (the 0.6 s blend into
+    # the 80 deg view has finished) and then "QA belfry: shots N" (>= 3 enemy shots in the air), shoot at once.
+    if "qa=belfry" in url:
+        def wait_line(txt, sec):
+            t = time.time()
+            while time.time() - t < sec and not any(txt in l for l in logs):
+                sl(0.25)
+            logs.append("shot_web: " + ("'%s' after %.0f s" % (txt, time.time() - t) if any(txt in l for l in logs) else "no '%s' line" % txt))
+        wait_line("QA belfry: top", 120)
+        wait_line("QA belfry: shots", 90)
     pg.screenshot(path=f"{out}/fight.png")
     sl(2.5)
     pg.screenshot(path=f"{out}/fight2.png")
@@ -71,7 +81,15 @@ with sync_playwright() as p:
     # close the card, tell belfry.gd to drain (it polls window.paleDrain on ?qa=belfry web runs), wait 4 s, shoot.
     if "qa=belfry" in url:
         pg.keyboard.press("Escape"); sl(1.0)
-        pg.evaluate("() => { window.paleDrain = true; }")
+        # art17 P1f: Teo inside the vestry (the TOP focus moves to x 8 there)
+        pg.evaluate("() => { window.paleGo = 'vestry'; }")
+        t4 = time.time()
+        while time.time() - t4 < 60 and not any("QA belfry: at vestry" in l for l in logs):
+            sl(0.5)
+        sl(3)
+        pg.screenshot(path=f"{out}/vestry.png")
+        # art17 P5: back to the middle of the nave before the drain, so drained.png is the drained nave from the top
+        pg.evaluate("() => { window.paleGo = 'nave'; window.paleDrain = true; }")
         t3 = time.time()
         while time.time() - t3 < 90 and not any("QA belfry: drained" in l for l in logs):
             sl(1)

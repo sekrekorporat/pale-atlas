@@ -34,6 +34,47 @@ func _ready() -> void:
 	player.global_position = Vector3(0, 1, -8)
 	await frames(50)
 	check("top-down camera in the nave", player.camera_mode_name() == "top")
+	# art17 P1 (spec 17 MAIN P1, msg 37243 point 1): the camera of a top-down room.
+	check("P1a: TOP view pitch 80 +- 1 deg (%.1f)" % bel.top_pitch_deg(), absf(bel.top_pitch_deg() - 80.0) <= 1.0)
+	var zone := player.cam_zone
+	var fx_ok := true
+	for x: float in [-7.0, -4.0, 0.0, 3.0, 6.0]:
+		fx_ok = fx_ok and zone != null and is_equal_approx(zone.top_focus(Vector3(x, 0.9, -8)).x, 0.0)
+	check("P1b: focus x fixed at 0 in the nave for Teo x -7..+6", fx_ok)
+	check("P1b: vestry focus x 8 (%.2f), focus z clamped -16.5..-1.35 (%.2f / %.2f)" % [zone.top_focus(Vector3(11, 0.9, -9)).x,
+			zone.top_focus(Vector3(0, 0.9, 1.6)).z, zone.top_focus(Vector3(0, 0.9, -19.6)).z],
+			is_equal_approx(zone.top_focus(Vector3(11, 0.9, -9)).x, 8.0) and is_equal_approx(zone.top_focus(Vector3(0, 0.9, 1.6)).z, -1.35)
+			and is_equal_approx(zone.top_focus(Vector3(0, 0.9, -19.6)).z, -16.5))
+	# Teo inside the 1280x720 frame at the nave's four corners, the vestry's far corner and both doors (pinhole maths of
+	# the zone's own view_transform, the view camera's FOV, keep-height): feet and body centre >= 100 px from every edge,
+	# head top >= 40 px. art17 call: 100 px for the head is out of reach at the side walls with the focus x fixed (his
+	# head is ~7.8 m under the camera there, 96 px from the edge even mid-nave: belfry geometry, see dev.md).
+	var fov := player.view_cam.fov if player.view_cam else 65.0
+	var fpx := 360.0 / tan(deg_to_rad(fov * 0.5))
+	var p1_body := 1e9
+	var p1_head := 1e9
+	var p1_worst_at := ""
+	for q: Vector3 in [Vector3(-7.6, 0.9, -19.6), Vector3(7.6, 0.9, -19.6), Vector3(-7.6, 0.9, 1.6), Vector3(7.6, 0.9, 1.6),
+			Vector3(13.6, 0.9, -11.6), Vector3(0, 0.9, 1.8), Vector3(0, 0.9, -19.8)]:
+		var xf: Transform3D = zone.view_transform(q)
+		for h: float in [-0.9, 0.0, 0.75]:
+			var d: Vector3 = xf.affine_inverse() * (q + Vector3(0, h, 0))
+			var sx := 640.0 + d.x / -d.z * fpx
+			var sy := 360.0 - d.y / -d.z * fpx
+			var m := minf(minf(sx, 1280.0 - sx), minf(sy, 720.0 - sy))
+			if h > 0.5:
+				p1_head = minf(p1_head, m)
+			elif m < p1_body:
+				p1_body = m
+				p1_worst_at = "%s h %.1f" % [str(q), h]
+	check("P1b: Teo's feet + body >= 100 px inside every frame edge at 7 test points (worst %.0f px at %s), head >= 40 (%.0f)" % [p1_body, p1_worst_at, p1_head],
+			p1_body >= 100.0 and p1_head >= 40.0)
+	check("P1d: TopFill gone", bel.get_node_or_null("TopFill") == null)
+	var pews := 0
+	for c in bel.water.get_children():
+		if c is CSGBox3D and is_equal_approx((c as CSGBox3D).size.x, 3.2):
+			pews += 1
+	check("P1e: no floating pews (%d)" % pews, pews == 0)
 	# art13 (spec 13 P4 = QA11-11): a nave wall pier between the TOP camera and Teo fades to 0.8; clear, it is solid.
 	var np5 := bel.find_child("NavePier5", true, false) as GeometryInstance3D
 	check("nave piers are their own meshes (NavePier0..8, group nave_pier: %d)" % get_tree().get_nodes_in_group("nave_pier").size(), np5 != null and get_tree().get_nodes_in_group("nave_pier").size() >= 6)
@@ -61,6 +102,12 @@ func _ready() -> void:
 		check("art16 P4f (QA15-06): in the TOP view the south wall is off even with Teo mid-nave (CamFade %.2f), its collider stays" % (CamFade.current(sww) if sww else -1.0), sww != null and CamFade.current(sww) >= 0.99 and sww.get("use_collision") != false)
 		var swe := bel.get_node_or_null("SouthWallE") as GeometryInstance3D
 		check("art16 P4f: both halves (E %.2f)" % (CamFade.current(swe) if swe else -1.0), swe != null and CamFade.current(swe) >= 0.99)
+		# art17 P1c: from solid to fully out in <= 0.3 s once the view is TOP (the near wall is never drawn in TOP)
+		if sww:
+			CamFade.set_fade(sww, 0.0)
+			for i in 18:
+				bel.update_nave_fade(1.0 / 60.0)
+			check("P1c: south wall fully out within 0.3 s of TOP (CamFade %.2f)" % CamFade.current(sww), CamFade.current(sww) >= 0.99)
 		player.global_position = keep
 	check("3 braziers", bel.braziers.size() == 3)
 	# satchel before draining

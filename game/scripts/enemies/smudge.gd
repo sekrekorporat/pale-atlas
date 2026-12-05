@@ -8,6 +8,14 @@ var cooldown := 2.0
 var spiral_time := 0.0
 var spiral_angle := 0.0
 var spiral_tick := 0.0
+## art17 P1g (spec 17, QA 16 v3): in the Belfry's top-down room (12.5 m of floor in the frame) a 36-shot spiral was a
+## carpet; belfry.gd sets these for its Smudges (real game: 6-12 orbs per volley in Automata's top-down rooms,
+## automata_full/GUIDE.md §1 @ 0:13:30). Field and arena Smudges keep the defaults.
+@export var spiral_tick_s := 0.09
+@export var ring_count := 14
+## Most shots of this Smudge in the air at once (0 = no cap).
+@export var max_live_shots := 0
+var _live: Array = []
 var bob := 0.0
 var strokes: Array[MeshInstance3D] = []
 ## Ground warning ring: shrinks onto the smudge in the last 0.45 s before a pattern. Its colour says what comes:
@@ -109,7 +117,7 @@ func _think(delta: float) -> void:
 		spiral_time -= delta
 		spiral_tick -= delta
 		if spiral_tick <= 0.0:
-			spiral_tick = 0.09
+			spiral_tick = spiral_tick_s
 			spiral_angle += 0.42
 			for k in 2:
 				var a := spiral_angle + k * PI
@@ -125,10 +133,10 @@ func _think(delta: float) -> void:
 		0: # fan of 5 white shots aimed at the player
 			for i in 5:
 				_fire(aim.rotated(Vector3.UP, deg_to_rad((i - 2) * 14.0)), GlyphShot.WHITE, 6.5)
-		1: # ring of 14, alternating white / dark
+		1: # ring of 14 (ring_count), alternating white / dark
 			var off := randf() * TAU
-			for i in 14:
-				var a := off + TAU * i / 14.0
+			for i in ring_count:
+				var a := off + TAU * i / float(ring_count)
 				_fire(Vector3(cos(a), 0, sin(a)), GlyphShot.WHITE if i % 2 == 0 else GlyphShot.DARK, 5.0)
 		2: # spiral of dark shots for 1.6 s
 			spiral_time = 1.6
@@ -165,4 +173,15 @@ func _update_ring() -> void:
 		_ring_mat.albedo_color = RING_COLORS[pattern % 3]
 
 func _fire(dir: Vector3, kind: int, speed: float) -> void:
-	GlyphShot.spawn(get_parent(), global_position + Vector3(0, 1.1, 0) + dir * 0.7, dir, kind, speed, 8.0)
+	if max_live_shots > 0:
+		_live = _live.filter(func(x): return is_instance_valid(x) and x.is_inside_tree())
+		if _live.size() >= max_live_shots:
+			return
+	var s := GlyphShot.spawn(get_parent(), global_position + Vector3(0, 1.1, 0) + dir * 0.7, dir, kind, speed, 8.0)
+	if max_live_shots > 0:
+		_live.append(s)
+
+## Shots of this Smudge in the air right now (only tracked while max_live_shots > 0).
+func live_shots() -> int:
+	_live = _live.filter(func(x): return is_instance_valid(x) and x.is_inside_tree())
+	return _live.size()
