@@ -75,7 +75,15 @@ const TEO_KEY_ENERGY := 2.0 # art14 P3a = QA13-05 (was 1.3: body 0.16–0.19 on 
 ## art14 P3a (QA13-05): the lever that lifts only Teo is his near-black jacket (`teo_jacket` linear 0.025/0.036/0.059):
 ## x2.5 in the boss fight only (a copy of the material, the original comes back after). QA's native frames: jacket x2 +
 ## key 2.0 = body 0.207–0.234 on a 0.33–0.35 deck ring; x2.5 aims at 0.22–0.25 (separation >= 0.10).
-const TEO_JACKET_MULT := 2.5
+## art16 P3: Teo's rim in the boss fight = an omni on his sky side (BelfrySet.boss_sky_dir(): the tear of light) that
+## lights ONLY render layer TEO_RIM_LAYER, which his meshes join for the fight (the deck never sees it).
+const TEO_RIM_LAYER := 20
+const TEO_RIM_ENERGY := 3.0
+const TEO_RIM_DIST := 1.5
+const TEO_RIM_RANGE := 2.8
+const TEO_RIM_COLOR := Color(0.80, 0.88, 1.0)
+var _teo_rim: OmniLight3D
+var _rim_meshes: Array = [] # [MeshInstance3D, old layers]
 ## No extra rim light: QA 13 v3.2 (QA13-05, rendered native frames) measured the spec's camera-yaw rim at
 ## (-0.6, 2.2, -1.4) as reaching nothing (CamYaw is already 1.6 m up, so it hung 3.3 m from Teo with range 3.5;
 ## frames identical to the third decimal) and the boss sun already rims his shoulders. Key 2.0 + jacket x2.5 = QA's
@@ -481,34 +489,45 @@ func _fight_camera(on: bool) -> void:
 		_teo_key = null
 	_teo_fight_look(on)
 
-## art14 P3a: Teo's jacket x TEO_JACKET_MULT while the fight runs (the key goes to TEO_KEY_ENERGY in _fight_camera); undone after.
+## art16 P3: in the fight Teo gets a sky-side rim that lights only him (TEO_RIM_*); undone after. The key light stays.
 func _teo_fight_look(on: bool) -> void:
 	if on and player and is_instance_valid(player):
-		if _jacket_mats.is_empty():
-			_lift_jacket(player)
+		if not is_instance_valid(_teo_rim):
+			var bit := 1 << (TEO_RIM_LAYER - 1)
+			_rim_meshes.clear()
+			for n in player.find_children("*", "MeshInstance3D", true, false):
+				var mi := n as MeshInstance3D
+				_rim_meshes.append([mi, mi.layers])
+				mi.layers = mi.layers | bit
+			_teo_rim = OmniLight3D.new()
+			_teo_rim.name = "TeoRim"
+			_teo_rim.position = BelfrySet.boss_sky_dir() * TEO_RIM_DIST + Vector3(0, 1.0, 0)
+			_teo_rim.light_color = TEO_RIM_COLOR
+			_teo_rim.light_energy = TEO_RIM_ENERGY
+			_teo_rim.omni_range = TEO_RIM_RANGE
+			_teo_rim.omni_attenuation = 0.8
+			_teo_rim.light_cull_mask = bit
+			_teo_rim.shadow_enabled = false
+			_teo_rim.light_specular = 0.6
+			player.add_child(_teo_rim)
 	elif not on:
 		for j in _jacket_mats:
 			if is_instance_valid(j[0]):
 				(j[0] as MeshInstance3D).set_surface_override_material(j[1], j[2])
 		_jacket_mats.clear()
-
-func _lift_jacket(n: Node) -> void:
-	if n is MeshInstance3D and (n as MeshInstance3D).mesh:
-		var mi := n as MeshInstance3D
-		for s in mi.mesh.get_surface_count():
-			var m := mi.get_active_material(s)
-			if m is StandardMaterial3D and str(m.resource_name).to_lower().contains("jacket"):
-				var c := (m as StandardMaterial3D).duplicate() as StandardMaterial3D
-				var a := c.albedo_color
-				c.albedo_color = Color(minf(a.r * TEO_JACKET_MULT, 1.0), minf(a.g * TEO_JACKET_MULT, 1.0), minf(a.b * TEO_JACKET_MULT, 1.0), a.a)
-				_jacket_mats.append([mi, s, mi.get_surface_override_material(s)])
-				mi.set_surface_override_material(s, c)
-	for ch in n.get_children():
-		_lift_jacket(ch)
+		for r in _rim_meshes:
+			if is_instance_valid(r[0]):
+				(r[0] as MeshInstance3D).layers = r[1]
+		_rim_meshes.clear()
+		if is_instance_valid(_teo_rim):
+			_teo_rim.queue_free()
+		_teo_rim = null
 
 func teo_look_info() -> Dictionary:
 	return {"jackets": _jacket_mats.size(),
-		"key": _teo_key.light_energy if is_instance_valid(_teo_key) else 0.0}
+		"key": _teo_key.light_energy if is_instance_valid(_teo_key) else 0.0,
+		"rim": _teo_rim.light_energy if is_instance_valid(_teo_rim) else 0.0, "rim_meshes": _rim_meshes.size(),
+		"rim_mask": _teo_rim.light_cull_mask if is_instance_valid(_teo_rim) else 0}
 
 ## Ember line of the arena seal: steady at SEAL_ENERGY, flares to SEAL_FLARE_ENERGY for SEAL_FLARE_TIME s whenever
 ## Teo's body comes within SEAL_NEAR m of it (so the invisible slab is never an unexplained wall).

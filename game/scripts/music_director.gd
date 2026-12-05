@@ -162,7 +162,10 @@ func _init_pack() -> void:
 	# The browser already undoes the host's gzip (GitHub Pages sends Content-Encoding: gzip); with accept_gzip on,
 	# Godot tried to unpack the body a second time and failed with RESULT_BODY_DECOMPRESS_FAILED (first art06 deploy).
 	_http.accept_gzip = false
-	_http.download_chunk_size = 1048576 # default 64 KB per frame made the ~17 MB pack take minutes at low frame rates
+	# The body is read at most one chunk per rendered frame. 1 MB/frame still left the ~27 MB pack 27+ frames out, i.e.
+	# 7+ min at the 0.06 fps of a SwiftShader ?qa=arena view (art16 P4d: "pack loaded: False" 425 s into both round-15
+	# sound runs; it was requested, just slow). 16 MB (the most HTTPRequest takes) = 2 frames.
+	_http.download_chunk_size = 16777216
 	# No download_file: in the 4.7.2 web build HTTPRequest reports success but the file it was told to write never
 	# appears (seen with /tmp and user://, art07), so the pack never mounted and the web build was silent. The body
 	# comes back in memory and _on_pack writes it itself.

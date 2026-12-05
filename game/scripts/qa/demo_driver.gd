@@ -30,7 +30,7 @@ func _ready() -> void:
 			Save.data["flags"] = {"has_lantern": true, "intro_seen": true, "saltgrass_lit": true}
 		"waystone":
 			Save.data["flags"] = {"has_lantern": true, "intro_seen": true}
-		"belfry", "moth", "shaft", "cantor5", "dodgecam":
+		"belfry", "moth", "shaft", "cantor5", "dodgecam", "stage16":
 			Save.data["flags"] = {"has_lantern": true, "intro_seen": true, "saltgrass_lit": true}
 		"hudwalk":
 			Save.data["flags"] = {"has_lantern": true, "intro_seen": true, "talked_mirela": true, "talked_oona": true}
@@ -276,6 +276,8 @@ func _run() -> void:
 			await _hudwalk()
 		"soundtour":
 			await _soundtour()
+		"stage16":
+			await _stage16()
 		_:
 			push_warning("unknown demo " + demo)
 	await finish()
@@ -658,3 +660,99 @@ func _arm_blocker(z: float) -> void:
 		var c: Node = hit.collider
 		var lay: int = c.get("collision_layer") if c.get("collision_layer") != null else -1
 		note("z %.1f arm blocked by %s (%s, layer %d) at %s, %.2f m from the arm origin" % [z, str(c.get_path()), c.get_class(), lay, hit.position, from.distance_to(hit.position)])
+
+
+## art16 clip (spec 16 MAIN, clips/boss_stage.mp4, ~28 s): the Cantor's entrance (the 4.2 s reveal played in full),
+## a few seconds of phase 1 (Teo's sky-side rim), the pause card (no bars), the camera change when the fight turns
+## (phase 2's high framing), the floor's fall, and his end (the death beat). Notes "[demo t] MARK <name>" give the
+## frame times for the stills: boss_reveal = reveal + 1.5 s, boss_death = beat + 1.2 s.
+func _stage16() -> void:
+	await find_player()
+	var bel := get_tree().current_scene.get_node_or_null("Belfry")
+	await wait(0.6)
+	var w := 0.0
+	while w < 8.0 and not bel.reveal_running():
+		var d := Vector3(0, 0, -27.5) - player.global_position
+		d.y = 0.0
+		if d.length() > 0.6:
+			steer(d)
+		else:
+			stop()
+		await get_tree().physics_frame
+		w += 1.0 / 60.0
+	stop()
+	var moth: ChoirMoth = bel.moth
+	if not is_instance_valid(moth):
+		note("no moth")
+		return
+	note("MARK reveal")
+	while bel.reveal_running():
+		await get_tree().physics_frame
+	note("MARK reveal_end")
+	await wait(1.6)
+	for k in 6: # his line plays while he moves; close it after a read
+		if not dialogue_busy():
+			break
+		await tap("interact")
+		await wait(0.3)
+	# phase 1: lock on, embers, cut while stunned
+	if not is_instance_valid(player.lock_target):
+		player.toggle_lock()
+	var t1 := 0.0
+	var rim_marked := false
+	while t1 < 5.0 and is_instance_valid(moth):
+		keep_alive(60.0)
+		var to := moth.global_position - player.global_position
+		to.y = 0.0
+		if moth.is_stunned():
+			if to.length() > 1.9:
+				steer(to)
+			else:
+				steer(to, 0.3)
+				_atk_t -= 1.0 / 60.0
+				if _atk_t <= 0.0:
+					_press_n += 1
+					player.press("heavy" if _press_n % 3 == 0 else "light")
+					_atk_t = 0.34
+		else:
+			if to.length() > 6.0:
+				steer(to)
+			else:
+				stop()
+			if fmod(t1, 0.7) < 0.02:
+				player.press("magic")
+		if not rim_marked and t1 > 2.0 and player.is_on_floor():
+			rim_marked = true
+			note("MARK teo_rim")
+		await get_tree().physics_frame
+		t1 += 1.0 / 60.0
+	stop()
+	var hud := get_tree().get_first_node_in_group("hud")
+	if hud:
+		hud.open_menu()
+		await wait(0.6)
+		note("MARK pause_nobars")
+		await wait(0.9)
+		hud.resume()
+		await wait(0.4)
+	# phase 2: the camera rises (art16 P2b)
+	moth.health.hp = moth.health.max_hp * 0.36
+	moth.set_phase(2)
+	note("MARK p2_start")
+	await _phase2(moth, 4.5)
+	note("MARK p2_end")
+	moth.health.invulnerable = false
+	moth.health.hp = moth.health.max_hp * 0.33
+	moth.set_phase(3)
+	note("MARK collapse")
+	var t3 := 0.0
+	while t3 < 3.0:
+		keep_alive(60.0)
+		await get_tree().physics_frame
+		t3 += 1.0 / 60.0
+	if is_instance_valid(moth) and not moth.health.is_dead():
+		moth.pacing = false
+		moth.health.invulnerable = false
+		moth.health.hurt(moth.health.hp + 1.0, player)
+	note("MARK death")
+	await wait(6.0)
