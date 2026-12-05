@@ -33,8 +33,11 @@ SR = bh.SR
 TAKES = {
     1: (0.30, 0.085, 1900.0, (1.0, 1.52, 2.11, 2.76), (1.0, 0.55, 0.35, 0.2), 0.07, -5.0, 19.0, 101),
     2: (0.34, 0.100, 1700.0, (1.0, 1.47, 2.23, 2.91), (1.0, 0.6, 0.3, 0.22), 0.09, -1.5, 17.0, 202),
-    3: (0.37, 0.110, 2050.0, (1.0, 1.56, 2.04, 2.68), (1.0, 0.5, 0.4, 0.18), 0.06, -3.0, 23.0, 303),
+    3: (0.37, 0.110, 1780.0, (1.0, 1.56, 2.04, 2.68), (1.0, 0.5, 0.4, 0.18), 0.06, -3.0, 23.0, 303),
 }
+# art22a A2.2 (spec 22 A2 = MEVAL 21 §5.2): take 3's base 2050 -> 1780 Hz (glide +6 % ends ~1.89 kHz), so its glass
+# fundamental sits in the free 1.5-2 kHz slot with takes 1-2 (bands.py 1.5-2 kHz share was 1.7 %); its own partial
+# ratios, glide, breath and length stay, so the three takes still differ.
 
 
 def envelope(n, rise, rel_frac=0.35):
