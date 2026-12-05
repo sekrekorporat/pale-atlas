@@ -10,9 +10,21 @@ var crown_boxes := {}
 var crown_shots: Array = []
 var crown_rects := {}
 
+## art20 (P1 tuning): LOOK_VARIANTS="name:pitch,yaw,energy,ambient,sky;name2:..." renders the hub views once per sun
+## setting (PA_HUB_LIGHT, thistlecombe_set.gd) into <out>/<name>/, hub views only, in one Godot run (one heavyq slot).
+var variants: Array = []
+var cur_dir := ""
+
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		out_dir = a
+	cur_dir = out_dir
+	var vs := OS.get_environment("LOOK_VARIANTS")
+	if vs != "":
+		for part in vs.split(";", false):
+			var kv := part.split(":")
+			variants.append([kv[0], kv[1]])
+		_next_variant()
 	hub = load("res://scenes/thistlecombe.tscn").instantiate()
 	add_child(hub)
 	cam = Camera3D.new()
@@ -83,6 +95,15 @@ func _ready() -> void:
 	shots += [
 		["end", Vector3(0, 3.2, 9.0), Vector3(0, 1.2, 0)],
 	]
+	if cur_dir != out_dir: # LOOK_VARIANTS: hub views only
+		shots = shots.filter(func(s): return String(s[0]).begins_with("hub_"))
+
+func _next_variant() -> void:
+	var v: Array = variants.pop_front()
+	OS.set_environment("PA_HUB_LIGHT", v[1])
+	cur_dir = out_dir + "/" + v[0]
+	DirAccess.make_dir_recursive_absolute(cur_dir)
+	shots = shots.filter(func(s): return String(s[0]).begins_with("hub_"))
 
 func _process(_d: float) -> void:
 	f += 1
@@ -91,14 +112,21 @@ func _process(_d: float) -> void:
 	var i := (f - 12) / 3
 	var ph := (f - 12) % 3
 	if i >= shots.size():
-		get_tree().quit()
+		if variants.is_empty():
+			get_tree().quit()
+			return
+		hub.queue_free()
+		_next_variant()
+		hub = load("res://scenes/thistlecombe.tscn").instantiate()
+		add_child(hub)
+		f = 0
 		return
 	if ph == 0:
 		cam.global_position = shots[i][1]
 		cam.look_at(shots[i][2])
 		cam.make_current()
 	elif ph == 2:
-		get_viewport().get_texture().get_image().save_png("%s/wd_%s.png" % [out_dir, shots[i][0]])
+		get_viewport().get_texture().get_image().save_png("%s/wd_%s.png" % [cur_dir, shots[i][0]])
 		if crown_boxes.has(shots[i][0]):
 			var cb: AABB = crown_boxes[shots[i][0]]
 			var lo := Vector2(1e9, 1e9)

@@ -18,7 +18,8 @@ size = opt("--size", "1280x720"); budget = float(opt("--budget", "420"))  # art1
 VW, VH = (int(x) for x in size.lower().split("x"))
 url, out = args[0], args[1]
 wait = float(args[2]) if len(args) > 2 else 40
-SHOT_LIMIT = float(os.environ.get("QA19_SHOT_LIMIT", "110"))
+# art20 P4.2 (QA19-01): the way out ends with a scene change (Belfry -> hub) under SwiftShader: 150 s per call there.
+SHOT_LIMIT = float(os.environ.get("QA19_SHOT_LIMIT", "150" if "qa=wayout" in url else "110"))
 T0 = time.time()
 def left():
     return budget - (time.time() - T0)
@@ -126,8 +127,7 @@ with sync_playwright() as p:
     # art19 P3e: ?qa=wayout = the way out after the Cantor (belfry.gd prints "QA wayout: shaft | nave | card", the hub
     # "QA wayout: hub"): shaft -> hold right into the lit doorway -> nave -> hold south (6 s) -> south -> card -> F -> hub.
     if "qa=wayout" in url:
-        wait_line("QA wayout: shaft", 180)
-        shot("shaft")
+        wait_line("QA wayout: shaft", 180)  # art20 P4.2: no shaft / nave / south frames (round 19 has them): card + hub first
         try:
             pg.keyboard.down("d")
             wait_line("QA wayout: nave", 90)
@@ -142,7 +142,6 @@ with sync_playwright() as p:
         except Exception as e:
             logs.append("shot_web: hold s failed (%s)" % str(e).split(chr(10))[0][:60])
         logs.append("shot_web: QA19 card line t %.1f" % (time.time() - T0))
-        SHOT_LIMIT_SAVE = 1
         shot("card")
         t5 = time.time()  # F reads any closing line still playing over the card, then leaves: press until the hub says so
         while time.time() - t5 < 150 and left() > 25 and not any("QA wayout: hub" in l for l in logs):
