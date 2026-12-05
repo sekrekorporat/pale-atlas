@@ -14,8 +14,9 @@ measured numbers, budget). Theme "the end of chapter 1 again + grass that covers
   within `TURF_NEAR` 18 m of the paths, partners 0.7 / ±0.25 m, long saltgrass `LONG_H` 0.45–0.75 m from patch 0.3.
   `SaltgrassSet.cover_layout()` = every cover instance as data (tests read it: headless MultiMeshes have no buffers);
   `tests/downs_cover_test`. downs_measure still 2 of 4 on the four ruler frames: see dev.md (the near ground holds
-  15–18 tufts per m², but the low turf clumps barely differ in luma from the turf-hued ground; darker-turf experiment
-  in `iter_21/main_work/r3_var.sh`).
+  15–18 tufts per m², but the low turf clumps barely differ in luma from the turf-hued ground; the lever is the
+  ground's VALUE, not more tufts: experiment `GROUND_TINT` × 0.65 + `BLADE_DETAIL` 0.25 in `iter_21/main_work/r3_var.sh`,
+  not shipped; a darker floor is also the arena floor, so keep the arena disc at today's value if it ships).
 - **Talk camera** (player.gd, QA20-05): `_talk_room()` sweeps the SpringArm's own sphere (`cast_motion`); when both
   usual sides are blocked, swings × 0.6 / 1.2 / 1.35 / 0.3 at `TALK_ARM_ALT` 3.3 m within `TALK_ALT_FRAME` 0.34 rad.
   `tests/qa20_hub_walk_test` (QA's, with arm-hit ≥ 2.5 m and off-axis ≤ 0.35 rad checks) + `tests/qa20_kill_marks_test`.
