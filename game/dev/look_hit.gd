@@ -42,6 +42,7 @@ func _freeze(on: bool) -> void:
 	if on:
 		Fx._stop_token += 1 # the pending hit-stop must not put time back to 1.0
 		Engine.time_scale = 0.0
+		player.shake = 0.0 # the shake re-rolls the camera offset every frame: a pair must share one camera
 	else:
 		Engine.time_scale = 1.0
 	Fx.freeze(get_tree(), on)
@@ -99,7 +100,7 @@ func _ready() -> void:
 	main.get_node("Arena").autostart = false
 	add_child(main)
 	player = main.get_node("Player") as Player
-	await _wait(40)
+	await _wait(15)
 	var box := get_tree().get_first_node_in_group("dialogue_box") as DialogueBox
 	if box:
 		box.queue.clear()
@@ -112,10 +113,10 @@ func _ready() -> void:
 	hare.set_process(false)
 	hare.health.damaged.connect(_on_damaged)
 	marks = get_tree().get_first_node_in_group("combat_marks") as CombatMarks
-	await _wait(10)
-	# ---- chase: lock, settle 90 frames, base/lock pair
+	await _wait(3)
+	# ---- chase: lock, settle 60 frames (ADDENDUM 2), base/lock pair
 	player.toggle_lock()
-	await _wait(90)
+	await _wait(60)
 	_freeze(true)
 	await _snap("lh_chase_base", ["marks"])
 	await _snap("lh_chase_lock", [])
@@ -130,17 +131,9 @@ func _ready() -> void:
 	await _snap("lh_chase_hit2_nonumber", ["number"])
 	print("LOOKHIT chase numbers %s" % str(marks.number_rects()))
 	_freeze(false)
-	await _wait(80)
-	# ---- chase: heavy hit (for the eye)
-	_place_hare(2.0)
-	await _wait(30)
-	await _hit("heavy")
-	await _snap("lh_chase_heavy2", [])
-	_freeze(false)
-	await _wait(90)
-	# ---- top: the belfry's top camera, unlocked
+	# ---- top: the belfry's top camera, unlocked (the chase number has faded before this hit: 0.9 s)
 	player.toggle_lock()
-	await _wait(10)
+	await _wait(5)
 	_place_hare(2.0)
 	top_cam = Camera3D.new()
 	top_cam.fov = cam.fov
@@ -149,7 +142,7 @@ func _ready() -> void:
 	top_cam.global_position = focus + Vector3(0, 8.5, 1.5)
 	top_cam.look_at(focus, Vector3.UP)
 	top_cam.make_current()
-	await _wait(60)
+	await _wait(52)
 	top_cam.make_current()
 	await _hit("light")
 	top_cam.make_current()
@@ -162,6 +155,15 @@ func _ready() -> void:
 	f.store_string(JSON.stringify(boxes))
 	f.close()
 	print("LOOKHIT boxes %s" % JSON.stringify(boxes))
+	_freeze(false)
+	# ---- chase: heavy hit (for the eye, no pair; last so the ruler frames come first)
+	cam.make_current()
+	player.toggle_lock()
+	await _wait(25)
+	_place_hare(2.0)
+	await _wait(5)
+	await _hit("heavy")
+	await _snap("lh_chase_heavy2", [])
 	_freeze(false)
 	Fx.debug_hide = []
 	get_tree().quit()

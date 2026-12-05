@@ -38,8 +38,8 @@ static var _spark_mat: ShaderMaterial
 static var _disc_mat: StandardMaterial3D
 
 ## art18 P1a: the burst where blade meets body. pos = contact point, dir = Teo -> enemy (flat). kind 0 = light
-## (8 cream streaks 0.30-0.45 m, 5 ink flecks, white disc 0.30 m), kind 1 = finisher / heavy (14 amber streaks x1.25,
-## 8 flecks, disc 0.45 m). Full length in the first frame, 0.12 m out from the contact; they travel 0.35-0.6 m in 8
+## (8 cream streaks 0.5-0.75 m, 5 ink flecks, white disc 0.45 m; sized on look_hit 14:57), kind 1 = finisher / heavy (14 amber streaks x1.25,
+## 8 flecks, disc 0.45 m). Full length in the first frame, 0.15 m out from the contact; they travel 0.9-1.3 m in 8
 ## frames (0.13 s), alpha 1 for 5 frames then 0; the disc shows for 2 frames. Plays in REAL time, so the hit-stop
 ## frame shows the burst. Unshaded, no fog, no shadows; 2 draw calls (streaks + flecks in one mesh, the disc).
 static func spark(parent: Node, pos: Vector3, dir: Vector3, kind: int = 0) -> Node3D:
@@ -64,18 +64,18 @@ static func spark(parent: Node, pos: Vector3, dir: Vector3, kind: int = 0) -> No
 		var fleck := i >= n_streak
 		# a direction inside +-55 deg round the axis
 		var a := randf() * TAU
-		var off := deg_to_rad(randf_range(8.0, 55.0))
+		var off := deg_to_rad(randf_range(12.0, 65.0))
 		var v := (axis * cos(off) + (side * cos(a) + up2 * sin(a)) * sin(off)).normalized()
-		var travel := randf_range(0.35, 0.6) * (1.3 if fleck else 1.0)
-		var r0 := 0.12
+		var travel := randf_range(0.9, 1.3) * (1.2 if fleck else 1.0)
+		var r0 := 0.15
 		var c := INK if fleck else col
 		if fleck:
-			var sz := 0.05
+			var sz := 0.07
 			var p0 := v * (r0 + 0.05)
 			_spark_cube(st, p0, sz, v, travel, c)
 		else:
-			var ln := randf_range(0.30, 0.45) * lscale
-			_spark_ribbon(st, v * r0, v * (r0 + ln), 0.035 * lscale, v, travel, c)
+			var ln := randf_range(0.5, 0.75) * lscale
+			_spark_ribbon(st, v * r0, v * (r0 + ln), 0.05 * lscale, v, travel, c)
 	var mi := MeshInstance3D.new()
 	mi.name = "Spark"
 	mi.mesh = st.commit()
@@ -104,7 +104,7 @@ void fragment() { ALBEDO = COLOR.rgb; ALPHA = alpha; }
 	var disc := MeshInstance3D.new()
 	disc.name = "Disc"
 	var q := QuadMesh.new()
-	q.size = Vector2.ONE * (0.45 if heavy else 0.30)
+	q.size = Vector2.ONE * (0.6 if heavy else 0.45)
 	if _disc_mat == null:
 		_disc_mat = StandardMaterial3D.new()
 		_disc_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED

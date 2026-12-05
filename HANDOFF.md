@@ -1,5 +1,29 @@
 # PALE ATLAS — handoff (newest session on top)
 
+## Session art18 — ART loop iteration 18 (MAIN BUILDER, Opus, 5 Dec 13:43–~15:43; THROUGHPUT v3 with sides 18a/18b)
+Brief: `/work/pale-atlas-ops/loop/iter_18/spec.md` (LEAD 17) + addenda 1–3. Report: `iter_18/dev.md` ("Calls I made").
+Theme "a hit you can read".
+- **Spark** `Fx.spark(parent, pos, dir, kind)` (combat/fx.gd): 8 (light) / 14 (heavy, finisher) cream→amber streaks +
+  ink flecks + a 2-frame disc, 0.13 s, on the near side of the target at chest height (player.gd `_apply_hits`); its
+  tween ignores the time scale, so it plays through the hit-stop. `Fx.debug_hide` (["spark","number","trail","marks"])
+  + `Fx.freeze(tree, on)` + `Fx.show_part()` exist for look scenes.
+- **CombatMarks** (`scripts/ui/combat_marks.gd`, made by hud.gd, group "combat_marks"): `Fx.number` lands here;
+  numbers beside the target's screen box (14 px right, top level, newest lowest, pitch 1.3 × height, ≤ 5, 0.9 s,
+  unscaled time, hidden while paused), four amber corner brackets on the lock target (the old ring is gone), a 4 px
+  enemy HP bar 12 px above the brackets (lock target + non-boss enemies hit in the last 3 s).
+- **Hit weight**: `Player.hit_stop_ms()` light 55 / finisher 80 / heavy 100 / +35 kill; Teo hurt 70 ms ≤ once per 0.5 s.
+  Bars (hud.gd `HpChunk`, boss_bar.gd): white flash 0.12 s, lost chunk hurt-red 0.4 s, drain 0.2 s.
+- **Swing mark**: the flat fan (`slash_arc`) is hidden; `BladeTrail` = 0.12 m band at the tip, 0.08 s, ≤ 60°, α 0.55,
+  fed only in the active window.
+- **Lock camera P1h**: `LOCK_SIDE_M` 0.6 turns the camera so the target stands beside Teo (side picked once per
+  target, none for the boss); walking still follows the Teo → target line (`_lock_off` removed in `_input_dir`).
+- **Hurt P2a**: HURT lasts its clip (0.333 / 0.433 / Hit_Knockback ≤ 0.8 for |kb| ≥ 9), i-frames max(0.6, len + 0.15).
+  **P2b vars** `Player.landed_frame` / `land_speed` + 0.06 m knee dip.
+- **P3**: a strip line never hides the minimap (QA17-03, wayfinder + area_card), hud prompt y 560 (QA17-05), no lock
+  tip outside ORBIT. **P0**: shot_web `--budget` / `--size` / 110 s per frame; belfry QA drain read as a String.
+- Look check: `game/dev/look_hit.tscn` (frames + `lh_boxes.json` for `iter_18/visual/hit_measure.py`); test
+  `tests/marks_test`. Deploy + web numbers: `iter_18/shots/numbers_main18.txt` (`iter_18/main_work/deploy18.sh`).
+
 ## Session art17 — ART loop iteration 17 (MAIN BUILDER, Opus, 5 Dec 11:10–~13:05; THROUGHPUT v3 with sides 17a/17b)
 Brief: `/work/pale-atlas-ops/loop/iter_17/spec.md` (LEAD 16) + addenda 1–4. Report: `iter_17/dev.md` ("Calls I made").
 - **Belfry TOP camera (P1)**: pitch 80° (`TOP_HEIGHT` 8.5, `TOP_BACK` 1.5); the frame no longer chases Teo:
