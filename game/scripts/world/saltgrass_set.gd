@@ -619,7 +619,13 @@ const NEAR_TURF_DROP := 0.35    # share of the short turf dropped under the near
 ## albedo); roads (paving / trodden dirt) keep their value. A slow mask (0.6 m a pixel, linear filter): no ground noise.
 const GAP_NEAR := 0.72
 const GAP_FAR := 0.85
-const ARENA_TURF_LIFT := 1.15   # the fighting ground's grazed turf, lighter over its darker ground
+## The fighting ground (r < 8 m) keeps grazed turf only (spec 22 A1.1), but 70 % of fd_road_north's ruler blocks lie on
+## it: its ring of grazed tufts goes 2900 -> ARENA_RING (same 5-9 cm tufts, the extra ones placed after all the others),
+## lighter (x ARENA_TURF_LIFT) over ground with the dark gaps (inside ARENA_GAP_R m the light trodden turf (dirt < 0.36)
+## counts as grass for the gaps; the trodden line itself (dirt >= 0.42) keeps its value).
+const ARENA_RING := 5800
+const ARENA_TURF_LIFT := 1.25
+const ARENA_GAP_R := 12.5
 
 ## A road cell: paving or trodden dirt (the turf's own rule since art05).
 static func road_cell(x: float, z: float) -> bool:
@@ -709,7 +715,7 @@ static func cover_layout() -> Dictionary:
 	# (4) art09: the fighting ground is grazed turf: >= 9 tufts per m2, 5-9 cm tall, wherever it is not scuffed.
 	var ring := 0
 	var rtries := 0
-	while ring < 2900 and rtries < 9000:
+	while ring < ARENA_RING and rtries < ARENA_RING * 3: # art22a: 2900 -> ARENA_RING (the extra ones come last: nothing before moves)
 		rtries += 1
 		var a := rng.randf() * TAU
 		var rr := sqrt(rng.randf()) * 8.0
@@ -812,6 +818,8 @@ static func near_layout() -> Dictionary:
 ## art22a A1.2: the dark-gap factor of the terrain mask's B channel at a spot (0 = untouched; col *= 1 - B * 0.55).
 static func gap_shade(x: float, z: float, g: Vector3) -> float:
 	var grass := 1.0 - clampf(maxf(g.x / 0.25, g.y / 0.4), 0.0, 1.0)
+	if Vector2(x, z).distance_to(ARENA) < ARENA_GAP_R:
+		grass = 1.0 - clampf(maxf(g.x / 0.25, smoothstep(0.36, 0.42, g.y)), 0.0, 1.0)
 	if grass <= 0.0 or outside(x, z) > 7.0:
 		return 0.0
 	var k := GAP_FAR
