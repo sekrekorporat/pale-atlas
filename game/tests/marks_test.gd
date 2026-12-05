@@ -38,6 +38,18 @@ func run() -> void:
 	check(Player.hit_stop_ms("light", 1, false) == 55 and Player.hit_stop_ms("light", 3, false) == 80
 		and Player.hit_stop_ms("heavy", 1, false) == 100 and Player.hit_stop_ms("light", 1, true) == 90
 		and Player.hit_stop_ms("heavy", 0, true) == 135, "hit-stop light 55 / finisher 80 / heavy 100, +35 on a kill")
+	check(Player.hurt_clip(3.0) == "Hit_Chest" and Player.hurt_clip(7.0) == "Hit_Head" and Player.hurt_clip(10.0) == "Hit_Knockback", "P2a: hurt clip by shove size")
+	if player.model:
+		var lens := []
+		for kbl in [3.0, 7.0, 10.0]:
+			player._on_hit(1.0, Vector3(kbl, 0, 0), null)
+			lens.append(snappedf(player.state_t, 0.001))
+			check(is_equal_approx(player.iframes, maxf(0.6, player.state_t + 0.15)), "P2a: i-frames = max(0.6, length + 0.15) (%.3f)" % player.iframes)
+			player.state = Player.State.MOVE
+		check(absf(lens[0] - 0.333) < 0.02 and absf(lens[1] - 0.433) < 0.02 and lens[2] <= 0.8 and lens[2] > 0.3, "P2a: HURT lasts its clip: chest 0.333 / head 0.433 / knockback <= 0.8 (%s)" % str(lens))
+		player.iframes = 0.0
+		Engine.time_scale = 1.0
+		await wait(0.2)
 	var hare: Enemy = ChalkHare.new()
 	hare.max_hp = 400.0
 	main.add_child(hare)

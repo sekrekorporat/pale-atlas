@@ -843,15 +843,35 @@ func _on_hit(_amount: float, kb: Vector3, _source: Node) -> void:
 		return
 	_slash_mat.albedo_color.a = 0.0
 	state = State.HURT
+	# art18 P2a: the HURT state lasts as long as its clip (Hit_Chest 0.333 s, Hit_Head 0.433 s, Hit_Knockback for a
+	# |kb| >= 9 shove, cap 0.8 s); i-frames = max(0.6, length + 0.15)
+	var clip := hurt_clip(kb.length())
+	state_t = HURT_LEN.get(clip, 0.35)
 	if model:
-		# a hard knock snaps the head back, a light one folds the chest
-		model.play("Hit_Head" if kb.length() > 6.0 else "Hit_Chest", 0.04, 1.0, 0.0, true)
+		if not model.has_clip(clip):
+			clip = "Hit_Head"
+		if model.has_clip(clip) and model.clip_length(clip) > 0.05:
+			state_t = minf(model.clip_length(clip), 0.8)
+		model.play(clip, 0.04, 1.0, 0.0, true)
 		_oneshot_t = 0.0
 		_draw_sword()
-	state_t = 0.35
-	iframes = 0.6 # short mercy window after a hit
+	iframes = maxf(0.6, state_t + 0.15) # short mercy window after a hit
+	# art18 P1d: Teo's own hit gets a 70 ms hit-stop, at most once per 0.5 s
+	var now := Time.get_ticks_msec()
+	if now - _hurt_stop_ms >= 500:
+		_hurt_stop_ms = now
+		Fx.hit_stop(get_tree(), 70)
 	velocity.x = kb.x
 	velocity.z = kb.z
+
+const HURT_LEN := {"Hit_Chest": 0.333, "Hit_Head": 0.433, "Hit_Knockback": 0.8}
+var _hurt_stop_ms := -100000
+
+## art18 P2a: which hurt clip a shove of this size plays (a hard knock snaps the head back, a light one folds the chest).
+static func hurt_clip(kb_len: float) -> String:
+	if kb_len >= 9.0:
+		return "Hit_Knockback"
+	return "Hit_Head" if kb_len > 6.0 else "Hit_Chest"
 
 func _state_hurt(delta: float) -> void:
 	state_t -= delta

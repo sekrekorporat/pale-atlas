@@ -177,9 +177,9 @@ func _ready() -> void:
 	await frames(60)
 	p.iframes = 0.0
 	p.health.invulnerable = false
-	p.hurtbox.take_hit(5.0, Vector3(9, 0, 0), self, 2)
+	p.hurtbox.take_hit(5.0, Vector3(7, 0, 0), self, 2)
 	await frames(2)
-	check("a hard knock uses the head-snap clip", p.state == Player.State.HURT and p.anim_name() == "Hit_Head")
+	check("a hard knock (7) uses the head-snap clip (|kb| >= 9 = Hit_Knockback since art18 P2a)", p.state == Player.State.HURT and p.anim_name() == "Hit_Head")
 	await frames(60)
 	# death
 	p.iframes = 0.0
