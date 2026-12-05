@@ -95,8 +95,8 @@ func _ready() -> void:
 
 func _overlays(room: TopRoom) -> int:
 	var n := 0
-	for w in room.walls:
-		if w.material_overlay != null:
+	for w in room.walls: # framed = the overlay, or (CSG boxes, blend complete) the opaque tone as override
+		if w.material_overlay != null or (w is CSGShape3D and w.material_override == room.solid_mat):
 			n += 1
 	return n
 

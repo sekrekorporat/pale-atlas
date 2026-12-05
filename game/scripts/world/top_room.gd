@@ -62,6 +62,9 @@ var _floor_mat: ShaderMaterial
 
 static var _frame_shader: Shader = preload("res://shaders/top_frame.gdshader")
 static var _mark_shader: Shader = preload("res://shaders/top_mark.gdshader")
+static var _solid_shader: Shader = preload("res://shaders/top_frame_solid.gdshader")
+var solid_mat: ShaderMaterial # k == 1: the walls' material_override (one draw each), see _apply
+var _orig_override := {} # wall -> its own material_override (null for the CSG boxes)
 
 func setup(b: Node3D, outside: Array[Node3D]) -> void:
 	belfry = b
@@ -71,6 +74,9 @@ func setup(b: Node3D, outside: Array[Node3D]) -> void:
 	frame_mat.shader = _frame_shader
 	frame_mat.set_shader_parameter("tone", Vector3(FRAME_TONE.r, FRAME_TONE.g, FRAME_TONE.b))
 	frame_mat.render_priority = 2
+	solid_mat = ShaderMaterial.new()
+	solid_mat.shader = _solid_shader
+	solid_mat.set_shader_parameter("tone", Vector3(FRAME_TONE.r, FRAME_TONE.g, FRAME_TONE.b))
 	_floor_mat = BelfrySet.surface("floor") as ShaderMaterial
 	_collect_walls()
 	mask = _mesh("OutsideMask", _mask_mesh(), frame_mat)
@@ -115,6 +121,7 @@ func _collect_walls() -> void:
 		if String(b.name).begins_with("SouthWall"): # MAIN draws no near wall in TOP (P1c): no frame on it either
 			continue
 		walls.append(b)
+		_orig_override[b] = b.material_override
 	var set_root := belfry.get_node_or_null("BelfrySet")
 	if set_root:
 		for c in set_root.get_children():
@@ -221,9 +228,17 @@ func _apply(v: float) -> void:
 	var on := v > 0.001
 	frame_mat.set_shader_parameter("k", v)
 	frame_mat.set_shader_parameter("tone", Vector3(FRAME_TONE.r, FRAME_TONE.g, FRAME_TONE.b))
+	solid_mat.set_shader_parameter("tone", Vector3(FRAME_TONE.r, FRAME_TONE.g, FRAME_TONE.b))
+	# Blend done: on the CSG wall boxes the opaque tone replaces the material (one draw, no second pass). cam_fade
+	# fades CSG boxes through their `material`, never their override, so the two do not fight. Masonry and the piers
+	# keep the overlay (cam_fade swaps THEIR material_override).
+	var full := v >= 0.999
 	for w in walls:
 		if is_instance_valid(w):
-			w.material_overlay = frame_mat if on else null
+			var csg := w is CSGShape3D
+			w.material_overlay = frame_mat if on and not (full and csg) else null
+			if csg:
+				w.material_override = solid_mat if full else _orig_override.get(w)
 	mask.visible = on
 	apron.visible = on
 	for m in marks:

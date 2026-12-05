@@ -38,9 +38,12 @@ func _ready() -> void:
 	bel.set("travel_enabled", false)
 	add_child(scene)
 	await _wait(8)
-	TopRoom.forced = 1.0 # the room look, whatever camera zone MAIN's build puts Teo in
+	TopRoom.forced = 0.0 # first the room OFF from the same camera: today's look + draw calls without TopRoom
 	_place(TEO["mid"])
 	await _wait(40)
+	await _view("off", "mid")
+	TopRoom.forced = 1.0 # the room look, whatever camera zone MAIN's build puts Teo in
+	await _wait(4)
 	for v in ["mid", "south", "north", "vestry"]:
 		await _view("flood", v)
 	# tuning variants on the middle view (tr_var_<name>.png): each is the default plus the listed changes
