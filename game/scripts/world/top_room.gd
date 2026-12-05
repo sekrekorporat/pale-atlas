@@ -30,6 +30,7 @@ static var FOLLOW_ENERGY := 1.2
 const FOLLOW_UP := 2.6 # over Teo's origin: lights his head and shoulders (what the top camera sees), not only the floor
 const FOLLOW_RANGE := 4.5
 ## A3 calm water at k = 1 (round 16: glint 0.42 / lo 0.89, chop 0.45)
+static var THRESHOLD_A := 0.16 # the door thresholds' alpha at k = 1 (look 11:46: north door -0.30 under the floor round it, south ~0: the end walls' pool falloff)
 static var WATERLINE_TOP := 0.07 # the pale waterline's alpha in TOP (0.3 outside): it drew > 0.32 in the frame band (look 11:46)
 static var WATER_GLINT_TOP := 0.12
 static var WATER_CHOP_TOP := 0.2
@@ -53,6 +54,7 @@ var walls: Array[GeometryInstance3D] = []
 var mask: MeshInstance3D
 var apron: MeshInstance3D
 var marks: Array[MeshInstance3D] = []
+var _thr: Array[MeshInstance3D] = []
 var hide_outside: Array[Node3D] = []
 var pools: Array[OmniLight3D] = []
 var follow: OmniLight3D
@@ -88,8 +90,9 @@ func setup(b: Node3D, outside: Array[Node3D]) -> void:
 	mask = _mesh("OutsideMask", _mask_mesh(), frame_mat)
 	apron = _mesh("SouthApron", _quad(APRON[0], APRON[1], APRON[2], APRON[3], APRON_Y), frame_mat)
 	for t in THRESHOLDS:
-		var mi := _mark(Vector3(t[0], APRON_Y - 0.005, t[1]), Vector2(t[2], t[3]), 0, Color(0.93, 0.9, 0.82), 0.16, 0.3)
+		var mi := _mark(Vector3(t[0], APRON_Y - 0.005, t[1]), Vector2(t[2], t[3]), 0, Color(0.93, 0.9, 0.82), THRESHOLD_A, 0.3)
 		mi.name = "Threshold"
+		_thr.append(mi)
 	for p in belfry.get("BRAZIERS"):
 		var bp: Vector3 = p
 		_mark(Vector3(bp.x, APRON_Y - 0.004, bp.z), Vector2(1.6, 1.6), 1, Color(0.05, 0.06, 0.07), 0.45, 0.0).name = "BrazierRing"
@@ -258,6 +261,8 @@ func _apply(v: float) -> void:
 	for m in marks:
 		m.visible = on
 		(m.material_override as ShaderMaterial).set_shader_parameter("k", v)
+	for m in _thr:
+		(m.material_override as ShaderMaterial).set_shader_parameter("strength", THRESHOLD_A)
 	for n in hide_outside:
 		if is_instance_valid(n):
 			n.visible = v < 0.5

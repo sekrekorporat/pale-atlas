@@ -13,12 +13,14 @@ var perf := {}
 const FOCI := {"south": Vector3(0, 0.9, -1.35), "mid": Vector3(0, 0.9, -5.0), "north": Vector3(0, 0.9, -14.0), "vestry": Vector3(8.0, 0.9, -9.0)}
 ## every key of the first entry must be a TopRoom tuning static; later entries change some of them
 const VARIANTS := [
-	{"name": "base", "SUN_TOP": 0.35, "POOL_HI": 1.5, "POOL_LO": 0.45, "FRAME_TONE": Color(0.165, 0.165, 0.175), "WATERLINE_TOP": 0.07},
+	{"name": "base", "SUN_TOP": 0.35, "POOL_HI": 1.5, "POOL_LO": 0.45, "FRAME_TONE": Color(0.165, 0.165, 0.175), "WATERLINE_TOP": 0.07, "THRESHOLD_A": 0.16},
 	{"name": "sun20hi18", "SUN_TOP": 0.2, "POOL_HI": 1.8},
 	{"name": "sun25hi17", "SUN_TOP": 0.25, "POOL_HI": 1.7},
 	{"name": "lo38", "POOL_LO": 0.38},
 	{"name": "tone15", "FRAME_TONE": Color(0.15, 0.15, 0.16)},
 	{"name": "wl12", "WATERLINE_TOP": 0.12},
+	{"name": "thr40", "THRESHOLD_A": 0.4, "views": ["south", "north"]},
+	{"name": "thr70", "THRESHOLD_A": 0.7, "views": ["south", "north"]},
 ]
 const TEO := {"south": Vector3(0.0, 0.05, -1.35), "mid": Vector3(1.0, 0.05, -5.0), "north": Vector3(-2.0, 0.05, -14.0), "vestry": Vector3(11.0, 0.05, -8.0)}
 
@@ -52,17 +54,18 @@ func _ready() -> void:
 	var trs: Script = load("res://scripts/world/top_room.gd") # Script.get/set reach the tuning statics
 	var base := {}
 	for key in VARIANTS[0].keys():
-		if key != "name":
+		if key != "name" and key != "views":
 			base[key] = trs.get(key)
 	for vr in VARIANTS:
 		for key in base.keys():
 			trs.set(key, vr.get(key, base[key]))
 		if room:
 			room.call("retune")
-		_place(TEO["mid"])
-		await _wait(8)
-		var fo: Vector3 = FOCI["mid"]
-		await _shot("var_" + String(vr["name"]), fo + Vector3(0, 8.5, 1.5), fo)
+		for vw in vr.get("views", ["mid"]):
+			_place(TEO[vw])
+			await _wait(8)
+			var fo: Vector3 = FOCI[vw]
+			await _shot("var_" + String(vr["name"]) + ("" if vw == "mid" else "_" + vw), fo + Vector3(0, 8.5, 1.5), fo)
 	for key in base.keys():
 		trs.set(key, base[key])
 	if room:
