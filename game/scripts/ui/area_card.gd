@@ -47,6 +47,8 @@ static func lift_for(host: Node, base: float) -> float:
 	var db := host.get_tree().get_first_node_in_group("dialogue_box") as DialogueBox
 	if db == null or not db.visible or db.panel == null or not db.panel.visible:
 		return 0.0
+	if db.strip and (db.choice_plate == null or not db.choice_plate.visible):
+		return 0.0 # art18 P3 (QA17-03): a one-line strip at the bottom never pushes the card up
 	var top := db.panel.position.y
 	if db.choice_plate != null and db.choice_plate.visible:
 		top = minf(top, db.choice_plate.position.y)

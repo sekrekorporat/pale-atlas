@@ -233,7 +233,7 @@ func _ready() -> void:
 	# --- prompts: once per save, one line at the bottom centre ---
 	check("prompt queued once", hud.tip("lock") and not hud.tip("lock"))
 	await frames(3)
-	check("prompt shows 'Tab: lock on · Q: switch' near y 600, flag saved", hud.prompt.visible and hud.prompt.text == "Tab: lock on · Q: switch" and Save.flag("tip_lock") and absf(hud.prompt.position.y + hud.prompt.size.y * 0.5 - (get_viewport().get_visible_rect().size.y - 120.0)) < 2.0)
+	check("prompt shows 'Tab: lock on · Q: switch' near y 560, flag saved", hud.prompt.visible and hud.prompt.text == "Tab: lock on · Q: switch" and Save.flag("tip_lock") and absf(hud.prompt.position.y + hud.prompt.size.y * 0.5 - (get_viewport().get_visible_rect().size.y - 160.0)) < 2.0)
 	await secs(6.3)
 	check("prompt gone after 6 s and never again", not hud.prompt.visible and not hud.tip("lock"))
 	check("the old controls card never shows (debug read-out only)", not hud.info.visible)

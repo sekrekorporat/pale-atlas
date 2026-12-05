@@ -18,7 +18,10 @@ const PLATE := Color(0.078, 0.078, 0.094, 0.62)
 const ASH := Color(0.909804, 0.894118, 0.854902) # #e8e4da
 const EMBER := Color(0.94902, 0.627451, 0.290196) # #f2a04a
 const NOTCH := Color(0.06, 0.06, 0.07, 0.95)
-const LAG_TIME := 0.5
+const LAG_TIME := 0.2 # art18 P1e: the lost chunk holds HURT for LAG_HOLD, then drains in 0.2 s
+const LAG_HOLD := 0.4
+const FLASH_TIME := 0.12
+const HURT := Color(0.75, 0.2, 0.25)
 const FADE_IN := 0.3
 const FADE_OUT := 1.2
 
@@ -33,6 +36,7 @@ var active := false
 var _freed := false
 var _dead_t := -1.0
 var _lag_hold := 0.0
+var _flash := 0.0 # art18 P1e: the fill flashes white for FLASH_TIME on a hit
 var _lag_speed := 0.0 # bar fractions per second while the ember lag drains (the whole chunk in LAG_TIME)
 var _font: Font
 var _bold: FontVariation
@@ -88,8 +92,9 @@ func _process(delta: float) -> void:
 			_freed = true # art16 P2a: the reveal lets the bar in 0.8 s before he moves
 		var f := clampf(h.hp / maxf(h.max_hp, 0.001), 0.0, 1.0)
 		if f < frac - 0.0001:
-			_lag_hold = 0.15
+			_lag_hold = LAG_HOLD
 			_lag_speed = 0.0
+			_flash = FLASH_TIME
 		frac = f
 		guarded = bool(h.invulnerable)
 	elif h != null and _freed and _dead_t < 0.0:
@@ -97,7 +102,8 @@ func _process(delta: float) -> void:
 		frac = 0.0
 	if _dead_t >= 0.0:
 		_dead_t += delta
-	# ember lag: waits a moment, then catches up over LAG_TIME
+	# lost chunk: holds LAG_HOLD, then catches up over LAG_TIME
+	_flash = maxf(_flash - delta, 0.0)
 	if _lag_hold > 0.0:
 		_lag_hold -= delta
 	elif lag > frac:
@@ -131,8 +137,11 @@ func _draw() -> void:
 	back.expand_margin_bottom = 1.0
 	draw_style_box(back, r)
 	if lag > frac: # the ember lag only on the lost chunk: under a guarded (55 %) fill it would tint the ash peach
-		draw_rect(Rect2(r.position + Vector2(BAR.x * frac, 0.0), Vector2(BAR.x * (lag - frac), BAR.y)), EMBER)
-	draw_rect(Rect2(r.position, Vector2(BAR.x * frac, BAR.y)), Color(ASH, 0.55 if guarded else 1.0))
+		draw_rect(Rect2(r.position + Vector2(BAR.x * frac, 0.0), Vector2(BAR.x * (lag - frac), BAR.y)), HURT)
+	var fill_c := Color(ASH, 0.55 if guarded else 1.0)
+	if _flash > 0.0:
+		fill_c = Color(1, 1, 1, 1)
+	draw_rect(Rect2(r.position, Vector2(BAR.x * frac, BAR.y)), fill_c)
 	for k in [1.0 / 3.0, 2.0 / 3.0]:
 		var nx: float = x + BAR.x * k
 		draw_line(Vector2(nx, BAR_Y - 1.0), Vector2(nx, BAR_Y + BAR.y + 1.0), NOTCH, 2.0)

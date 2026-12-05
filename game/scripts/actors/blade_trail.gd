@@ -4,7 +4,12 @@
 class_name BladeTrail
 extends MeshInstance3D
 
-const LIFE := 0.16
+## art18 P1f (spec 18): one 0.12 m band at the tip radius, alpha 0.55, lasting 0.08 s and never spanning more than
+## 60 deg of the swing; fed only in the active window (player.gd), so nothing shows before it and 0.08 s after it.
+const LIFE := 0.08
+const BAND := 0.12
+const ALPHA := 0.55
+const MAX_SPAN := deg_to_rad(60.0)
 const SUBDIV := 4
 
 var _im := ImmediateMesh.new()
@@ -34,7 +39,20 @@ func feed(base: Vector3, tip: Vector3, emitting: bool, delta: float) -> void:
 		_samples.pop_front()
 	if emitting:
 		_samples.append([base, tip, 0.0])
+	# never more than 60 deg of the swing: drop the oldest samples past it
+	while _samples.size() > 2:
+		var d0: Vector3 = _samples[0][1] - _samples[0][0]
+		var d1: Vector3 = _samples[-1][1] - _samples[-1][0]
+		if d0.angle_to(d1) <= MAX_SPAN:
+			break
+		_samples.pop_front()
 	_rebuild()
+
+## Angle (rad) between the oldest and the newest blade direction in the ribbon (tests).
+func span() -> float:
+	if _samples.size() < 2:
+		return 0.0
+	return (_samples[0][1] - _samples[0][0]).angle_to(_samples[-1][1] - _samples[-1][0])
 
 func clear() -> void:
 	_samples.clear()
@@ -62,7 +80,7 @@ func _rebuild() -> void:
 			var age := lerpf(a[2], b[2], f)
 			var al := clampf(1.0 - age / LIFE, 0.0, 1.0)
 			_im.surface_set_color(Color(color.r, color.g, color.b, 0.0))
-			_im.surface_add_vertex(base + dir * 0.25)
-			_im.surface_set_color(Color(color.r, color.g, color.b, 0.85 * al * al))
+			_im.surface_add_vertex(base + dir - dir.normalized() * BAND)
+			_im.surface_set_color(Color(color.r, color.g, color.b, ALPHA * al))
 			_im.surface_add_vertex(base + dir)
 	_im.surface_end()

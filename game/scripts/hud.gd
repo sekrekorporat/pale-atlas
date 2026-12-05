@@ -27,6 +27,8 @@ const STATUS_TOP := 44.0 # lock label (right-aligned to BARS_RIGHT)
 @onready var info: Label = $Info
 
 var hp_bar: ProgressBar
+## art18 P1e: white flash 0.12 s + the lost chunk in HURT for 0.4 s, then a 0.2 s drain (over the ProgressBar)
+var hp_chunk: HpChunk
 ## art16 P4a: 1 = play HUD shown, 0 = hidden under the pause card (0.15 s fade both ways, real time)
 var bars_a := 1.0
 const BARS_FADE := 0.15
@@ -74,7 +76,7 @@ const TOAST_OUT := 0.6
 const TOAST_MAX := 3
 const TOAST_POS := Vector2(24, 20)
 const PROMPT_TIME := 6.0
-const PROMPT_Y := 600.0
+const PROMPT_Y := 560.0 # art18 P3 (QA17-05): the Belfry's own use prompt keeps y 600, so the two never overlap
 const QUEST_SNAPSHOT_AT := 1.0 # s into a scene: the quest state then counts as "the state the scene starts with"
 const TIPS := {
 	"move": "WASD move · mouse look · Space jump",
@@ -128,6 +130,8 @@ func _ready() -> void:
 	back.add_child(box)
 	hp_bar = _bar(Color(0.93, 0.9, 0.82), Vector2(BAR_W, HP_H))
 	box.add_child(hp_bar)
+	hp_chunk = HpChunk.new()
+	hp_bar.add_child(hp_chunk)
 	ember_bar = _bar(Color(1.0, 0.62, 0.28), Vector2(BAR_W, EMBER_H))
 	box.add_child(ember_bar)
 	status = Label.new()
@@ -342,7 +346,7 @@ func _process_prompt(delta: float) -> void:
 			prompt.text = q[1]
 			prompt.reset_size()
 			var vs := get_viewport().get_visible_rect().size
-			prompt.position = Vector2((vs.x - prompt.size.x) * 0.5, vs.y - (720.0 - PROMPT_Y) - prompt.size.y * 0.5) # y 600 at 720 high
+			prompt.position = Vector2((vs.x - prompt.size.x) * 0.5, vs.y - (720.0 - PROMPT_Y) - prompt.size.y * 0.5) # y 560 at 720 high
 			prompt_t = 0.0
 			Save.set_flag("tip_" + prompt_id)
 	elif not blocked:
@@ -384,8 +388,8 @@ func _check_tips() -> void:
 	if near > 0:
 		tip("fight")
 		tip("ember")
-	if near >= 2:
-		tip("lock")
+	if near >= 2 and player.get("cam_mode") == CameraZone.Mode.ORBIT:
+		tip("lock") # art18 P3: lock-on is off in the fixed top/side rooms, so no tip there
 	for g in get_tree().get_nodes_in_group("glyph_shots"):
 		if g is Node3D and g.is_inside_tree() and (g as Node3D).global_position.distance_to(pp) < 15.0:
 			tip("glyph")
@@ -643,6 +647,8 @@ func _process(delta: float) -> void:
 		hp_bar.value = player.health.hp / player.health.max_hp
 		if _last_hp >= 0.0 and player.health.hp < _last_hp - 0.5:
 			hurt_flash.color.a = 0.2
+			hp_chunk.hit(_last_hp / player.health.max_hp)
+		hp_chunk.frac = float(hp_bar.value)
 		_last_hp = player.health.hp
 		hurt_flash.color.a = maxf(hurt_flash.color.a - delta * 1.2, 0.0)
 		ember_bar.value = 1.0 - player.ember_cd / player.ember_cooldown
@@ -666,3 +672,47 @@ func _process(delta: float) -> void:
 	# Intro lines: fade in over 1 s, hold, fade out by 9 s.
 	intro.modulate.a = clampf(minf(_t, 9.0 - _t), 0.0, 1.0)
 	intro.visible = intro.modulate.a > 0.0
+
+
+## art18 P1e: drawn over Teo's ProgressBar: the fill flashes white for 0.12 s on a hit, the lost chunk stays in the
+## hurt colour for 0.4 s, then drains in 0.2 s (real game: Automata's bar flashes and shows the lost part briefly).
+class HpChunk extends Control:
+	const HOLD := 0.4
+	const DRAIN := 0.2
+	const FLASH := 0.12
+	const HURT := Color(0.75, 0.2, 0.25)
+	var frac := 1.0
+	var lag := 1.0
+	var flash := 0.0
+	var hold := 0.0
+	var speed := 0.0
+
+	func _ready() -> void:
+		set_anchors_preset(Control.PRESET_FULL_RECT)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func hit(before: float) -> void:
+		lag = maxf(lag, before)
+		hold = HOLD
+		speed = 0.0
+		flash = FLASH
+
+	func _process(delta: float) -> void:
+		flash = maxf(flash - delta, 0.0)
+		if hold > 0.0:
+			hold = maxf(hold - delta, 0.0)
+		elif lag > frac:
+			if speed <= 0.0:
+				speed = (lag - frac) / DRAIN
+			lag = maxf(lag - speed * delta, frac)
+		else:
+			lag = frac
+			speed = 0.0
+		queue_redraw()
+
+	func _draw() -> void:
+		var w := size.x
+		if lag > frac:
+			draw_rect(Rect2(w * frac, 0.0, w * (lag - frac), size.y), HURT)
+		if flash > 0.0:
+			draw_rect(Rect2(0.0, 0.0, w * frac, size.y), Color(1, 1, 1, 0.9))

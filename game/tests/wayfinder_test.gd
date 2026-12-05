@@ -120,14 +120,16 @@ func _ready() -> void:
 	check("camera west -> the goal is straight up on the map (heading-up)", mm.goal_inside and absf(mm.goal_local.x - Minimap.SIZE * 0.5) < 6.0 and mm.goal_local.y < Minimap.SIZE * 0.5 - 25.0)
 	check("no ember dot over Mirela once the lantern is taken", not (hub.tags["Mirela"] as NameTag).marked)
 	# hidden in dialogue
+	player.input_locked = true # art18 QA17-03: a HELD conversation (input locked) hides it; a strip line never does
 	var box := DialogueBox.say(get_tree(), [["Mirela", "test line"]])
 	await frames(2)
-	check("hidden while a DialogueBox is open", not wf.shown and wf.hide_reason() == "dialogue")
+	check("hidden while a held DialogueBox is open", not wf.shown and wf.hide_reason() == "dialogue")
 	check("map refused in dialogue", not wf.open_map() and not wf.map_open)
 	await press_key(KEY_M)
 	check("M in dialogue does nothing", not wf.map_open)
 	box.queue.clear()
 	box._next()
+	player.input_locked = false
 	await frames(2)
 	check("shown again after the dialogue", wf.shown)
 	# art16 P4g (QA15-10): a narration line in a fight (a living enemy within 20 m) keeps the minimap
@@ -140,7 +142,7 @@ func _ready() -> void:
 	check("P4g: a line with an enemy 6 m away keeps the minimap (hide '%s')" % wf.hide_reason(), wf.shown and wf.hide_reason() == "")
 	foe.global_position = player.global_position + Vector3(30, 0, 0)
 	await frames(2)
-	check("P4g: same line, enemy 30 m away -> hidden for the dialogue", wf.hide_reason() == "dialogue")
+	check("QA17-03: same strip line, enemy 30 m away -> the minimap stays (hide '%s')" % wf.hide_reason(), wf.hide_reason() == "")
 	foe.queue_free()
 	line.queue.clear()
 	line._next()

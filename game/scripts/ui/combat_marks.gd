@@ -48,7 +48,6 @@ var numbers: Array = []
 ## instance_id -> {node, frac, lag, hold, speed, last_hit}
 var bars := {}
 var _font: Font
-var _last_us := 0
 var _lock: Node3D
 var _lock_t := 1.0
 var _aabbs := {}
@@ -60,7 +59,6 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	_font = ThemeDB.fallback_font
-	_last_us = Time.get_ticks_usec()
 
 static func is_big(amount: float) -> bool:
 	return amount >= 18.0
@@ -154,11 +152,10 @@ func screen_box(e: Node3D) -> Rect2:
 	var sz := Vector2(clampf(r.size.x, BOX_MIN, BOX_MAX), clampf(r.size.y, BOX_MIN, BOX_MAX))
 	return Rect2(c - sz * 0.5, sz)
 
-func _process(_delta: float) -> void:
-	var now := Time.get_ticks_usec()
-	var dt := (now - _last_us) / 1000000.0
-	_last_us = now
-	if Fx.frozen:
+func _process(delta: float) -> void:
+	# unscaled time: the hit-stop (time_scale 0.05) does not hold the numbers; frozen (look scene) or paused does
+	var dt := delta / Engine.time_scale if Engine.time_scale > 0.001 else 0.0
+	if Fx.frozen or get_tree().paused:
 		dt = 0.0
 	dt = minf(dt, 0.1)
 	for i in range(numbers.size() - 1, -1, -1):

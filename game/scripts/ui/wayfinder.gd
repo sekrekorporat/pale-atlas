@@ -330,7 +330,7 @@ func hide_reason() -> String:
 	if map_open:
 		return "map"
 	# art16 P4g (QA15-10): a narration line in a fight (boss, or a living enemy within 20 m) keeps the minimap
-	if dialogue_open() and (dialogue_holds() or (not boss_fighting() and not _enemy_within(20.0))):
+	if dialogue_open() and dialogue_holds(): # QA17-03 probe: a STRIP line never hides the minimap
 		return "dialogue"
 	if menu_open():
 		return "menu"

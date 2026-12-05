@@ -39,6 +39,11 @@ const COMBO_RESET := 0.45
 ## art17 P2 (spec 17, QA 16 v3): a scene may limit the lock-on camera's yaw: lock_yaw_guard(teo_pos, want_yaw) returns
 ## the yaw to use (Belfry: the camera stays inside the stair passage while Teo stands in it). Empty = no limit.
 var lock_yaw_guard := Callable()
+## art18 P1h: lock camera side offset (m at the target; ~17 deg at 2 m, 30 deg at 1.2 m, none beyond 8 m)
+const LOCK_SIDE_M := 0.6
+var _lock_side := 1.0
+var _lock_side_for: Node3D
+var _lock_off := 0.0
 @onready var cam_pitch: Node3D = $CamYaw/CamPitch
 @onready var arm: SpringArm3D = $CamYaw/CamPitch/SpringArm3D
 @onready var camera: Camera3D = $CamYaw/CamPitch/SpringArm3D/Camera3D
@@ -193,6 +198,7 @@ func _build_sword() -> void:
 	slash_arc.material_override = _slash_mat
 	slash_arc.position = Vector3(0, 0.15, 0)
 	slash_arc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	slash_arc.visible = false # art18 P1f: the fan is gone; the blade trail (actors/blade_trail.gd) is the only swing mark
 	body.add_child(slash_arc)
 
 ## Swap the greybox capsule for the rigged model; the wickblade goes into the right hand.
@@ -549,6 +555,8 @@ func _input_dir() -> Vector3:
 		# K2: side-scroll = left/right along the lane only (jump is separate).
 		return cam_zone.lane_axis() * clampf(input.x, -1.0, 1.0)
 	var basis := cam_yaw.global_basis
+	if is_instance_valid(lock_target) and _lock_off != 0.0:
+		basis = Basis(Vector3.UP, -_lock_off) * basis # art18 P1h: forward still walks at the target
 	if cam_mode == CameraZone.Mode.TOP and is_instance_valid(cam_zone):
 		basis = cam_zone.top_basis() # 8-way, relative to the fixed screen
 	var dir := basis * Vector3(input.x, 0.0, input.y)
@@ -633,7 +641,6 @@ func _state_attack(delta: float) -> void:
 			if phase_t <= 0.0:
 				phase = 1
 				phase_t = attack[2]
-				_slash_mat.albedo_color.a = 0.7
 		1: # active: lunge, sweep the blade, test hits every frame
 			velocity.x = fwd.x * lunge
 			velocity.z = fwd.z * lunge
@@ -972,8 +979,7 @@ var _early_recover := false
 
 ## The blade ribbon: fed from the real sword while a swing is in its wind-up end, active frames and follow-through.
 func _feed_trail(delta: float) -> void:
-	var swinging := state == State.ATTACK and sword_in_hand() and (phase == 1 or (phase == 0 and phase_t < 0.07)
-		or (phase == 2 and phase_t > float(attack[3]) - 0.07))
+	var swinging := state == State.ATTACK and sword_in_hand() and phase == 1 # art18 P1f: active window only
 	trail.feed(sword.global_transform * Vector3(0, 0, 0.16), sword.global_transform * Vector3(0, 0, Wickblade.TIP), swinging, delta)
 
 func _draw_sword() -> void:
@@ -1155,6 +1161,16 @@ func _update_camera(delta: float) -> void:
 		to.y = 0.0
 		if to.length() > 0.5:
 			var want_yaw := atan2(-to.x, -to.z)
+			# art18 P1h (spec 18 ADDENDUM 2): the camera turns a little off the Teo -> target line so the target
+			# stands BESIDE Teo on screen (right of him unless the camera already sat on the other side), not behind.
+			if lock_target != _lock_side_for:
+				_lock_side_for = lock_target
+				_lock_side = -1.0 if angle_difference(want_yaw, cam_yaw.rotation.y) <= -0.1 else 1.0
+			_lock_off = 0.0
+			if not lock_target.is_in_group("boss"):
+				var dist := to.length()
+				_lock_off = _lock_side * asin(clampf(LOCK_SIDE_M / maxf(dist, 0.8), 0.0, 0.57)) * clampf((8.0 - dist) / 2.0, 0.0, 1.0)
+			want_yaw += _lock_off
 			if lock_yaw_guard.is_valid():
 				want_yaw = float(lock_yaw_guard.call(global_position, want_yaw))
 			cam_yaw.rotation.y = lerp_angle(cam_yaw.rotation.y, want_yaw, clampf(6.0 * delta, 0.0, 1.0))
