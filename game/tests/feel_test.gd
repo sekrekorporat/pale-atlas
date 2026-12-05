@@ -66,7 +66,12 @@ func _ready() -> void:
 	var floor_y: float = hit["position"].y if hit else 0.0
 	var ring_y: float = sm.warn_ring.global_position.y
 	check("smudge origin on the floor (%.2f vs floor %.2f), ring above it (%.2f)" % [sm.global_position.y, floor_y, ring_y], absf(sm.global_position.y - floor_y) < 0.15 and ring_y >= floor_y)
-	# Pause menu
+	# Pause menu. art15 P1g (QA14-06): the rest-point button is off while a fight is on (a living enemy within 20 m),
+	# so the hare and the Smudge go first; it moves Teo and does NOT heal.
+	hare.queue_free()
+	sm.queue_free()
+	await get_tree().physics_frame
+	await get_tree().physics_frame
 	player.spawn_point = Vector3(0, 0, 0)
 	player.global_position = Vector3(20, 1, 20)
 	hud.open_menu()
