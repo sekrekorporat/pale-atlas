@@ -111,6 +111,13 @@ const TELL_VOICES := 2
 var _tell_last := {}            # enemy instance id -> _clock of its last tell sound
 var _tell_until: Array[float] = []  # _clock when each sounding tell ends
 var last_tell := {}             # {"cls", "pitch", "db"} of the last tell played (tests)
+## art22a A2.1 (spec 22 A2 = MEVAL 21 §5.1): threat cues get mix priority over Teo's own confirm sounds. While a tell
+## voice is still sounding (the end times in _tell_until), every NEW hit_pale / swing_* request plays DUCK_DB lower
+## (a volume offset at play time only: no bus effect, no per-frame work). Nothing else is ducked (hurt_teo, steps,
+## orb, flare, roll stay as they are).
+const DUCK_DB := -3.0
+const DUCK_IDS := ["hit_pale", "swing_light", "swing_heavy"]
+var last_duck_db := 0.0         # the duck applied to the last play() request (tests)
 
 
 func _ready() -> void:
@@ -184,6 +191,8 @@ func play(id: String, pitch: float = 1.0, db: float = 0.0) -> bool:
 			v = i
 	var p := _pool[v]
 	var ps := pitch * (1.0 + randf_range(-PITCH_VAR, PITCH_VAR))
+	var duck := DUCK_DB if (id in DUCK_IDS and tell_sounding()) else 0.0
+	last_duck_db = duck
 	_busy_until[v] = _clock + s.get_length() / maxf(0.1, ps)
 	requests += 1
 	last_id = id
@@ -193,10 +202,18 @@ func play(id: String, pitch: float = 1.0, db: float = 0.0) -> bool:
 		p.stream = s
 		p.pitch_scale = ps
 		var lv := randf_range(-LEVEL_VAR, LEVEL_VAR) if id.begins_with("step_") else 0.0
-		p.volume_db = float(SOUND_DB.get(id, 0.0)) + db + lv
+		p.volume_db = float(SOUND_DB.get(id, 0.0)) + db + lv + duck
 		p.play()
 		play_calls += 1
 	return true
+
+
+## art22a A2.1: true while any tell voice started by _on_enemy_telegraphed is still sounding.
+func tell_sounding() -> bool:
+	for u in _tell_until:
+		if u > _clock:
+			return true
+	return false
 
 
 # --- listening -------------------------------------------------------------------------------------------------------

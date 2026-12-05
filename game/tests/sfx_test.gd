@@ -13,6 +13,8 @@
 ##   (art21a A1) an enemy's tell rising from 0 -> one "tell" request in the same call (pitch by class); a second
 ##   telegraph() while lit -> none; 3 hares telegraphing in one frame -> 2 requests (TELL_VOICES); the same enemy again
 ##   inside TELL_GAP -> none, after it -> one
+##   (art22a A2.1) the priority duck: hit_pale with no tell sounding -> 0 dB; hit_pale / swing_light 0.1 s after a tell
+##   -> DUCK_DB (-3 dB), hurt_teo then -> 0 dB (not ducked); hit_pale 0.5 s after (the tell has ended) -> 0 dB
 ## Ids whose files did not ship get a stand-in stream for part 3 and 6, so the wiring is tested either way.
 extends Node
 
@@ -328,6 +330,30 @@ func tells(sfx: Node, main: Node, player: Node3D) -> void:
 	hares[0].telegraph(0.45)
 	await wait(0.02)
 	check(heard.count("tell") == 1, "same enemy after TELL_GAP -> one tell (%d)" % heard.count("tell"))
+	# art22a A2.1: the priority duck (hit_pale / swing_* -3 dB while a tell sounds; nothing else)
+	for h in hares:
+		h.cancel_tell()
+	await wait(0.8)
+	check(not sfx.tell_sounding(), "no tell sounding after 0.8 s")
+	sfx.play("hit_pale")
+	check(is_equal_approx(sfx.last_duck_db, 0.0), "hit_pale with no tell -> 0 dB duck (%.1f)" % sfx.last_duck_db)
+	heard.clear()
+	hares[1].telegraph(0.45)
+	check(heard.count("tell") == 1 and sfx.tell_sounding(), "a tell starts (%d) and is sounding" % heard.count("tell"))
+	await wait(0.1)
+	sfx.play("hit_pale")
+	var d_hit: float = sfx.last_duck_db
+	sfx.play("swing_light")
+	var d_sw: float = sfx.last_duck_db
+	sfx.play("hurt_teo")
+	var d_hurt: float = sfx.last_duck_db
+	check(is_equal_approx(sfx.DUCK_DB, -3.0) and is_equal_approx(d_hit, -3.0) and is_equal_approx(d_sw, -3.0),
+		"hit_pale / swing_light 0.1 s after a tell -> -3 dB (%.1f / %.1f)" % [d_hit, d_sw])
+	check(is_equal_approx(d_hurt, 0.0), "hurt_teo while a tell sounds -> not ducked (%.1f)" % d_hurt)
+	await wait(0.4)
+	sfx.play("hit_pale")
+	check(not sfx.tell_sounding() and is_equal_approx(sfx.last_duck_db, 0.0),
+		"hit_pale 0.5 s after the tell (ended) -> 0 dB (%.1f)" % sfx.last_duck_db)
 	# pitch/trim table by class (the instances are not added to the tree)
 	var sm := Smudge.new()
 	var cm := ChoirMoth.new()

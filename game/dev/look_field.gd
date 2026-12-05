@@ -1,6 +1,8 @@
 extends Node3D
 # Saltgrass Downs look check without the web export (art05): the roads and finger posts.
 #   godot ... res://dev/look_field.tscn -- <out_dir>   -> fd_*.png
+# art22a A1.0: LOOK_NO_TURF=1 in the environment hides every cover MultiMesh of the SaltgrassSet (Turf, Grass, Rosettes,
+# Flowers and the near-blade chunks "Near*") before the frames are taken: the no-faking guard (the ground alone).
 var out_dir := "/tmp"
 var f := 0
 var cam: Camera3D
@@ -29,6 +31,8 @@ func _ready() -> void:
 
 func _process(_d: float) -> void:
 	f += 1
+	if f == 8 and OS.get_environment("LOOK_NO_TURF") == "1":
+		_hide_cover()
 	if f < 12:
 		return
 	var i := (f - 12) / 3
@@ -48,3 +52,15 @@ func _process(_d: float) -> void:
 		get_viewport().get_texture().get_image().save_png("%s/fd_%s.png" % [out_dir, shots[i][0]])
 		# art21 P2.4: the draw-call / triangle budget per view (the frame just drawn with this camera)
 		print("LOOKFIELD perf %s draw_calls %d primitives %d" % [shots[i][0], RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)])
+
+func _hide_cover() -> void:
+	var sg := get_child(0).find_child("SaltgrassSet", true, false)
+	if sg == null:
+		print("LOOKFIELD no_turf: no SaltgrassSet")
+		return
+	var hidden: Array[String] = []
+	for c in sg.get_children():
+		if c is MultiMeshInstance3D and (c.name in ["Turf", "Grass", "Rosettes", "Flowers"] or String(c.name).begins_with("Near")):
+			c.visible = false
+			hidden.append(String(c.name))
+	print("LOOKFIELD no_turf hidden %s" % [hidden])
