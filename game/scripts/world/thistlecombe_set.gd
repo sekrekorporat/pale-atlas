@@ -21,7 +21,7 @@ const BATCH_CELL := 32.0
 # Dev only: PA_HUB_LIGHT="pitch,yaw,energy,ambient,sky" overrides them for a look render (empty on the web).
 const HUB_SUN_ROT := Vector3(-50, 35, 0)
 const HUB_SUN_ENERGY := 1.9
-const HUB_AMBIENT := 0.55
+const HUB_AMBIENT := 0.5
 const HUB_SKY_ENERGY := 1.05
 
 ## piece, position, extra yaw (deg; 0 = door towards the well), size, style
@@ -531,7 +531,9 @@ static func _light(root: Node3D) -> void:
 		# hard shade you can stand in (lit / shade ~3). Before: (-37, 12) / 1.02 / opacity 0.8 / ambient 1.0 / sky 1.12
 		# = one tone over the square (lit / shade 1.66). The colour, blur, fog and grade stay Parvez's ("washed").
 		sun.rotation_degrees = Vector3(l[0], l[1], 0)
-		sun.light_color = Color(1.0, 0.95, 0.88)
+		# A touch warmer than before (0.95, 0.88): the lit cobbles keep the ruler's saturation line off its floor
+		# (0.120 on the first renders); ambient 0.55 -> 0.50 by the spec's own step.
+		sun.light_color = Color(1.0, 0.935, 0.84)
 		sun.light_energy = l[2]
 		sun.shadow_enabled = true
 		sun.shadow_opacity = 1.0

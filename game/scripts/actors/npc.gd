@@ -20,23 +20,26 @@ const CAST := {
 		"proportions": CHILD, "iris": [Color(0.2, 0.11, 0.05), 0.098], "radius": 0.2},
 	# art20 P2 (spec 20): Thistlecombe's townsfolk. Recolours of the four shipped models (0 new bytes): "tint" =
 	# {material name: albedo} on duplicates of the model's own materials; other height and build; each does ONE job.
+	# Albedo in sRGB like the imported ones (the models' own: Mirela coat ~(0.33, 0.25, 0.15), grey hair; Oona blue
+	# dress ~(0.29, 0.33, 0.41); Pip ochre tunic; Wren red-brown dress): every townsperson differs from the cast and each other in coat AND hair
+	# (Hobb sage / grey, Sefa plum / white, Ilse linen / auburn, Dunn charcoal / dark brown, Garrow fawn / black).
 	# "repeat" = seconds of rest between plays of a one-shot clip; "turn": false = the body never turns (sitting).
 	"Hobb": {"model": "res://assets/characters/pip/pip.gltf", "scale": 1.0, "idle": "Idle_FoldArms", "talk": "Idle_Talking",
-		"tint": {"pip_tunic": Color(0.16, 0.2, 0.14), "pip_hair": Color(0.42, 0.4, 0.37), "pip_breeches": Color(0.12, 0.1, 0.08), "pip_brows": Color(0.36, 0.34, 0.31)},
+		"tint": {"pip_tunic": Color(0.3, 0.36, 0.24), "pip_hair": Color(0.55, 0.53, 0.5), "pip_breeches": Color(0.25, 0.22, 0.18), "pip_brows": Color(0.46, 0.44, 0.41)},
 		"proportions": {"Head": 0.97, "clavicle_l": 1.06, "clavicle_r": 1.06},
 		"iris": [Color(0.24, 0.2, 0.14), 0.084], "radius": 0.3},
 	"Sefa": {"model": "res://assets/characters/oona/oona.gltf", "scale": 0.9, "idle": "Sitting_Idle", "talk": "Sitting_Talking",
-		"tint": {"oona_dress": Color(0.2, 0.13, 0.17), "oona_skirt": Color(0.2, 0.13, 0.17), "oona_apron": Color(0.66, 0.64, 0.58), "oona_sash": Color(0.4, 0.33, 0.24), "oona_hair": Color(0.62, 0.6, 0.57), "oona_brows": Color(0.5, 0.48, 0.45)},
+		"tint": {"oona_dress": Color(0.4, 0.24, 0.3), "oona_skirt": Color(0.4, 0.24, 0.3), "oona_apron": Color(0.66, 0.64, 0.58), "oona_sash": Color(0.45, 0.38, 0.28), "oona_hair": Color(0.68, 0.66, 0.62), "oona_brows": Color(0.55, 0.53, 0.5)},
 		"iris": [Color(0.22, 0.25, 0.28), 0.084], "radius": 0.3, "turn": false},
 	"Ilse": {"model": "res://assets/characters/wren/wren.gltf", "scale": 0.95, "idle": "Interact", "talk": "Idle_Talking",
-		"tint": {"wren_dress": Color(0.24, 0.29, 0.36), "wren_skirt": Color(0.24, 0.29, 0.36), "wren_hair": Color(0.38, 0.2, 0.09)},
+		"tint": {"wren_dress": Color(0.62, 0.55, 0.42), "wren_skirt": Color(0.62, 0.55, 0.42), "wren_hair": Color(0.4, 0.22, 0.1)},
 		"iris": [Color(0.18, 0.24, 0.2), 0.086], "radius": 0.28, "idle_speed": 0.5, "repeat": 2.0},
 	"Dunn": {"model": "res://assets/characters/mirela/mirela.gltf", "scale": 1.0, "idle": "Idle", "talk": "Idle_Talking",
-		"tint": {"mirela_coat": Color(0.13, 0.16, 0.2), "mirela_coatskirt": Color(0.13, 0.16, 0.2), "mirela_shawl": Color(0.44, 0.36, 0.24), "mirela_hair": Color(0.13, 0.09, 0.06), "mirela_brows": Color(0.1, 0.07, 0.05)},
+		"tint": {"mirela_coat": Color(0.27, 0.28, 0.3), "mirela_coatskirt": Color(0.27, 0.28, 0.3), "mirela_shawl": Color(0.55, 0.45, 0.3), "mirela_hair": Color(0.2, 0.14, 0.09), "mirela_brows": Color(0.16, 0.11, 0.07)},
 		"proportions": {"clavicle_l": 1.04, "clavicle_r": 1.04},
 		"iris": [Color(0.3, 0.2, 0.1), 0.086], "radius": 0.3},
 	"Garrow": {"model": "res://assets/characters/pip/pip.gltf", "scale": 1.02, "idle": "Idle", "talk": "Idle_Talking",
-		"tint": {"pip_tunic": Color(0.3, 0.27, 0.23), "pip_hair": Color(0.07, 0.06, 0.05), "pip_breeches": Color(0.22, 0.2, 0.17), "pip_brows": Color(0.06, 0.05, 0.04)},
+		"tint": {"pip_tunic": Color(0.42, 0.36, 0.3), "pip_hair": Color(0.12, 0.1, 0.08), "pip_breeches": Color(0.28, 0.25, 0.21), "pip_brows": Color(0.1, 0.08, 0.06)},
 		"proportions": {"Head": 0.96, "clavicle_l": 1.08, "clavicle_r": 1.08},
 		"iris": [Color(0.2, 0.14, 0.08), 0.082], "radius": 0.3},
 }
