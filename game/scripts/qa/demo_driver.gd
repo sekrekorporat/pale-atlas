@@ -30,14 +30,24 @@ func _ready() -> void:
 			Save.data["flags"] = {"has_lantern": true, "intro_seen": true, "saltgrass_lit": true}
 		"waystone":
 			Save.data["flags"] = {"has_lantern": true, "intro_seen": true}
-		"belfry", "moth", "shaft", "wayout", "cantor5", "dodgecam", "stage16", "packs":
+		"belfry", "moth", "shaft", "wayout", "cantor5", "dodgecam", "stage16":
 			Save.data["flags"] = {"has_lantern": true, "intro_seen": true, "saltgrass_lit": true}
+		"packs", "packs2": # art23 P1.4: the road home after the arena's three waves (the packs stand at once)
+			Save.data["flags"] = {"has_lantern": true, "intro_seen": true, "saltgrass_lit": true, "downs_cleared": true}
 		"hudwalk":
 			Save.data["flags"] = {"has_lantern": true, "intro_seen": true, "talked_mirela": true, "talked_oona": true}
 	_run.call_deferred()
 
 func _process(delta: float) -> void:
 	log_t += delta
+	if is_instance_valid(_music): # art23 P1.4: the music log for MEVAL (the duck of a stinger, in and out)
+		var dd: float = _music.get("duck_db")
+		if (dd < -0.5) != _ducked:
+			_ducked = dd < -0.5
+			note("music duck %s (%.1f dB)" % ["in" if _ducked else "out", dd])
+
+var _music: Node = null
+var _ducked := false
 
 func note(s: String) -> void:
 	# art22: + the frame count (Movie Maker writes one frame per drawn frame at the fixed fps, so frame / 30 = the time
@@ -283,7 +293,9 @@ func _run() -> void:
 		"stage16":
 			await _stage16()
 		"packs":
-			await _packs()
+			await _packs(false)
+		"packs2":
+			await _packs(true)
 		_:
 			push_warning("unknown demo " + demo)
 	await finish()
@@ -388,55 +400,61 @@ func _waystone() -> void:
 	await walk_to(Vector3(-5, 0, -2), 0.6, 3.0)
 	await wait(1.0)
 
-## art22 P1: a field fight on the Downs (tools/record_clip.sh packs "" qa=field): from the hub arrival Teo walks
-## toward pack E1 (FieldPacks, east of the stone), it wakes at 12 m and he fights it for ~24 s; the arena is off.
-func _packs() -> void:
+## art23 P1.4: the road home on film (tools/record_clip.sh packs|packs2 with CLIP_RES=640x360 CLIP_FPS=15, qa=field).
+## The arena's waves are done (downs_cleared), so the four packs stand at once. Take 1 (packs): Teo runs south along the
+## road (x 0) from z -4, S1 (-9, 18) wakes off the road's west side, a fight in a player's rhythm, then the walk on south.
+## Take 2 (packs2): a dev start point 10 m before S2's wake (z 24): the walk, S2 (0, 42) on the road wakes, its fight.
+## Every pack wake, kill, music layer change and duck is a "[demo t fN]" line in the clip's log (MEVAL 23 reads it).
+func _packs(take2: bool) -> void:
 	await find_player()
+	_music = get_node_or_null("/root/Music")
+	if _music:
+		_music.layer_changed.connect(func(l): note("music layer_changed %s (cue %s)" % [l, _music.get("cue")]))
+		_music.cue_changed.connect(func(c): note("music cue_changed %s" % c))
+		note("music cue %s layer %s" % [_music.get("cue"), _music.get("layer")])
 	var arena := get_tree().get_first_node_in_group("arena")
 	if arena:
 		arena.set("wake_distance", -1.0)
 		arena.set("autostart", false)
-	var c := Vector3(20, 0, -16)
-	if is_instance_valid(player):
-		var dv := c - player.global_position
-		cam_to(atan2(-dv.x, -dv.z), 1.2, -0.3) # the camera looks the way he will walk (the pack ahead)
-		note("Teo at %s" % str(player.global_position.snapped(Vector3.ONE * 0.1)))
-	await wait(4.6) # past FieldPacks.ARRIVAL_CALM
 	var fp := get_tree().current_scene.get_node_or_null("FieldPacks")
-	note("walk to pack e1")
-	var t := 0.0
-	var woke := false
-	while t < 9.0 and is_instance_valid(player):
-		var d := c + Vector3(-7, 0, 6) - player.global_position
-		d.y = 0.0
-		if fp and not woke and fp.state["e1"]["woken"]:
-			woke = true
-			note("pack e1 woke, Teo %.1f m from its centre" % Vector2(player.global_position.x - c.x, player.global_position.z - c.z).length())
-		if d.length() < 1.0:
-			break
-		steer(d)
-		await get_tree().physics_frame
-		t += 1.0 / 60.0
-	stop()
-	# A player's rhythm, not the arena bot's: a 1 s flurry, then 1.6 s stepping back to watch the next wind-up (the
-	# tells read), no embers. The first headless try with the arena bot cleared the pack in 5.7 s; the take wants >= 20 s.
-	# If E1 is down early he walks on west to W1 (a second small fight, as the field's cadence would give).
-	var t_all := await _pack_fight(fp, "e1", c, 24.0)
-	if t_all < 20.0 and _pack_left(fp, "e1") == 0:
-		var c2 := Vector3(-25, 0, 2)
-		note("walk to pack w1")
-		t = 0.0
-		while t < 9.0 and is_instance_valid(player) and fp and not fp.state["w1"]["woken"]:
-			steer(c2 - player.global_position)
+	if not is_instance_valid(player):
+		return
+	player.global_position = Vector3(0, 1, 24.0 if take2 else -4.0)
+	player.velocity = Vector3.ZERO
+	player.body.rotation.y = 0.0
+	player.cam_yaw.rotation.y = PI # facing south (+z), down the road home
+	cam_to(PI, 0.2, -0.3)
+	if fp:
+		fp.set("_age", FieldPacks.ARRIVAL_CALM) # a dev start point mid-road, not an arrival
+		note("packs waiting %d" % fp.call("waiting_centres").size())
+	note("Teo at %s" % str(player.global_position.snapped(Vector3.ONE * 0.1)))
+	await wait(1.2)
+	var legs := [["s2", Vector3(0, 0, 42), 11.0]] if take2 else [["s1", Vector3(-9, 0, 18), 16.0]]
+	for leg in legs:
+		var id: String = leg[0]
+		var c: Vector3 = leg[1]
+		note("run south on the road toward pack " + id)
+		var t := 0.0
+		while t < 8.0 and is_instance_valid(player) and fp and not fp.state[id]["woken"]:
+			steer(Vector3(-player.global_position.x * 0.5, 0, 1))
 			await get_tree().physics_frame
 			t += 1.0 / 60.0
 		stop()
-		if fp and fp.state["w1"]["woken"]:
-			note("pack w1 woke, Teo %.1f m from its centre" % Vector2(player.global_position.x - c2.x, player.global_position.z - c2.z).length())
-			await _pack_fight(fp, "w1", c2, 14.0)
-	stop()
-	note("pack e1 alive %d" % _pack_left(fp, "e1"))
-	await wait(1.0)
+		if fp and fp.state[id]["woken"]:
+			note("pack %s woke, Teo at z %.1f, %.1f m from its centre" % [id, player.global_position.z, Vector2(player.global_position.x - c.x, player.global_position.z - c.z).length()])
+		await _pack_fight(fp, id, c, leg[2])
+		note("pack %s alive %d" % [id, _pack_left(fp, id)])
+	if not take2:
+		# the walk on: back to the road and south toward S2 (take 2 picks up 10 m before its wake)
+		note("walk on south")
+		var t2 := 0.0
+		while t2 < 4.0 and is_instance_valid(player) and player.global_position.z < 23.0:
+			steer(Vector3(-player.global_position.x * 0.6, 0, 1))
+			await get_tree().physics_frame
+			t2 += 1.0 / 60.0
+		stop()
+		note("Teo at %s" % str(player.global_position.snapped(Vector3.ONE * 0.1)))
+	await wait(0.8)
 
 ## One pack's fight in a player's rhythm; returns its length (s). Notes each kill.
 func _pack_fight(fp: Node, id: String, c: Vector3, max_s: float) -> float:
