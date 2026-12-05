@@ -24,8 +24,16 @@ const POOL_RANGE := 9.0
 const POOL_COLOR := Color(1.0, 0.94, 0.84)
 static var POOL_LO := 0.70 # art18a: look 14:50 tr_var_hi22lo70 north edge steps +0.062/+0.066 PASS (0.55: +0.047/+0.051). A2b: 0.45 -> 0.55, the floor at the walls steps >= +0.06 over the frame
 static var POOL_HI := 2.3 # art18a look 14:50 (shadow cut): 1.8 -> centre line 0.404/0.495/0.455 (S/M/N); 2.2 -> 0.484/0.570/0.545; 2.5 -> 0.538/0.633/0.604. Was 1.8: painted gain on the centre line (look 12:10 with sun 0.2, tr_var_sun20hi18; 1.5 at sun 0.35 gave 0.474 once MAIN dropped top_fill)
-static var POOL_HI_DRY := 1.0 # the stone's own gain over POOL_HI (look 11:46 at 1.8: drained centre 0.564, flooded - drained +0.056)
-const POOL_WZ := 1.5 # the end walls darken only their last 1.5 m: the pool runs down the hall
+static var POOL_HI_DRY := 1.1 # art19a A2a look 18:36 (top2/tr_var_d110lo13wz5_*): drained floor median 0.518/0.522/0.482 (S/M/N), centre line 0.411/0.554/0.531; was 1.0 (0.482/0.490/0.447 at 18:20, top1). Round 18 note: the stone's own gain over POOL_HI (look 11:46 at 1.8: drained centre 0.564, flooded - drained +0.056)
+## art19a A2a (spec 19): applied ONLY once the nave has drained (water below the floor): the walk out is 22 m of drained
+## nave and its floor read 0.33-0.37 (round-18 frames) against 0.52-0.58 for the same floor band flooded (the clear
+## water adds its own light). 1.0 = round 18. Faded in with the water going down (belfry.gd: y 0 -> -0.35 in 2.5 s).
+const DRY_Y := -0.35
+static var POOL_LO_DRY := 1.3 # look 18:36: wedge_ref 0.172 -> 0.219 (with POOL_WZ_DRY), centre / wall S 1.81 M 2.31 N 1.94; art19a A2a: drained factor on POOL_LO (the floor at the walls and the end-wall corners, where MAIN's wedge_ref box lies)
+static var POOL_WZ_DRY := 0.3 # = 0.75 m drained (2.5 x 0.3; the same frame as 1.5 x 0.5, top2 d110wz25 == d110lo13wz5): the door corners keep their light; art19a A2a: drained factor on POOL_WZ (the end walls' fall length)
+static var AMBIENT_DRY := 1.0 # art19a A2a: drained factor on AMBIENT_TOP (the shadow bands and the door corners are lit by the sky alone)
+static var POOL_ENERGY_DRY := 1.0 # art19a A2a: drained factor on POOL_ENERGY (the lamps over the centre line; the water no longer adds its own light)
+static var POOL_WZ := 2.5 # art19a A2b look 18:36 (top2/tr_var_fl_wz25_thrN, flooded): north threshold 0.574 over floor beside 0.412 = +0.162 PASS (1.5: 0.578 over 0.580; 2.0: +0.091); south stays PASS 0.487 over 0.253. Was 1.5: the end walls darken only their last metres, the pool runs down the hall
 static var FOLLOW_ENERGY := 1.2
 const FOLLOW_UP := 2.6 # over Teo's origin: lights his head and shoulders (what the top camera sees), not only the floor
 const FOLLOW_RANGE := 4.5
@@ -66,6 +74,7 @@ var _amb_base := -1.0
 var _sun_set := -1.0
 var _amb_set := -1.0
 var _applied := -1.0
+var _dry := -1.0 # art19a A2a: 0 flooded .. 1 drained (from the water's height), last value sent
 var _wl_base := -1.0
 var _floor_mat: ShaderMaterial
 ## art18a A2a: what stops casting while the room is in TOP (walls, piers, wall tops in Masonry, the faded south wall)
@@ -246,6 +255,10 @@ func _process(delta: float) -> void:
 		var my := maxf(water.position.y, 0.0) + 0.015
 		for m in marks:
 			m.position.y = my
+	var d := dry_k()
+	if absf(d - _dry) > 0.001: # art19a A2a: the drained floor's own gain follows the water down
+		_dry = d
+		_applied = -1.0
 	_apply(k)
 	# belfry.gd fades a pier that hides Teo from the TOP camera (CamFade, through the pier's own material): the frame
 	# tone would draw it opaque again, so a pier loses the overlay while it is faded.
@@ -255,6 +268,11 @@ func _process(delta: float) -> void:
 				var ov: Material = null if CamFade.current(w) >= 0.02 else frame_mat
 				if w.material_overlay != ov:
 					w.material_overlay = ov
+
+## art19a A2a: 0 while the nave is flooded, 1 once the water is down (DRY_Y), in between during the 2.5 s drain.
+func dry_k() -> float:
+	var water := belfry.get("water") as Node3D if belfry else null
+	return clampf(water.position.y / DRY_Y, 0.0, 1.0) if water else 0.0
 
 ## Re-send every value on the next frame (dev/look_toproom.gd after changing a tuning static).
 func retune() -> void:
@@ -292,14 +310,14 @@ func _apply(v: float) -> void:
 			n.visible = v < 0.5
 	for l in pools:
 		l.visible = on
-		l.light_energy = POOL_ENERGY * v
+		l.light_energy = POOL_ENERGY * lerpf(1.0, POOL_ENERGY_DRY, maxf(_dry, 0.0)) * v
 	follow.visible = on
 	follow.light_energy = FOLLOW_ENERGY * v
 	if _floor_mat:
 		_floor_mat.set_shader_parameter("pool_k", v)
-		_floor_mat.set_shader_parameter("pool_lo", POOL_LO)
-		_floor_mat.set_shader_parameter("pool_hi", lerpf(1.0, POOL_HI * POOL_HI_DRY, v))
-		_floor_mat.set_shader_parameter("pool_wz", POOL_WZ)
+		_floor_mat.set_shader_parameter("pool_lo", POOL_LO * lerpf(1.0, POOL_LO_DRY, maxf(_dry, 0.0)))
+		_floor_mat.set_shader_parameter("pool_hi", lerpf(1.0, POOL_HI * lerpf(1.0, POOL_HI_DRY, maxf(_dry, 0.0)), v))
+		_floor_mat.set_shader_parameter("pool_wz", POOL_WZ * lerpf(1.0, POOL_WZ_DRY, maxf(_dry, 0.0)))
 	var water := belfry.get("water") as MeshInstance3D
 	if water and water.material_override is ShaderMaterial:
 		var wm := water.material_override as ShaderMaterial
@@ -335,5 +353,5 @@ func _lights(v: float) -> void:
 	if _env:
 		if _amb_base < 0.0 or absf(_env.ambient_light_energy - _amb_set) > 0.0001:
 			_amb_base = _env.ambient_light_energy
-		_env.ambient_light_energy = _amb_base * lerpf(1.0, AMBIENT_TOP, v)
+		_env.ambient_light_energy = _amb_base * lerpf(1.0, AMBIENT_TOP * lerpf(1.0, AMBIENT_DRY, maxf(_dry, 0.0)), v)
 		_amb_set = _env.ambient_light_energy

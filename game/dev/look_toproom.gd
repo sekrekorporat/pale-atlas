@@ -14,7 +14,7 @@ var bel: Node
 var perf := {}
 var _hud := false
 ## art18a: the three foci of spec 18 A2 (z -1.35 / -9 / -17); "mid5" = round 17's middle view for comparison
-const FOCI := {"south": Vector3(0, 0.9, -1.35), "mid": Vector3(0, 0.9, -9.0), "north": Vector3(0, 0.9, -17.0), "mid5": Vector3(0, 0.9, -5.0), "vestry": Vector3(8.0, 0.9, -9.0)}
+const FOCI := {"south": Vector3(0, 0.9, -1.35), "mid": Vector3(0, 0.9, -9.0), "north": Vector3(0, 0.9, -17.0), "mid5": Vector3(0, 0.9, -5.0), "vestry": Vector3(8.0, 0.9, -9.0), "thrN": Vector3(0, 0.9, -16.5)}
 ## every key of the first entry must be a TopRoom tuning static; later entries change some of them ("views" default ["south"])
 const VARIANTS := [
 	{"name": "base", "SUN_TOP": 0.2, "POOL_HI": 1.8, "POOL_LO": 0.55, "FRAME_TONE": Color(0.185, 0.185, 0.195), "WATERLINE_TOP": 0.07, "THRESHOLD_A": 0.40, "THRESHOLD_N": 0.50},
@@ -29,7 +29,7 @@ const VARIANTS2 := [
 	{"name": "hi25", "POOL_HI": 2.5, "THRESHOLD_N": 0.58, "views": ["south", "mid", "north"]},
 	{"name": "hi22lo70", "POOL_HI": 2.2, "POOL_LO": 0.70, "THRESHOLD_N": 0.62, "views": ["south", "north"]},
 ]
-const TEO := {"south": Vector3(0.0, 0.05, -1.35), "mid": Vector3(1.0, 0.05, -9.0), "north": Vector3(-2.0, 0.05, -17.0), "mid5": Vector3(1.0, 0.05, -5.0), "vestry": Vector3(11.0, 0.05, -8.0)}
+const TEO := {"south": Vector3(0.0, 0.05, -1.35), "mid": Vector3(1.0, 0.05, -9.0), "north": Vector3(-2.0, 0.05, -17.0), "mid5": Vector3(1.0, 0.05, -5.0), "vestry": Vector3(11.0, 0.05, -8.0), "thrN": Vector3(-2.0, 0.05, -16.5)}
 
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
@@ -51,6 +51,8 @@ func _ready() -> void:
 	await _wait(8)
 	if kind == "toproom2":
 		await _part2()
+	elif kind == "toproom3":
+		await _part3()
 	else:
 		await _part1()
 	var f := FileAccess.open(out_dir + "/tr_perf.json", FileAccess.WRITE)
@@ -92,6 +94,43 @@ func _part2() -> void:
 	await _wait(10)
 	for v in ["south", "mid", "north", "vestry"]:
 		await _view("drained", v)
+
+## art19a A2a (spec 19): the DRAINED nave at the three foci for POOL_HI_DRY variants (tr_var_dry<..>_<view>.png),
+## plus the flooded middle before the drain (tr_flood_mid.png: the dry gain must not touch it). Variants: user arg 3
+## = JSON list like VARIANTS (keys = TopRoom statics); default VARIANTS3.
+var VARIANTS3 := [
+	{"name": "dry100", "POOL_HI_DRY": 1.0, "views": ["south", "mid", "north"]},
+	{"name": "dry140", "POOL_HI_DRY": 1.4, "views": ["south", "mid", "north"]},
+	{"name": "dry160", "POOL_HI_DRY": 1.6, "views": ["south", "mid", "north"]},
+]
+func _part3() -> void:
+	var args := OS.get_cmdline_user_args()
+	if args.size() >= 3:
+		var v = JSON.parse_string(args[2])
+		if v is Array:
+			VARIANTS3 = v
+	TopRoom.forced = 1.0
+	_vignette(1.0)
+	await _wait(10)
+	await _view("flood", "mid")
+	if args.size() >= 4: # art19a A2b: variants rendered while still FLOODED (tr_var_<name>_<view>.png)
+		var fv = JSON.parse_string(args[3])
+		if fv is Array:
+			await _variants(fv)
+	bel.call("_drain", true)
+	await _wait(10)
+	await _variants(VARIANTS3)
+	# art19a A3: five hares around Teo in the drained nave, HUD on: the minimap's rust dots (tr_dots_mid.png;
+	# crop x 1128-1260, y 568-700). They stand still (process off): the frame is about the map.
+	_place(TEO["mid"])
+	for o in [Vector3(3, 0, 1), Vector3(-4, 0, -2), Vector3(2, 0, -6), Vector3(-5, 0, 4), Vector3(5, 0, -3)]:
+		var h := ChalkHare.new()
+		scene.add_child(h)
+		h.global_position = TEO["mid"] + o + Vector3(0, 0.5, 0)
+		h.process_mode = Node.PROCESS_MODE_DISABLED
+	_hud = true
+	await _view("dots", "mid")
+	_hud = false
 
 ## tuning variants (tr_var_<name>_<view>.png): each is the first entry plus the listed changes
 func _variants(list: Array) -> void:
