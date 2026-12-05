@@ -133,6 +133,12 @@ static func dress(belfry: Node3D) -> void:
 		var b := c as CSGBox3D
 		if b == null or b.size.y < 2.9 or b.size.y > 4.1 or minf(b.size.x, b.size.z) > 0.7:
 			continue
+		# QA16-01: the gate drops into the floor when the water drains (belfry.gd _drain) and the stair-side walls hide
+		# for the fight (_fight_camera); their ragged tops lived on in this merged mesh, floating 3.0-4.7 m over the
+		# stair head with no collider and no fade (the lock-on camera behind Teo sat right on them: web fight2/dodge).
+		# Same rng calls as before, so every other wall top is unchanged; only these boxes are not added.
+		var side = belfry.get("_stair_side")
+		var skip_top: bool = b == belfry.get("gate") or (side != null and (side as Array).has(b))
 		var along_x := b.size.x > b.size.z
 		var length := maxf(b.size.x, b.size.z)
 		var top := b.position + Vector3(0, b.size.y * 0.5, 0)
@@ -141,7 +147,7 @@ static func dress(belfry: Node3D) -> void:
 		while at < length * 0.5 - 0.15:
 			var cl := minf(rng.randf_range(0.6, 1.7), length * 0.5 - at)
 			var hh := rng.randf_range(-0.5, tall)
-			if hh > 0.15:
+			if hh > 0.15 and not skip_top:
 				var off := Vector3(at + cl * 0.5, hh * 0.5 - 0.02, 0) if along_x else Vector3(0, hh * 0.5 - 0.02, at + cl * 0.5)
 				SaltgrassSet.add_box(st, SaltgrassSet.xf(top + off, rng.randf_range(-1.5, 1.5)), Vector3(cl if along_x else 0.58, hh, 0.58 if along_x else cl))
 			at += cl
