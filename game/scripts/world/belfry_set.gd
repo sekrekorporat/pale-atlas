@@ -359,7 +359,9 @@ static func _tower(belfry: Node3D, rng: RandomNumberGenerator) -> void:
 	for b in [[Vector3(0, 6.6, 0), 1.6], [Vector3(-3.6, 7.4, 0), 0.6], [Vector3(3.6, 7.4, 0), 0.6]]:
 		var r: float = b[1]
 		var topy: float = b[0].y + r * 0.7
-		SaltgrassSet.add_box(wd, SaltgrassSet.xf(c + Vector3(b[0].x, topy + r * 0.16, 0)), Vector3(r * 1.5, r * 0.3, r * 0.45))
+		# art16a A1.4: headstocks read as timbers, not a slab (<= 0.3 m)
+		var hs := Vector3(r * 1.5, minf(r * 0.3, 0.28), minf(r * 0.45, 0.3)) if r16 else Vector3(r * 1.5, r * 0.3, r * 0.45)
+		SaltgrassSet.add_box(wd, SaltgrassSet.xf(c + Vector3(b[0].x, topy + r * 0.16, 0)), hs)
 		SaltgrassSet.add_box(wd, SaltgrassSet.xf(c + Vector3(b[0].x, (topy + r * 0.3 + 8.55) * 0.5, 0)), Vector3(0.14, maxf(8.55 - topy - r * 0.3, 0.1), 0.14))
 	for sx in [-1.0, 1.0]:
 		SaltgrassSet.add_box(wd, SaltgrassSet.xf(c + Vector3(sx * 5.0, 7.6, 0), 0.0, Vector3(0, 0, sx * 45.0)), Vector3(3.0, 0.3, 0.3))
@@ -745,6 +747,28 @@ static func _stage(chamber: Node3D, deck: Node3D, c: Vector3) -> void:
 	_parapet_candles(deck, c, rng)
 	_hymn_sheets(deck, c, rng)
 	_pale_below(chamber, c, rng)
+	_beam(chamber, c, rng)
+
+## A1.4: the roof beam over the frame (a 12.5 x 0.5 x 0.5 box made by belfry.gd) read as a textured slab across the top
+## of the fight frame. Thinned to 0.26 x 0.28 m and given splintered ends past the posts; it stays in group cam_fade
+## (CamFade registers after dress()), and the splinters join it.
+static func _beam(chamber: Node3D, c: Vector3, rng: RandomNumberGenerator) -> void:
+	for n in chamber.get_children():
+		var b := n as CSGBox3D
+		if b == null or not is_equal_approx(b.size.x, 12.5) or not is_equal_approx(b.size.y, 0.5):
+			continue
+		b.size = Vector3(11.6, 0.28, 0.26)
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for sx in [-1.0, 1.0]:
+			for k in 4:
+				var ln := rng.randf_range(0.25, 0.75)
+				var off := Vector3(sx * (5.8 + ln * 0.5), rng.randf_range(-0.09, 0.09), rng.randf_range(-0.08, 0.08))
+				SaltgrassSet.add_box(st, SaltgrassSet.xf(b.position + off, rng.randf_range(-6.0, 6.0), Vector3(0, 0, sx * rng.randf_range(-8.0, 8.0))), Vector3(ln, 0.07, 0.07))
+		var mi := SaltgrassSet.commit(chamber, st, surface("wood"), "BeamEnds")
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.add_to_group("cam_fade")
+		return
 
 ## A1.3: five inlaid bronze staff rings (r 3 / 4.5 / 6 / 7.5 / 9 m, 0.07 m wide, 4 mm proud) and 8 bar strokes across
 ## them: a stave bent into a circle. The Cantor's circle (r 7) runs between rings 3 and 4.
