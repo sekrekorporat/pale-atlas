@@ -1,5 +1,22 @@
 # PALE ATLAS — handoff (newest session on top)
 
+## Session art17 — ART loop iteration 17 (MAIN BUILDER, Opus, 5 Dec 11:10–~13:05; THROUGHPUT v3 with sides 17a/17b)
+Brief: `/work/pale-atlas-ops/loop/iter_17/spec.md` (LEAD 16) + addenda 1–4. Report: `iter_17/dev.md` ("Calls I made").
+- **Belfry TOP camera (P1)**: pitch 80° (`TOP_HEIGHT` 8.5, `TOP_BACK` 1.5); the frame no longer chases Teo:
+  `CameraZone.top_focus()` (exports `top_fix_x / top_x_a / top_x_b / top_x_edge / top_clamp_z / top_z_range`), focus
+  x 0 in the nave, 8 in the vestry, z clamped −16.5…−1.35. `TopFill` and the floating pews are gone. The game prints
+  `QA belfry: top pitch .. focus (..) teo_px N teo_box WxH` once the blend is done (Teo's box from the posed bones:
+  skinned mesh AABBs are the T-pose). Belfry Smudges fire slower volleys (`smudge.gd` exports, ≤ 16 live shots).
+- **Boss camera at the stair head (P2)**: `Player.lock_yaw_guard` (Callable) ← `Belfry.passage_yaw_guard()`; stage_test
+  case e) dodges at the passage mouth and ray-tests camera → chest through every visible mesh (`vis_block`).
+- **Death beat ends on the sky (P2b)**: StageCam tilts to `_beat_at + (0, 14, −6)` after 1.5 s, holds 0.8 s after the
+  input returns, blends back over 1.0 s. Native frames: `game/dev/look_beat.tscn`.
+- **Teo on the deck (P4)**: `TeoFill` omni (layer 20 only) kept between Teo and the view camera in the fight.
+- **QA16-05**: a save between the Cantor's death and the card ends the chapter on load. **QA16-07**: web music pack via
+  the browser's `fetch()` (polled in `_process`), HTTPRequest as fallback.
+- **Tools**: `tools/fresh_web.py` writes fresh.txt after every row, "NO FRAME (<name>: <why>)" on a timeout / budget.
+- Deploy + web numbers: `iter_17/shots/numbers_main17.txt` (`iter_17/main_work/deploy17.sh` chain).
+
 ## Session art16 — ART loop iteration 16 (MAIN BUILDER, Opus, 5 Dec 09:13–~11:00; THROUGHPUT v3 with sides 16a/16b)
 Brief: `/work/pale-atlas-ops/loop/iter_16/spec.md` (LEAD 15) + its 09:15 addendum. Report: `iter_16/dev.md`.
 - **Staged boss fight**: `belfry.gd` reveal (`reveal_running()`, `beat_t`), phase beat, collapse, death beat

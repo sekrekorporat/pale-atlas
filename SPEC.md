@@ -193,6 +193,9 @@ Still open: by-eye tuning on a real GPU (SwiftShader runs ~2 fps). Skeletal anim
         48 drifting lines); `tests/stage_test`, demo `stage16`. Teo's fight look = a rim omni on his sky side on render
         layer 20 only (TEO_RIM_*; jacket ×2.5 removed). Pause card hides the bars; area card rides above a dialogue
         box; console game clock lines ("Clock <s> <what>"); `tools/fresh_web.py` = a fresh player on the live build.
+  - [x] (art17) Top-down room camera (iter_17 P1): 80° pitch, the frame holds the room (focus x fixed per room, z
+        clamped), no TopFill, no floating pews; boss camera guard at the stair head (P2, stage_test e); the death beat
+        ends on the sky (P2b); camera-side fill on Teo in the fight (P4); fresh_web.py sturdy (P3); QA16-05 + QA16-07.
   - [x] (art12a) Title at dusk (`TitleBackdrop`: dusk sun/sky/haze, flame core in glass + glow, embers, muted Downs
         grass, far hills, tree clear of the lantern, heavier wordmark; credits in a rolling box, hover focuses: QA11-08/09).
   - [x] (art12b) First AI ambience: Downs + hub beds, bell + shimmer stingers (Stable Audio Open Small, CPU; autoload
