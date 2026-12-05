@@ -12,6 +12,8 @@ var crown_rects := {}
 
 ## art20 (P1 tuning): LOOK_VARIANTS="name:pitch,yaw,energy,ambient,sky;name2:..." renders the hub views once per sun
 ## setting (PA_HUB_LIGHT, thistlecombe_set.gd) into <out>/<name>/, hub views only, in one Godot run (one heavyq slot).
+## art23 (P2): "name:light[:sail[:air]]" also sets PA_HUB_SAIL / PA_HUB_AIR for that variant ("-" or missing = the
+## shipped values); LOOK_ONLY="hub_start,hub_north,hub_east" renders only those views.
 var variants: Array = []
 var cur_dir := ""
 
@@ -23,7 +25,7 @@ func _ready() -> void:
 	if vs != "":
 		for part in vs.split(";", false):
 			var kv := part.split(":")
-			variants.append([kv[0], kv[1]])
+			variants.append([kv[0], kv[1], kv[2] if kv.size() > 2 else "-", kv[3] if kv.size() > 3 else "-"])
 		_next_variant()
 	hub = load("res://scenes/thistlecombe.tscn").instantiate()
 	add_child(hub)
@@ -97,13 +99,19 @@ func _ready() -> void:
 	]
 	if cur_dir != out_dir: # LOOK_VARIANTS: hub views only
 		shots = shots.filter(func(s): return String(s[0]).begins_with("hub_"))
+	var only := OS.get_environment("LOOK_ONLY")
+	if only != "":
+		var keep := only.split(",", false)
+		shots = shots.filter(func(s): return keep.has(String(s[0])) or s[0] == "end")
 
 func _next_variant() -> void:
 	var v: Array = variants.pop_front()
-	OS.set_environment("PA_HUB_LIGHT", v[1])
+	OS.set_environment("PA_HUB_LIGHT", "" if v[1] == "-" else v[1])
+	OS.set_environment("PA_HUB_SAIL", "" if v[2] == "-" else v[2])
+	OS.set_environment("PA_HUB_AIR", "" if v[3] == "-" else v[3])
 	cur_dir = out_dir + "/" + v[0]
 	DirAccess.make_dir_recursive_absolute(cur_dir)
-	shots = shots.filter(func(s): return String(s[0]).begins_with("hub_"))
+	shots = shots.filter(func(s): return String(s[0]).begins_with("hub_") and (OS.get_environment("LOOK_ONLY") == "" or OS.get_environment("LOOK_ONLY").split(",", false).has(String(s[0]))))
 
 func _process(_d: float) -> void:
 	f += 1
@@ -113,6 +121,8 @@ func _process(_d: float) -> void:
 	var ph := (f - 12) % 3
 	if i >= shots.size():
 		if variants.is_empty():
+			if cur_dir != out_dir: # look.sh waits for wd_end.png (and retries without it)
+				get_viewport().get_texture().get_image().save_png("%s/wd_end.png" % out_dir)
 			get_tree().quit()
 			return
 		hub.queue_free()

@@ -23,6 +23,10 @@ const HUB_SUN_ROT := Vector3(-50, 35, 0)
 const HUB_SUN_ENERGY := 1.9
 const HUB_AMBIENT := 0.5
 const HUB_SKY_ENERGY := 1.05
+## art23 P2.2: fog density, fog sky affect, grade saturation. Dev only: PA_HUB_AIR="fog,sky_affect,saturation".
+const HUB_FOG := 0.012
+const HUB_FOG_SKY := 0.40
+const HUB_SAT := 0.74
 
 ## piece, position, extra yaw (deg; 0 = door towards the well), size, style
 const HOUSES := [
@@ -261,6 +265,7 @@ static func _props(root: Node3D) -> void:
 	WorldKit.washing_line(root, Vector3(5.0, 0, 14.0), Vector3(10.5, 0, 11.5), 4)
 	# art20 P3.3: a cloth strip in the stands' colours over the square's east side, high enough to walk under.
 	WorldKit.washing_line(root, Vector3(12.0, 0, -2.7), Vector3(12.0, 0, 2.5), 3, 3.25, [STANDS[0][3], STANDS[2][3], STANDS[3][3]])
+	_shade_sail(root)
 	# The west road: fences both sides, running out into the Pale (their wood drains to white with the ground).
 	var x := -11.5
 	while x > -42.0:
@@ -272,6 +277,85 @@ static func _props(root: Node3D) -> void:
 
 ## art20 P3: [piece, position, yaw, cloth, goods seed, has a keeper]. Stand 3 sits 1.2 m south of the spec's spot so it
 ## clears the west road's fence (z 2.8); stand 1 and 2 are the old ones.
+## art23 P2.1 (spec 23, ADDENDUM 2): shade you can stand in on the START street. A sail in a stand colour strung
+## between two poles east of Teo's line; the sun (-50, 35) drops a point at height h 0.48 h west and 0.69 h north of
+## itself, so the sail's shade lies on x ~1..5, z ~3..5 (the lower right of the START view) and Teo at x 0 stays lit.
+## Dev only: PA_HUB_SAIL="ax,az,bx,bz,height,width" moves it for a look render, "off" leaves it out (empty on the web).
+const SAIL_A := Vector2(2.5, 5.0)
+const SAIL_B := Vector2(7.0, 7.5)
+const SAIL_TOP := 3.4
+const SAIL_W := 2.5
+const SAIL_DYE := Color(0.72, 0.6, 0.3) # stand 3's ochre
+
+static func _shade_sail(root: Node3D) -> Node3D:
+	var a := SAIL_A
+	var b := SAIL_B
+	var top := SAIL_TOP
+	var w := SAIL_W
+	if OS.get_environment("PA_HUB_SAIL") == "off": # dev: the hub as it was, for a before / after perf count
+		return null
+	var ov := OS.get_environment("PA_HUB_SAIL").split(",", false)
+	if ov.size() == 6:
+		a = Vector2(float(ov[0]), float(ov[1]))
+		b = Vector2(float(ov[2]), float(ov[3]))
+		top = float(ov[4])
+		w = float(ov[5])
+	var sail := Node3D.new()
+	sail.name = "ShadeSail"
+	root.add_child(sail, true)
+	var d := b - a
+	sail.position = Vector3((a.x + b.x) * 0.5, 0, (a.y + b.y) * 0.5)
+	sail.rotation.y = atan2(-d.y, d.x)
+	var half := d.length() * 0.5
+	var wood := WorldKit.surface("beam", 0.7, Color(0.8, 0.74, 0.68), {"grime": 0.3})
+	for s in [-1.0, 1.0]:
+		WorldKit.post(sail, 0.07, top + 0.12, wood, Vector3(s * half, 0, 0))
+	# The poles get the thin post collider (the cloth has none: Teo walks under it).
+	for p in [a, b]:
+		WorldKit.round_collider(root, Vector3(p.x, 0, p.y), 0.14, 3.0, "SailPoleBody")
+	var cm := ShaderMaterial.new()
+	cm.shader = WorldKit.CLOTH
+	cm.set_shader_parameter("albedo_tex", WorldKit.tex("linen_ar"))
+	cm.set_shader_parameter("tint", Vector3(1.0, 0.98, 0.93))
+	cm.set_shader_parameter("weave", 1.0)
+	cm.set_shader_parameter("sway", 0.05)
+	# One quad, 12 x 6 cells: the ridge runs pole to pole and sags a little between them, the free edges hang 0.2 m
+	# lower (UV.y = 0 on the ridge, 1 on the edges, so only the edges lift in the wind).
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var nx := 12
+	var ny := 6
+	var run := 2.0 * half - 0.1
+	var grid := []
+	for iy in ny + 1:
+		for ix in nx + 1:
+			var u := ix / float(nx)
+			var v := iy / float(ny)
+			var x := (u - 0.5) * run
+			var z := (v - 0.5) * w
+			var e := absf(v - 0.5) * 2.0
+			var y := top - 0.12 * (1.0 - pow(x / half, 2.0)) - 0.2 * e * e
+			var shade := 0.86 + 0.14 * sin(u * 9.0 + v * 2.0)
+			grid.append([Vector3(x, y, z), Vector2(u * run, v * w), Color(SAIL_DYE.r * shade, SAIL_DYE.g * shade, SAIL_DYE.b * shade), e])
+	for iy in ny:
+		for ix in nx:
+			var i0 := iy * (nx + 1) + ix
+			for i in [i0, i0 + 1, i0 + nx + 2, i0, i0 + nx + 2, i0 + nx + 1]:
+				st.set_normal(Vector3.UP)
+				st.set_uv(Vector2(grid[i][1].x / run, grid[i][3]))
+				st.set_uv2(grid[i][1])
+				st.set_color(grid[i][2])
+				st.add_vertex(grid[i][0])
+	st.index()
+	var mi := MeshInstance3D.new()
+	mi.name = "Sail"
+	mi.mesh = st.commit()
+	mi.material_override = cm
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
+	mi.set_meta("no_batch", true) # the cloth shader swings in the sail's own space
+	sail.add_child(mi)
+	return sail
+
 const STANDS := [
 	["marketstand_1", Vector3(11.0, 0, 5.0), -65.0, Color(0.6, 0.27, 0.2), 1, true],
 	["marketstand_2", Vector3(-8.8, 0, -8.2), 47.0, Color(0.3, 0.38, 0.5), 2, false],
@@ -516,13 +600,20 @@ static func _light(root: Node3D) -> void:
 		# a weaker sun with lighter, softer shadows, greens pulled further back (before: fog 0.0072 blue, sun 1.08,
 		# saturation 0.8, shadows at full depth).
 		env.fog_light_color = Color(0.7, 0.745, 0.79)
-		env.fog_density = 0.0084
-		env.fog_sky_affect = 0.25
+		# art23 P2.2 (spec 23, gate G2/G3): more air between you and the far houses, the Downs' haze next door
+		# (before: 0.0084 / 0.25 / saturation 0.74; far-dark p05 0.372); saturation up only as far as hub ruler line 6 needs (spec 23 ADDENDUM 1: Parvez's washed hub wins).
+		var air := [HUB_FOG, HUB_FOG_SKY, HUB_SAT]
+		var aov := OS.get_environment("PA_HUB_AIR").split(",", false)
+		if aov.size() == 3:
+			for i in 3:
+				air[i] = float(aov[i])
+		env.fog_density = air[0]
+		env.fog_sky_affect = air[1]
 		env.fog_height = -4.0
 		env.fog_height_density = 0.02
 		env.adjustment_enabled = true
 		env.adjustment_contrast = 1.04
-		env.adjustment_saturation = 0.74
+		env.adjustment_saturation = air[2]
 		env.adjustment_brightness = 1.0
 		we.environment = env
 	var sun := scene.get_node_or_null("Sun") as DirectionalLight3D
