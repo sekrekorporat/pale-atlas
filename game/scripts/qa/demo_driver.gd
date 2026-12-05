@@ -416,7 +416,7 @@ func _packs(take2: bool) -> void:
 	if arena:
 		arena.set("wake_distance", -1.0)
 		arena.set("autostart", false)
-	var fp := get_tree().current_scene.get_node_or_null("FieldPacks")
+	var fp := get_tree().get_first_node_in_group("field_packs")
 	if not is_instance_valid(player):
 		return
 	player.global_position = Vector3(0, 1, 24.0 if take2 else -4.0)
