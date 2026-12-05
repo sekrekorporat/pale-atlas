@@ -557,7 +557,11 @@ static func cover_tint(x: float, z: float, rng: RandomNumberGenerator) -> Color:
 	return Color(c.r * v, c.g * v, c.b * v, 1.0)
 
 ## art21 P2 (spec 21 MAIN P2, gap 4.2; BRIEF notes 1-3). Ground: GROUND_TINT, BLADE_DETAIL (spec cap 0.25).
-const GROUND_TINT := Vector3(0.43, 0.5, 0.33)
+## Read from today's lit field frame (iter_21/visual/today/fight.png, downs_measure boxes, main_work/turf_vs_ground.py):
+## turf blades (g - r > 0.05) mean rgb (0.348, 0.426, 0.161) = hue 78 deg; the bare ground (0.469, 0.431, 0.312) = hue
+## 46 deg (brown soil). The ground takes the turf's hue (75 deg) at the ground's own value and saturation (0.35: the
+## ruler's guard is 0.15-0.40 and LEAD 20 says not to push the colour up): on-screen x (0.876, 1.044, 0.939) on (0.43, 0.5, 0.33).
+const GROUND_TINT := Vector3(0.377, 0.522, 0.31)
 const BLADE_DETAIL := 0.2
 ## Turf: the first TURF_BASE tufts are placed over the whole pasture as before; the extra up to TURF_MAX only within
 ## TURF_NEAR m of the roads, the lanes and the fighting ground's edge, where the chase camera looks.

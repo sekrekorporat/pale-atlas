@@ -360,6 +360,10 @@ const TALK_KEEP := 0.36
 const TALK_FALLBACK_PITCH := -0.42
 ## In a two-shot the speaker may be at most this far (rad, horizontal) from the view centre.
 const TALK_FRAME := 0.5
+## art21: the narrower / wider fallback swings must keep the speaker this close to the view centre (QA20-05: <= 0.35 measured).
+const TALK_ALT_FRAME := 0.34
+## art21: the fallback swings sit a little farther back (a wider swing at the same distance pushes the speaker off centre).
+const TALK_ARM_ALT := 3.3
 
 func set_talk_focus(n: Node3D) -> void:
 	if n == talk_focus:
@@ -374,13 +378,26 @@ func set_talk_focus(n: Node3D) -> void:
 
 ## Free distance behind Teo for a camera at this yaw (two-shot pitch), so the camera never picks the side with a
 ## wall or a waystone right behind it.
+## art21 (QA20-05): swept with the SpringArm's own shape (cast_motion), not a ray: the arm sweeps a sphere, so a ray
+## slipped past a cart / an awning edge the arm then hit (Dunn: hit length 0.59 of 2.91, speaker 0.61 rad off centre).
 func _talk_room(yaw: float) -> float:
 	var dir := Vector3(sin(yaw) * cos(TALK_PITCH), -sin(TALK_PITCH), cos(yaw) * cos(TALK_PITCH))
 	var from := arm.global_position
-	var q := PhysicsRayQueryParameters3D.create(from, from + dir * (TALK_ARM + 0.4), arm.collision_mask)
+	var reach := TALK_ARM_ALT + 0.4
+	var space := get_world_3d().direct_space_state
+	if arm.shape:
+		var sq := PhysicsShapeQueryParameters3D.new()
+		sq.shape = arm.shape
+		sq.transform = Transform3D(Basis.IDENTITY, from)
+		sq.motion = dir * reach
+		sq.collision_mask = arm.collision_mask
+		sq.exclude = [get_rid()]
+		var r := space.cast_motion(sq) # [safe, unsafe] fractions of the motion, both 1.0 when nothing is in the way
+		return reach * (r[0] if r.size() > 0 else 1.0)
+	var q := PhysicsRayQueryParameters3D.create(from, from + dir * reach, arm.collision_mask)
 	q.exclude = [get_rid()]
-	var hit := get_world_3d().direct_space_state.intersect_ray(q)
-	return TALK_ARM + 0.4 if hit.is_empty() else from.distance_to(hit["position"])
+	var hit := space.intersect_ray(q)
+	return reach if hit.is_empty() else from.distance_to(hit["position"])
 
 ## Is `n` the speaker (or a part of them)? Their own collider must not count as "something in the way".
 func _is_talk_part(n: Object) -> bool:
@@ -394,11 +411,11 @@ func talk_point() -> Vector3:
 ## A two-shot spot is good when (a) the arm can reach it, (b) nothing solid is within TALK_CLEAR of the camera there
 ## (so a waystone or a wall never fills the frame) and (c) the camera can actually see the speaker's face from it.
 ## art05 (eval 04 MUST 1): the old test was one ray along the arm, which a pillar beside the arm slipped past.
-func _talk_spot_ok(yaw: float) -> bool:
-	if _talk_room(yaw) < TALK_ARM:
+func _talk_spot_ok(yaw: float, frame := TALK_FRAME, arm_len := TALK_ARM) -> bool:
+	if _talk_room(yaw) < arm_len:
 		return false
 	var dir := Vector3(sin(yaw) * cos(TALK_PITCH), -sin(TALK_PITCH), cos(yaw) * cos(TALK_PITCH))
-	var spot := arm.global_position + dir * TALK_ARM
+	var spot := arm.global_position + dir * arm_len
 	var space := get_world_3d().direct_space_state
 	var ball := SphereShape3D.new()
 	ball.radius = TALK_CLEAR
@@ -413,7 +430,7 @@ func _talk_spot_ok(yaw: float) -> bool:
 	# (d) From that spot the speaker must sit well inside the picture (Teo is the view centre): far apart, a 49 degree
 	# swing would push them out of the side of the frame.
 	var d := talk_point() - spot
-	if absf(angle_difference(atan2(-dir.x, -dir.z), atan2(d.x, d.z))) > TALK_FRAME:
+	if absf(angle_difference(atan2(-dir.x, -dir.z), atan2(d.x, d.z))) > frame:
 		return false
 	return _sees_talker(spot)
 
@@ -465,7 +482,15 @@ func _talk_camera(delta: float) -> void:
 				elif _talk_spot_ok(base - prefer * TALK_ANGLE):
 					_talk_side = -prefer
 				else:
+					# art21 (QA20-05): both usual sides blocked (now that the arm's sphere is swept, a cart beside Teo
+					# counts): try a narrower and a wider swing on each side before giving up the two-shot, keeping the
+					# speaker within TALK_ALT_FRAME of the view centre there.
 					_talk_side = 0.0
+					var sg := signf(prefer)
+					for k in [0.6 * sg, -0.6 * sg, 1.2 * sg, -1.2 * sg, 1.35 * sg, -1.35 * sg, 0.3 * sg, -0.3 * sg]:
+						if _talk_spot_ok(base + k * TALK_ANGLE, TALK_ALT_FRAME, TALK_ARM_ALT):
+							_talk_side = k
+							break
 		else:
 			# Teo walked off or is swinging: drop the two-shot, the plain camera takes over below.
 			_talk_side = 0.0
@@ -473,7 +498,7 @@ func _talk_camera(delta: float) -> void:
 		if _talk_side != 0.0:
 			cam_yaw.rotation.y = lerp_angle(cam_yaw.rotation.y, base + _talk_side * TALK_ANGLE, r)
 			cam_pitch.rotation.x = lerpf(cam_pitch.rotation.x, TALK_PITCH, r)
-			arm.spring_length = lerpf(arm.spring_length, TALK_ARM, r)
+			arm.spring_length = lerpf(arm.spring_length, TALK_ARM if absf(_talk_side) == 1.0 else TALK_ARM_ALT, r)
 		else:
 			# No two-shot (blocked on both sides, or Teo is moving): normal distance, looking down a little more so
 			# the speaker shows over Teo's head, and the camera turns just enough to keep the speaker in the frame.

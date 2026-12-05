@@ -31,5 +31,5 @@ func _ready() -> void:
 			await get_tree().process_frame
 			marks.queue_redraw()
 		print("kill ", k, " bars ", marks.bars.size())
-	print("PASS qa20_kill_marks_test (look for SCRIPT ERROR above)")
+	print("PASS qa20_kill_marks_test (check.sh greps this log for script errors)")
 	get_tree().quit(0)

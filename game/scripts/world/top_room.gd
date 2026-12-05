@@ -29,6 +29,10 @@ static var POOL_HI_DRY := 1.1 # art19a A2a (with POOL_ENERGY_DRY 1.4: look 18:53
 ## nave and its floor read 0.33-0.37 (round-18 frames) against 0.52-0.58 for the same floor band flooded (the clear
 ## water adds its own light). 1.0 = round 18. Faded in with the water going down (belfry.gd: y 0 -> -0.35 in 2.5 s).
 const DRY_Y := -0.35
+## art21 P1.5: BelfrySet.surface("floor")'s macro / moss, and the factor on both once the nave has drained.
+const FLOOR_MACRO := 0.75
+const FLOOR_MOSS := 0.3
+static var FLOOR_DRY_K := 0.5
 static var POOL_LO_DRY := 1.3 # look 18:36: wedge_ref 0.172 -> 0.219 (with POOL_WZ_DRY), centre / wall S 1.81 M 2.31 N 1.94; art19a A2a: drained factor on POOL_LO (the floor at the walls and the end-wall corners, where MAIN's wedge_ref box lies)
 static var POOL_WZ_DRY := 0.3 # = 0.75 m drained (2.5 x 0.3; the same frame as 1.5 x 0.5, top2 d110wz25 == d110lo13wz5): the door corners keep their light; art19a A2a: drained factor on POOL_WZ (the end walls' fall length)
 static var AMBIENT_DRY := 1.0 # art19a A2a: drained factor on AMBIENT_TOP (the shadow bands and the door corners are lit by the sky alone)
@@ -318,6 +322,10 @@ func _apply(v: float) -> void:
 		_floor_mat.set_shader_parameter("pool_lo", POOL_LO * lerpf(1.0, POOL_LO_DRY, maxf(_dry, 0.0)))
 		_floor_mat.set_shader_parameter("pool_hi", lerpf(1.0, POOL_HI * lerpf(1.0, POOL_HI_DRY, maxf(_dry, 0.0)), v))
 		_floor_mat.set_shader_parameter("pool_wz", POOL_WZ * lerpf(1.0, POOL_WZ_DRY, maxf(_dry, 0.0)))
+		# art21 P1.5: the big dark blotches on the drained nave floor are the flagstones' macro tone (0.75: x0.25..1.75
+		# at ~3 m) and moss (0.3), set in round 15 so the stones read through the water: halved once it has drained.
+		_floor_mat.set_shader_parameter("macro", FLOOR_MACRO * lerpf(1.0, FLOOR_DRY_K, maxf(_dry, 0.0)))
+		_floor_mat.set_shader_parameter("moss", FLOOR_MOSS * lerpf(1.0, FLOOR_DRY_K, maxf(_dry, 0.0)))
 	var water := belfry.get("water") as MeshInstance3D
 	if water and water.material_override is ShaderMaterial:
 		var wm := water.material_override as ShaderMaterial

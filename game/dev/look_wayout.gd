@@ -4,6 +4,7 @@ extends Node
 ##   wo_shaft.png  the shaft with the door light full (the post-beat state of ?qa=wayout, Teo at x 0)
 ##   wo_nave.png   0.5 s after the white cut's fade-in: Teo + the stair plug, the toast top-left
 ##   wo_south.png  the drained nave, TOP camera, Teo at z -3 facing south (daylight wedge)
+##   wo_out.png    art21: Teo just outside the south door, before the card's white wash (player camera)
 ##   wo_card.png   the chapter card one step outside the south door
 ##   wo_hub.png    F -> Thistlecombe at the west gate, facing in
 ## + boxes.json (pixel rects = Camera3D.unproject_position of the world corners, min/max, rounded; BRIEF.md §1) and
@@ -95,6 +96,10 @@ func _ready() -> void:
 		await _secs(1.0 / 30.0)
 		w += 1.0 / 30.0
 	Input.action_release("move_back")
+	# art21 P1 step 0: wo_out.png = the player's camera the moment Teo is outside the south door, BEFORE the card's
+	# white wash (its bg fades in over 2 s from alpha 0; two frames in it is ~0.02).
+	_log("out: Teo %s, card bg wash starting, outside_day %s" % [player.global_position, bel.outside_day_info() if bel.has_method("outside_day_info") else "?"])
+	await _shot("wo_out")
 	w = 0.0
 	while not bel._card_ready and w < 6.0:
 		await _secs(0.1)

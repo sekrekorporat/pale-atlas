@@ -46,3 +46,5 @@ func _process(_d: float) -> void:
 		cam.make_current()
 	elif ph == 2:
 		get_viewport().get_texture().get_image().save_png("%s/fd_%s.png" % [out_dir, shots[i][0]])
+		# art21 P2.4: the draw-call / triangle budget per view (the frame just drawn with this camera)
+		print("LOOKFIELD perf %s draw_calls %d primitives %d" % [shots[i][0], RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)])
