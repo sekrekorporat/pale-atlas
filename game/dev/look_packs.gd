@@ -10,12 +10,15 @@ var f := 0
 var cam: Camera3D
 var fp: Node
 const STONE_EYE := Vector3(0.6, 2.2, -4.2) # Teo's camera standing at the waystone (0, -8), looking out
+## art23: W1 (-25, 2) -> (-20, 0), S1 (-16, 20) -> (-9, 18) (field_packs.gd PACKS); Teo stands just behind the stone eye
+## for the wait shots, so the HUD minimap (bottom right, x 1128-1260, y 568-700) shows the waiting packs' rings
+## ("LOOKPACKS rings <shot> N" per shot).
 var shots: Array = [
-	["pk_w1_wait", STONE_EYE, Vector3(-25, 0.7, 2)],
+	["pk_w1_wait", STONE_EYE, Vector3(-20, 0.7, 0)],
 	["pk_e1_wait", STONE_EYE, Vector3(20, 0.7, -16)],
 	["pk_perf_waystone", Vector3(1.5, 2.6, -1.5), Vector3(0, 1.6, -8)],
-	["pk_s1_wake", Vector3(-5, 2.6, 13), Vector3(-15, 0.8, 19.5)],
-	["pk_end", Vector3(-6, 2.6, 13), Vector3(-16, 0.8, 20)],
+	["pk_s1_wake", Vector3(1.0, 2.6, 11.5), Vector3(-9, 0.8, 18)],
+	["pk_end", Vector3(0.0, 2.6, 11.5), Vector3(-10, 0.8, 18.5)],
 ]
 
 func _ready() -> void:
@@ -23,7 +26,7 @@ func _ready() -> void:
 		out_dir = a
 	Save.path = "user://look_packs_save.json"
 	Save.data = Save._fresh()
-	Save.data["flags"] = {"has_lantern": true, "intro_seen": true, "saltgrass_lit": true}
+	Save.data["flags"] = {"has_lantern": true, "intro_seen": true, "saltgrass_lit": true, "downs_cleared": true} # art23 P1.6: packs after the arena
 	add_child(load("res://scenes/main.tscn").instantiate())
 	cam = Camera3D.new()
 	cam.fov = 65
@@ -39,6 +42,10 @@ func _process(_d: float) -> void:
 		if arena:
 			arena.set("wake_distance", -1.0)
 			arena.set("autostart", false)
+		var pl0 := get_tree().get_first_node_in_group("player") as Node3D
+		if pl0:
+			pl0.global_position = Vector3(2.5, 1.0, -4.2) # behind the stone eye, out of the wait frames
+			pl0.process_mode = Node.PROCESS_MODE_DISABLED
 	# 6 frames per shot; pk_s1_wake waits WAKE_FRAMES (0.6 s at 30 fps: the puff + the first pink tell, spec 22 P1)
 	var i := 0
 	var ph := f - 40
@@ -53,7 +60,9 @@ func _process(_d: float) -> void:
 		if shot == "pk_s1_wake" and fp:
 			var pl := get_tree().get_first_node_in_group("player") as Node3D
 			if pl:
-				pl.global_position = Vector3(-11.5, 1.0, 18.0) # Teo 4.5 m from S1, so a hare winds up in the 0.6 s
+				pl.global_position = Vector3(-4.5, 1.0, 18.0) # Teo 4.5 m from S1 (road side), so a hare winds up in the 0.6 s
+				pl.process_mode = Node.PROCESS_MODE_INHERIT
+			fp.set("_age", FieldPacks.ARRIVAL_CALM) # QA22-06: the call was inside the arrival calm and returned
 			fp.wake_pack("s1")
 		cam.global_position = shots[i][1]
 		cam.look_at(shots[i][2])
@@ -62,6 +71,10 @@ func _process(_d: float) -> void:
 		get_viewport().get_texture().get_image().save_png("%s/%s.png" % [out_dir, shot])
 		print("LOOKPACKS perf %s draw_calls %d primitives %d" % [shot, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)])
 		_boxes(shot)
+		var hud := get_child(0).get_node_or_null("HUD")
+		if hud and hud.get("wayfinder"):
+			var mm = hud.wayfinder.minimap
+			print("LOOKPACKS rings %s %d visible %s pts %s" % [shot, mm.pack_marks().size(), mm.visible, str(mm.pack_marks())])
 
 const WAKE_FRAMES := 18
 func _len(i: int) -> int:
