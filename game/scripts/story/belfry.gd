@@ -85,6 +85,13 @@ const TEO_RIM_DIST := 1.5
 const TEO_RIM_RANGE := 3.2
 const TEO_RIM_COLOR := Color(0.80, 0.88, 1.0)
 var _teo_rim: OmniLight3D
+## art17 P4 (spec 17 MAIN P4): web boss/fight.png read jacket 0.244 on a 0.279 deck (brief: body >= deck + 0.05). A low
+## fill on the camera side of Teo, on TEO_RIM_LAYER only (the deck never sees it), kept 1.2 m from him toward the view
+## camera and 0.5 m up every frame, so the side the camera sees is the side it lifts.
+const TEO_FILL_ENERGY := 1.4
+const TEO_FILL_RANGE := 2.6
+const TEO_FILL_DIST := 1.2
+var _teo_fill: OmniLight3D
 var _rim_meshes: Array = [] # [MeshInstance3D, old layers]
 ## No extra rim light: QA 13 v3.2 (QA13-05, rendered native frames) measured the spec's camera-yaw rim at
 ## (-0.6, 2.2, -1.4) as reaching nothing (CamYaw is already 1.6 m up, so it hung 3.3 m from Teo with range 3.5;
@@ -517,6 +524,15 @@ func _fight_camera(on: bool) -> void:
 		_teo_key = null
 	_teo_fight_look(on)
 
+func _place_teo_fill() -> void:
+	if not is_instance_valid(_teo_fill) or player == null or player.view_cam == null:
+		return
+	var to := player.view_cam.global_position - player.global_position
+	to.y = 0.0
+	if to.length() < 0.01:
+		to = Vector3(0, 0, 1)
+	_teo_fill.global_position = player.global_position + to.normalized() * TEO_FILL_DIST + Vector3(0, 0.5, 0)
+
 ## art16 P3: in the fight Teo gets a sky-side rim that lights only him (TEO_RIM_*); undone after. The key light stays.
 func _teo_fight_look(on: bool) -> void:
 	if on and player and is_instance_valid(player):
@@ -538,6 +554,17 @@ func _teo_fight_look(on: bool) -> void:
 			_teo_rim.shadow_enabled = false
 			_teo_rim.light_specular = 0.6
 			player.add_child(_teo_rim)
+			_teo_fill = OmniLight3D.new()
+			_teo_fill.name = "TeoFill"
+			_teo_fill.light_color = Color(1.0, 0.95, 0.88)
+			_teo_fill.light_energy = TEO_FILL_ENERGY
+			_teo_fill.omni_range = TEO_FILL_RANGE
+			_teo_fill.omni_attenuation = 1.0
+			_teo_fill.light_cull_mask = bit
+			_teo_fill.shadow_enabled = false
+			_teo_fill.light_specular = 0.15
+			player.add_child(_teo_fill)
+			_place_teo_fill()
 	elif not on:
 		for j in _jacket_mats:
 			if is_instance_valid(j[0]):
@@ -550,12 +577,17 @@ func _teo_fight_look(on: bool) -> void:
 		if is_instance_valid(_teo_rim):
 			_teo_rim.queue_free()
 		_teo_rim = null
+		if is_instance_valid(_teo_fill):
+			_teo_fill.queue_free()
+		_teo_fill = null
 
 func teo_look_info() -> Dictionary:
 	return {"jackets": _jacket_mats.size(),
 		"key": _teo_key.light_energy if is_instance_valid(_teo_key) else 0.0,
 		"rim": _teo_rim.light_energy if is_instance_valid(_teo_rim) else 0.0, "rim_meshes": _rim_meshes.size(),
-		"rim_mask": _teo_rim.light_cull_mask if is_instance_valid(_teo_rim) else 0}
+		"rim_mask": _teo_rim.light_cull_mask if is_instance_valid(_teo_rim) else 0,
+		"fill": _teo_fill.light_energy if is_instance_valid(_teo_fill) else 0.0,
+		"fill_mask": _teo_fill.light_cull_mask if is_instance_valid(_teo_fill) else 0}
 
 ## Ember line of the arena seal: steady at SEAL_ENERGY, flares to SEAL_FLARE_ENERGY for SEAL_FLARE_TIME s whenever
 ## Teo's body comes within SEAL_NEAR m of it (so the invisible slab is never an unexplained wall).
@@ -1325,6 +1357,7 @@ func _process(_delta: float) -> void:
 		_reveal_step(_delta)
 	if beat_t >= 0.0:
 		_beat_step(_delta)
+	_place_teo_fill()
 	if _beat_cam_hold >= 0.0:
 		_beat_cam_hold -= _delta
 		if _beat_cam_hold < 0.0 and player and end_card == null:

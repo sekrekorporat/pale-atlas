@@ -39,6 +39,31 @@ func _ready() -> void:
 		await _wait(1)
 		w += 1
 	await _wait(20)
+	# art17 P4: the fight frame on the deck, camera-side fill off then on (same pose; Teo locked on, standing)
+	player.global_position = Vector3(1.5, 1, -27.0)
+	moth.hold = true
+	await _wait(45)
+	for pass_i in 2:
+		var fill: OmniLight3D = bel.get("_teo_fill")
+		var e0 := 0.0
+		if is_instance_valid(fill):
+			e0 = fill.light_energy
+			if pass_i == 0:
+				fill.light_energy = 0.0
+		await _wait(4)
+		var cam0 := get_viewport().get_camera_3d()
+		var nm := "lb_deck_nofill" if pass_i == 0 else "lb_deck_fill"
+		var im0 := get_viewport().get_texture().get_image()
+		if im0:
+			im0.save_png("%s/%s.png" % [out_dir, nm])
+		var pts := {}
+		for k in {"head": 0.7, "chest": 0.35, "waist": 0.0, "feet": -0.9}.keys():
+			var off: float = {"head": 0.7, "chest": 0.35, "waist": 0.0, "feet": -0.9}[k]
+			pts[k] = cam0.unproject_position(player.global_position + Vector3(0, off, 0)).round() if cam0 else Vector2.ZERO
+		print("LOOKBEAT %s fill %.2f teo %s screen %s" % [nm, fill.light_energy if is_instance_valid(fill) else -1.0, str(player.global_position.snapped(Vector3.ONE * 0.1)), str(pts)])
+		if is_instance_valid(fill):
+			fill.light_energy = e0
+	moth.hold = false
 	moth.set_phase(3)
 	await _wait(90)
 	print("LOOKBEAT phase 3: collapsed %s teo %s mode %s moth %s" % [bel.collapsed, str(player.global_position.snapped(Vector3.ONE * 0.1)), player.camera_mode_name(), str(moth.global_position.snapped(Vector3.ONE * 0.1))])
