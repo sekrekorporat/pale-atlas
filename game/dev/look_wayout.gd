@@ -74,6 +74,17 @@ func _ready() -> void:
 	await _secs(0.5)
 	_log("nave: Teo %s, cam %s, locked %.2f s, toast '%s'" % [player.global_position, player.camera_mode_name(), bel.cut_locked_s, hud.toast_text if hud else ""])
 	await _shot("wo_nave")
+	# art21 P1.5: the same frame with the drained floor's macro / moss NOT halved (today's look) -> wo_nave_k1.png
+	var trs := scene.find_children("*", "", true, false).filter(func(n): return n is TopRoom)
+	if not trs.is_empty():
+		var tr: TopRoom = trs[0]
+		var k0 := TopRoom.FLOOR_DRY_K
+		TopRoom.FLOOR_DRY_K = 1.0
+		tr._applied = -1.0
+		await _shot("wo_nave_k1")
+		TopRoom.FLOOR_DRY_K = k0
+		tr._applied = -1.0
+		_log("wo_nave_k1: floor macro/moss at today's values (FLOOR_DRY_K 1.0), wo_nave at %.2f" % k0)
 	# south to z -3
 	Input.action_press("move_back")
 	w = 0.0
