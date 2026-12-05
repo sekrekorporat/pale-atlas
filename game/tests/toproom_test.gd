@@ -79,6 +79,16 @@ func _ready() -> void:
 	var wm := (bel.water as MeshInstance3D).material_override as ShaderMaterial
 	check("in TOP: calm water (glint %.2f, chop %.2f)" % [float(wm.get_shader_parameter("glint")), float(wm.get_shader_parameter("chop"))], float(wm.get_shader_parameter("glint")) <= TopRoom.WATER_GLINT_TOP + 0.001 and float(wm.get_shader_parameter("chop")) <= TopRoom.WATER_CHOP_TOP + 0.001)
 	check("in TOP: 3 brazier rings + 1 satchel inlay + 2 thresholds", room.marks.size() == 6 and room.marks.all(func(m): return m.visible))
+	var pier: MeshInstance3D = null
+	for w in room.walls:
+		if w is MeshInstance3D and w.is_in_group("nave_pier"):
+			pier = w
+			break
+	CamFade.ease_to(pier, 0.8, 1.0)
+	await frames(1)
+	check("in TOP: a faded pier drops the frame tone (fade %.2f)" % CamFade.current(pier), pier.material_overlay == null)
+	await frames(40)
+	check("in TOP: the pier takes the frame tone back once unfaded (fade %.2f)" % CamFade.current(pier), CamFade.current(pier) >= 0.02 or pier.material_overlay == room.frame_mat)
 	# a pinned look (tests / look renders)
 	TopRoom.forced = 0.5
 	await frames(2)
@@ -96,7 +106,7 @@ func _ready() -> void:
 func _overlays(room: TopRoom) -> int:
 	var n := 0
 	for w in room.walls: # framed = the overlay, or (CSG boxes, blend complete) the opaque tone as override
-		if w.material_overlay != null or (w is CSGShape3D and w.material_override == room.solid_mat):
+		if w.material_overlay != null or (w is CSGShape3D and w.material_override == room.solid_mat) or CamFade.current(w) >= 0.02:
 			n += 1
 	return n
 

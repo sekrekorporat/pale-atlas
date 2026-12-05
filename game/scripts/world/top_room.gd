@@ -221,6 +221,14 @@ func _process(delta: float) -> void:
 		for m in marks:
 			m.position.y = my
 	_apply(k)
+	# belfry.gd fades a pier that hides Teo from the TOP camera (CamFade, through the pier's own material): the frame
+	# tone would draw it opaque again, so a pier loses the overlay while it is faded.
+	if k > 0.001:
+		for w in walls:
+			if w is MeshInstance3D and is_instance_valid(w) and w.is_in_group("nave_pier"):
+				var ov: Material = null if CamFade.current(w) >= 0.02 else frame_mat
+				if w.material_overlay != ov:
+					w.material_overlay = ov
 
 ## Re-send every value on the next frame (dev/look_toproom.gd after changing a tuning static).
 func retune() -> void:
