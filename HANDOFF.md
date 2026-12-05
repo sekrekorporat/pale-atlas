@@ -1,5 +1,28 @@
 # PALE ATLAS — handoff (newest session on top)
 
+## Session art15 — ART loop iteration 15 (MAIN BUILDER, Opus, 5 Dec 07:19–~09:00; THROUGHPUT v3 with sides 15a/15b)
+Brief: `/work/pale-atlas-ops/loop/iter_15/spec.md` (LEAD 14). Report: `iter_15/dev.md` ("Numbers", "Calls I made").
+- **Belfry TOP view (P2)**: CameraZone TOP 8.5 m up / 6 m back (`belfry.gd` TOP_HEIGHT / TOP_BACK; pitch 55°,
+  10.4 m; Teo 54 px tall). EVERY wall that can stand between that camera and Teo is in the nave fade: groups
+  `nave_pier` + `cam_fade` (`update_nave_fade` screen-doors it to 0.8 only while it crosses camera → Teo; colliders
+  stay). The south wall halves (SouthWallW/E) were added in 71ac560; belfry_test checks them. Nave water:
+  `BelfrySet.NAVE_CLARITY` 0.18 (alpha looking down), `NAVE_CHOP` 0.45, `NAVE_SCUM` 0.15; the deep shaft keeps its
+  look. TOP-only: `WadeRings` (scripts/fx/wade_rings.gd), `TopVignette`, `TopFill` (shadowless DirectionalLight3D
+  from the ESE at −27°, energy `TOP_FILL_ENERGY` 1.1, specular 0.5 for ripple glints). Minimap `PX_PER_M` 4.0 indoors.
+  Look numbers come from `game/dev/look_wayfinder.sh <out> belfry` + `loop/iter_15/visual/crop_luma.py`.
+- **Area names** = `scripts/ui/area_card.gd` (`AreaCard.show(host, text)`, group "area_card"); no boss name card.
+- **Pause card**: "Back to the last rest point" moves Teo only when `hud.gd::_fight_on()` is false (boss bar up, an
+  un-held boss alive or a living enemy within 20 m) and never heals (QA14-06); an Options page (VolumeRows) sits on
+  the pause card, Esc goes back one level. feel_test frees its hare + Smudge before the pause-menu checks.
+- **Arena seal** = `seal_line.gdshader` (core + halo, pulse, flare ×4 on touch). QA14-13: Teo-only parapet walls on
+  the bell deck.
+- **Sound proof on the web**: `tools/web_audio_check.py <url> <outdir> sfx` (with `?qa=arena`: presses J twice;
+  short SFX samples must reach the destination; writes sfx_drive.json).
+- **Live**: 8a7476b deployed 08:22 (gh-pages 7c09f3d; check.sh ok; MAIN P1-P5 + SIDE a crowns/title + SIDE b sound
+  package). Clip belfry_top.mp4 (Movie Maker, demo belfry) comes from `loop/iter_15/main_work/clip15.sh`.
+- Open for round 16: wall face p05 0.181 (want 0.20) and caps +0.064 over the face (want +0.08) in the TOP view —
+  the darkest 5 % are mortar lines; try nave ambient or a mortar-free crop. QA13-12 (web stems restart apart).
+
 ## Session art14 — ART loop iteration 14 (MAIN BUILDER, Opus, 5 Dec 05:40–07:40; THROUGHPUT v3 with sides 14a/14b)
 Brief: `/work/pale-atlas-ops/loop/iter_14/spec.md` (LEAD 13). Report: `iter_14/dev.md` ("Calls I made", "Not done").
 - **Web sound (QA12-15/QA13-01 BLOCKER, fixed)**: buses come ONLY from `game/default_bus_layout.tres` (Master; Music,
