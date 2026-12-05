@@ -1,7 +1,7 @@
 ## Headless test of the audio bus layout (art loop 14, MAIN P1; QA12-15 / QA13-01: the browser build was silent
 ## because the buses were made at runtime with AudioServer.add_bus(), which on the web lands in front of Master).
 ##   1. res://default_bus_layout.tres exists and holds exactly Master + Music + Ambience + SFX, each sending to Master,
-##      at 0 / 0 / 0 / -4 dB, none muted, solo or bypassed
+##      at -6 (Master, art16b: headroom, MEVAL 15 MUST 2) / 0 / 0 / 0 dB, none muted, solo or bypassed
 ##   2. after the autoloads ran: AudioServer has exactly those 4 buses, in that order, with those sends and volumes
 ##      (an autoload that still calls add_bus() would make it 5+)
 ##   3. no audio script calls AudioServer.add_bus / set_bus_send / set_bus_name / remove_bus any more
@@ -10,7 +10,7 @@
 extends Node
 
 const LAYOUT := "res://default_bus_layout.tres"
-const WANT := [["Master", "", 0.0], ["Music", "Master", 0.0], ["Ambience", "Master", 0.0], ["SFX", "Master", 0.0]]
+const WANT := [["Master", "", -6.0], ["Music", "Master", 0.0], ["Ambience", "Master", 0.0], ["SFX", "Master", 0.0]]
 const SCRIPTS := ["res://scripts/music_director.gd", "res://scripts/audio/ambience_director.gd",
 	"res://scripts/audio/sfx.gd"]
 
@@ -41,6 +41,7 @@ func run() -> void:
 		check(txt.contains('bus/%d/name = &"%s"' % [k, w[0]]), "layout bus %d = %s" % [k, w[0]])
 		check(txt.contains('bus/%d/send = &"Master"' % k), "layout bus %d sends to Master" % k)
 	check(not txt.contains("bus/4/"), "layout has no 5th bus")
+	check(txt.contains("bus/0/volume_db = -6.0"), "layout Master at -6 dB (art16b headroom: the combat mix clipped past 0 dBFS)")
 	# 2. the live AudioServer after the autoloads
 	check(AudioServer.bus_count == WANT.size(), "AudioServer.bus_count == %d (got %d)" % [WANT.size(), AudioServer.bus_count])
 	for i in range(mini(AudioServer.bus_count, WANT.size())):
