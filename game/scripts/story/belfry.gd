@@ -1342,8 +1342,14 @@ func _poll_qa_drain(delta: float) -> void:
 		player.global_position = Vector3(11, 1, -9) if go == "vestry" else Vector3(0, 1, -6)
 		player.velocity = Vector3.ZERO
 		print("QA belfry: at %s" % go)
-	if not is_drained() and JavaScriptBridge.eval("window.paleDrain === true", true) == true:
-		_drain(true)
+	# art18 P0: rounds 16 and 17 never printed "drained" although the native _drain(true) works: the old check compared
+	# the JS boolean with `== true`, and a type error there ends this function silently in a release web build. Read a
+	# String instead (as paleGo above, which works) and say both steps.
+	var dr = JavaScriptBridge.eval("(function(){ var d = window.paleDrain === true; window.paleDrain = false; return d ? 'yes' : ''; })()", true)
+	if str(dr) == "yes":
+		print("QA belfry: drain asked (drained already: %s)" % str(is_drained()))
+		if not is_drained():
+			_drain(true)
 		print("QA belfry: drained")
 
 ## art17 P1f: console lines for tools/shot_web.py (and the LEAD's ruler): once per entry into the TOP view, when the 0.6 s
