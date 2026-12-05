@@ -11,6 +11,16 @@ var scene: Node
 var bel: Node
 var perf := {}
 const FOCI := {"south": Vector3(0, 0.9, -1.35), "mid": Vector3(0, 0.9, -5.0), "north": Vector3(0, 0.9, -14.0), "vestry": Vector3(8.0, 0.9, -9.0)}
+## every key of the first entry must be a TopRoom tuning static; later entries change some of them
+const VARIANTS := [
+	{"name": "base", "SUN_TOP": 0.35, "AMBIENT_TOP": 0.5, "POOL_ENERGY": 1.6, "POOL_LO": 0.5, "FRAME_TONE": Color(0.16, 0.16, 0.17)},
+	{"name": "sun20", "SUN_TOP": 0.2, "POOL_ENERGY": 2.0},
+	{"name": "lo38", "POOL_LO": 0.38},
+	{"name": "tone14", "FRAME_TONE": Color(0.14, 0.14, 0.15)},
+	{"name": "sun50", "SUN_TOP": 0.5, "AMBIENT_TOP": 0.65},
+	{"name": "soft", "POOL_ENERGY": 1.0, "POOL_LO": 0.42},
+	{"name": "dark", "SUN_TOP": 0.2, "AMBIENT_TOP": 0.35, "POOL_ENERGY": 2.2, "POOL_LO": 0.4},
+]
 const TEO := {"south": Vector3(0.0, 0.05, -1.35), "mid": Vector3(1.0, 0.05, -5.0), "north": Vector3(-2.0, 0.05, -14.0), "vestry": Vector3(11.0, 0.05, -8.0)}
 
 func _ready() -> void:
@@ -28,14 +38,37 @@ func _ready() -> void:
 	bel.set("travel_enabled", false)
 	add_child(scene)
 	await _wait(8)
+	TopRoom.forced = 1.0 # the room look, whatever camera zone MAIN's build puts Teo in
 	_place(TEO["mid"])
-	await _wait(60)
+	await _wait(40)
 	for v in ["mid", "south", "north", "vestry"]:
 		await _view("flood", v)
-	# entrance orbit (the old stone must still read from here): Teo just inside the south door
+	# tuning variants on the middle view (tr_var_<name>.png): each is the default plus the listed changes
+	var room := bel.get_node_or_null("TopRoom")
+	var trs: Script = load("res://scripts/world/top_room.gd") # Script.get/set reach the tuning statics
+	var base := {}
+	for key in VARIANTS[0].keys():
+		if key != "name":
+			base[key] = trs.get(key)
+	for vr in VARIANTS:
+		for key in base.keys():
+			trs.set(key, vr.get(key, base[key]))
+		if room:
+			room.call("retune")
+		_place(TEO["mid"])
+		await _wait(8)
+		var fo: Vector3 = FOCI["mid"]
+		await _shot("var_" + String(vr["name"]), fo + Vector3(0, 8.5, 1.5), fo)
+	for key in base.keys():
+		trs.set(key, base[key])
+	if room:
+		room.call("retune")
+	# entrance orbit (the old stone must still read from here): Teo just inside the south door, room off
+	TopRoom.forced = 0.0
 	_place(Vector3(0, 0.05, 0.8))
 	await _wait(30)
 	await _shot("entrance", Vector3(0, 2.6, 6.5), Vector3(0, 0.8, -4.0))
+	TopRoom.forced = 1.0
 	bel.call("_drain", true)
 	await _wait(10)
 	for v in ["mid", "north", "vestry"]:
@@ -60,7 +93,7 @@ func _place(p: Vector3) -> void:
 
 func _view(tag: String, v: String) -> void:
 	_place(TEO[v])
-	await _wait(40)
+	await _wait(16)
 	var fo: Vector3 = FOCI[v]
 	await _shot("%s_%s" % [tag, v], fo + Vector3(0, 8.5, 1.5), fo)
 

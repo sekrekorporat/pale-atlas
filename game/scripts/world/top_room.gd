@@ -13,21 +13,22 @@ extends Node3D
 ## Real game: replicant_full/GUIDE.md §7 @ 0:46:30-0:51:00, automata_full/GUIDE.md §1 @ 0:13:30.
 
 const FADE := 0.6
-const FRAME_TONE := Color(0.16, 0.16, 0.17)
-## A2 (tuned on look_toproom frames, see iter_17/side_a.md)
-const SUN_TOP := 0.35
-const AMBIENT_TOP := 0.5
+static var FRAME_TONE := Color(0.16, 0.16, 0.17)
+## A2 (tuned on look_toproom frames, see iter_17/side_a.md). Static vars, not consts, so dev/look_toproom.gd can try
+## variants in one render; the game never changes them.
+static var SUN_TOP := 0.35
+static var AMBIENT_TOP := 0.5
 const POOL_LIGHTS := [Vector3(0, 6.0, -3.0), Vector3(0, 6.0, -9.0), Vector3(0, 6.0, -15.0), Vector3(11.0, 5.0, -9.0)]
-const POOL_ENERGY := 1.6
+static var POOL_ENERGY := 1.6
 const POOL_RANGE := 9.0
 const POOL_COLOR := Color(1.0, 0.94, 0.84)
-const POOL_LO := 0.5
-const FOLLOW_ENERGY := 0.5
+static var POOL_LO := 0.5
+static var FOLLOW_ENERGY := 0.5
 const FOLLOW_RANGE := 3.5
 ## A3 calm water at k = 1 (round 16: glint 0.42 / lo 0.89, chop 0.45)
-const WATER_GLINT_TOP := 0.12
-const WATER_CHOP_TOP := 0.2
-const WATER_SPEC_TOP := 0.35
+static var WATER_GLINT_TOP := 0.12
+static var WATER_CHOP_TOP := 0.2
+static var WATER_SPEC_TOP := 0.35
 ## A1: the hole in the outside mask = nave + vestry + stair passage (outer wall faces), x0, z0, x1, z1
 const HOLES := [[-8.6, -20.6, 8.6, 2.6], [8.0, -12.6, 14.6, -5.4], [-2.1, -24.6, 2.1, -20.0]]
 const MASK_Y := 3.95
@@ -208,6 +209,10 @@ func _process(delta: float) -> void:
 			m.position.y = my
 	_apply(k)
 
+## Re-send every value on the next frame (dev/look_toproom.gd after changing a tuning static).
+func retune() -> void:
+	_applied = -1.0
+
 func _apply(v: float) -> void:
 	_lights(v)
 	if absf(v - _applied) < 0.0005:
@@ -215,6 +220,7 @@ func _apply(v: float) -> void:
 	_applied = v
 	var on := v > 0.001
 	frame_mat.set_shader_parameter("k", v)
+	frame_mat.set_shader_parameter("tone", Vector3(FRAME_TONE.r, FRAME_TONE.g, FRAME_TONE.b))
 	for w in walls:
 		if is_instance_valid(w):
 			w.material_overlay = frame_mat if on else null
