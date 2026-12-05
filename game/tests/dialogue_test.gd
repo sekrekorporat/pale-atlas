@@ -58,9 +58,11 @@ func run() -> void:
 	_flags(true, true, false)
 	check("stone lit -> belfry gate", TH.where_id() == "belfry_gate")
 	check("children: the tower in the water", str(TH.answer_lines("Children", TH.ASK_WHERE)[0][1]).contains("tower in the water"))
+	check("art19: Oona keeps her old again line before the Belfry", TH.again_key("Oona") == "Oona_again")
 	check("Mirela's again line follows the quest once lit", TH.again_key("Mirela") == "Mirela_again_lit" and not str(TH.TALK["Mirela_again_lit"][0][1]).contains("West gate"))
 	_flags(true, true, true)
 	check("chapter done -> closing line", TH.where_id() == "done" and TH.again_key("Mirela") == "Mirela_again_done")
+	check("art19 P1h: Oona and the children have a closing line after the Belfry", TH.again_key("Oona") == "Oona_again_done" and TH.again_key("Children") == "Children_again_done" and TH.TALK.has("Oona_again_done") and TH.TALK.has("Children_again_done"))
 	check("waystone answer: piece of the map, remembers your road, mends you", str(TH.answer_lines("Mirela", TH.ASK_WAYSTONE)[0][1]).contains("piece of the map") and str(TH.answer_lines("Mirela", TH.ASK_WAYSTONE)[1][1]).contains("remembers your road"))
 	check("never mind -> nothing said", TH.answer_lines("Oona", TH.ASK_BYE).is_empty())
 	for who in ["Mirela", "Oona", "Children"]:

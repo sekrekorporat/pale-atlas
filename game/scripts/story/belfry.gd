@@ -114,10 +114,17 @@ func _ready() -> void:
 		player.spawn_point = ENTRANCE
 	if Save.flag("belfry_water_low"):
 		_drain(true)
-	if Save.flag("belfry_moth_down") and not Save.flag("chapter1_done"):
-		# art17 = QA16-05 (QA 16 v5, tested diff): a save made between the Cantor's death and the card (2.8 s beat + ~21 s of lines) used to load into a
-		# Belfry with no boss and no way to end the chapter; close it on load instead.
-		chapter_end.call_deferred()
+	if Save.flag("belfry_moth_down"):
+		# art19 P1i (replaces the art17 QA16-05 card on load): a save made between the Cantor's death and the card
+		# loads into the drained nave with the stair plugged and the south door lit (goal: the south door), no card;
+		# after the card (chapter1_done) the chamber stays fallen and Teo starts at the entrance as before.
+		_apply_way_out()
+		if not Save.flag("chapter1_done"):
+			Save.set_flag("belfry_way_out")
+			if player:
+				_place_in_nave(false)
+	if Arena._qa_flag("wayout") and player:
+		_qa_wayout_start()
 	if (Arena._qa_flag("moth") or Arena._qa_flag("boss")) and player: # ?qa=boss (art09) = old ?qa=moth
 		_drain(true)
 		player.global_position = Vector3(0, 1, -22)
@@ -222,6 +229,7 @@ func _build_world() -> void:
 	zone.qa_name = "belfry_top"
 	zone.position = Vector3(3, 0, -9)
 	add_child(zone)
+	_top_zone = zone
 	_build_wet_look()
 	for i in BRAZIERS.size():
 		_make_brazier(i)
@@ -624,7 +632,7 @@ func _exit_tree() -> void:
 func _build_shaft() -> void:
 	# Phase 3: the lane in the tower shaft below the chamber, over the flooded nave.
 	_box(self, LANE + Vector3(0, -0.5, 0), Vector3(30, 1, 4), DARK_STONE)
-	_box(self, LANE + Vector3(0, 3, -2.4), Vector3(30, 8, 0.8), STONE)
+	_build_back_wall() # art19 P1b: was one 30 x 8 x 0.8 box; now in pieces round the doorway above the east step
 	for s in [-1, 1]:
 		_box(self, LANE + Vector3(s * 15.4, 3, 0), Vector3(0.8, 8, 4), STONE)
 		_box(self, LANE + Vector3(s * 6.0, 0.6, 0), Vector3(2.5, 1.2, 4), STONE) # rubble steps to jump
@@ -642,6 +650,7 @@ func _build_shaft() -> void:
 	zone.qa_name = "belfry_shaft"
 	zone.position = LANE
 	add_child(zone)
+	_shaft_zone = zone
 
 func _build_ui() -> void:
 	var ui := CanvasLayer.new()
@@ -758,12 +767,8 @@ func use(what: String) -> void:
 		pick_up_satchel()
 
 var _dlg_frame := -10 # last frame a dialogue line was on screen (QA12-09)
-## art13 (QA12-13): >= 0 while Mirela's closing lines play (seconds); the end card comes END_AFTER_LINES s after the
-## box shut (cap END_WAIT_MAX), and F on the card only travels once it is opaque + 1.5 s (_card_ready).
-const END_AFTER_LINES := 1.0
-const END_WAIT_MAX := 30.0
-var _end_wait := -1.0
-var _end_quiet := 0.0
+## art13 (QA12-13): F on the card only travels once it is opaque + 1.5 s (_card_ready). art19 P1d: the card no
+## longer follows the closing lines by itself (the art13 _end_wait path is gone): it comes one step outside the door.
 var _card_ready := false
 
 func _dialogue_busy() -> bool:
@@ -781,6 +786,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if travel_enabled and _card_ready:
 			if has_node("/root/Music"):
 				get_node("/root/Music").auto = true # the hub's music follows the game again (the song stops by itself)
+			_set_flag("arrive_from", "belfry") # art19 P1g/h: Thistlecombe puts Teo at the west gate, facing in
 			Save.travel(Save.HUB)
 		return
 	# art13 (QA12-09): the F that closes the last line must not also re-use the nearest thing (the box sees the key
@@ -1211,6 +1217,9 @@ func _beat_step(delta: float) -> void:
 		var look := (_beat_at + Vector3(0, 1.3, 0)).lerp(_beat_at + BEAT_SKY_LOOK, kt)
 		player.set_stage_cam(Transform3D(Basis.looking_at(look - xf.origin, Vector3.UP), xf.origin), 0.25)
 		_beat_sky(kt)
+	if t >= BEAT_TILT_AT and not _beat.has("open"):
+		_beat["open"] = true
+		_open_shaft() # art19 P1a/b: built while the stage camera looks at the sky, unseen
 	if t >= BEAT_TOLL_AT and not _beat.has("toll"):
 		_beat["toll"] = true
 		if has_node("/root/Ambience"):
@@ -1260,7 +1269,7 @@ func _end_beat() -> void:
 		m.auto = false
 		m.play("end")
 	say("down")
-	_end_wait = 0.0 # art13 (QA12-13): the end card follows the last line, not a fixed 6 s
+	_open_way() # art19 P1b-d: the doorway's light fades in, the goal + quest line appear; no card by itself any more
 
 ## One drawn line leaving him: `k` 0..1 = how far the unravelling is (hem first: low lines early, high ones late).
 func _beat_line(k: float) -> void:
@@ -1290,8 +1299,8 @@ func chapter_end() -> void:
 		return
 	if player and player.stage_cam_on():
 		player.clear_stage_cam(0.6)
-	Save.set_flag("belfry_moth_down")
-	Save.set_flag("chapter1_done")
+	_set_flag("belfry_moth_down")
+	_set_flag("chapter1_done")
 	end_card = CanvasLayer.new()
 	end_card.layer = 9
 	add_child(end_card)
@@ -1321,6 +1330,7 @@ func chapter_end() -> void:
 	hint.modulate.a = 0.0 # "[F] return" shows only once F works
 	var tw := create_tween()
 	tw.tween_property(bg, "modulate:a", 1.0, 2.0)
+	tw.tween_callback(func(): _qa_say("card"))
 	tw.tween_interval(1.5)
 	tw.tween_callback(func(): _card_ready = true)
 	tw.tween_property(hint, "modulate:a", 1.0, 0.6)
@@ -1427,14 +1437,9 @@ func _process(_delta: float) -> void:
 	_watch_respawn()
 	if _dialogue_busy():
 		_dlg_frame = Engine.get_process_frames()
-	if _end_wait >= 0.0:
-		_end_wait += _delta
-		_end_quiet = 0.0 if _dialogue_busy() else _end_quiet + _delta
-		if _end_quiet >= END_AFTER_LINES or _end_wait > END_WAIT_MAX:
-			_end_wait = -1.0
-			chapter_end()
 	if player == null:
 		return
+	_wayout_step(_delta)
 	update_pier_fade(_delta)
 	update_nave_fade(_delta)
 	_qa_top_lines()
@@ -1449,9 +1454,16 @@ func _process(_delta: float) -> void:
 			player.lock_changed.emit(moth)
 	if not boss_started and player.global_position.z < CHAMBER_Z and player.global_position.y > -5.0:
 		start_boss()
-	if player.global_position.z > EXIT_Z and travel_enabled:
-		travel_enabled = false
-		Save.travel(Save.FIELD)
+	if player.global_position.z > EXIT_Z and end_card == null:
+		if Save.flag("belfry_moth_down") and not Save.flag("chapter1_done"):
+			# art19 P1g: one step outside after the Cantor = the chapter card (its text is true now)
+			player.input_locked = true
+			player.velocity = Vector3.ZERO
+			chapter_end()
+		elif travel_enabled:
+			travel_enabled = false
+			_set_flag("arrive_from", "belfry") # art19 P1h: the Downs put Teo on the north road, facing south
+			Save.travel(Save.FIELD)
 
 ## art12 (spec 12 P2b, replaces the round-10 pier fade and the round-11 wall fade, which set
 ## GeometryInstance3D.transparency: never drawn by the Compatibility renderer, QA11-01). While the fight is on, every
@@ -1538,3 +1550,400 @@ func _update_fades(delta: float, cp) -> void:
 		if CamFade.current(gi) > 0.0:
 			any = true
 	_any_faded = any
+
+# ---------- art19 P1: the way out (spec 19 MAIN P1; real game: control comes back inside the boss room, the way out
+# is a lit doorway = the brightest patch in frame, then a white loader instead of a walk back; Automata opera boss
+# @ 1:26:59-1:27:23, Replicant Lost Shrine @ 1:04:44-1:05:41; APPENDIX Q of iter_19/spec.md) ----------
+const DOOR_X := Vector2(5.0, 7.0)    # the opening in the back wall, above the east rubble step (x 4.75..7.25)
+const DOOR_SILL := -12.8             # = the east step's top
+const DOOR_H := 3.0
+const DOOR_Z := -35.0                # the back wall's front face (LANE.z - 2.0)
+const DOOR_RECESS := 0.5
+const DOOR_FADE := 0.6               # the light fades in over this from _end_beat
+const DOOR_AMBER := Color(1.0, 0.74, 0.42)
+const DOOR_CORE := Color(1.0, 0.93, 0.78)
+const DOOR_GAIN := 1.6               # unshaded albedo gain (filmic tonemap, white 5.0): tuned on the look_wayout frame
+const DOOR_LIGHT_COLOR := Color(1.0, 0.72, 0.36)
+const DOOR_LIGHT_ENERGY := 3.0
+const DOOR_LIGHT_RANGE := 7.0
+const DOOR_LIGHT_POS := Vector3(6.0, -11.6, -34.0)
+const RAMP_RUN := 2.4                # 4 prisms, 2.4 m long, 1.2 m rise (26.6 deg), 4 m deep
+const RAMP_RISE := 1.2
+const RAMP_T := 0.7                  # slab thickness under the slope (hidden in the floor and the step)
+const HINT_AFTER := 12.0
+const HINT_TEXT := "The east wall is open: up the rubble."
+const CUT_X := Vector2(5.2, 6.8)
+const CUT_FEET_Y := -12.9
+const CUT_IN := 0.25
+const CUT_OUT := 0.6
+const CUT_FREE_ALPHA := 0.15         # input comes back once the white is this thin (0.25 + 0.51 = 0.76 s locked)
+const NAVE_SPOT := Vector3(0, 1.0, -19.5)
+const PLUG_POS := Vector3(0, 1.1, -21.2)
+const PLUG_SIZE := Vector3(3.6, 2.2, 1.6)
+const DAY_CREAM := Color(0.97, 0.95, 0.88)
+const DAY_GAIN := 1.5
+const WEDGE_ALPHA := 0.65            # at the door; ADDENDUM 1 §3 (0.55 read 0.74 on the dark drained floor)
+const WEDGE_W := Vector2(3.2, 1.6)   # width at the door (z 2.3) and at z -2.5
+const WEDGE_Z := Vector2(2.3, -2.5)
+var way_open := false
+var door_k := 0.0
+var cut_t := -1.0
+var cut_locked_s := 0.0              # how long the cut held Teo (tests: <= 0.9 s)
+var hint_shown := 0
+var _door_t := -1.0
+var _cut_swapped := false
+var _cut_freed := false
+var _way_applied := false
+var _shaft_open := false
+var _door_plug: CSGBox3D
+var _door_root: Node3D
+var _door_mat: ShaderMaterial
+var _door_light: OmniLight3D
+var _ramps: Array[CSGBox3D] = []
+var _shaft_zone: CameraZone
+var _top_zone: CameraZone
+var _daylight: Node3D
+var _wayout_qa := false
+var _qa_wo_said := {}
+
+const GLOW_SHADER := """
+shader_type spatial;
+render_mode unshaded, fog_disabled, shadows_disabled, cull_back;
+uniform vec3 col : source_color = vec3(1.0, 0.74, 0.42);
+uniform vec3 core : source_color = vec3(1.0, 0.93, 0.78);
+uniform float k = 1.0;
+uniform float gain = 1.6;
+uniform vec2 core_at = vec2(0.5, 0.62);
+void fragment() {
+	float c = 1.0 - smoothstep(0.0, 0.8, distance(UV, core_at));
+	ALBEDO = mix(col, core, c) * gain * k;
+}
+"""
+## The daylight wedge on the nave floor: a trapezoid (WEDGE_W at the door -> narrower to the north), additive, its
+## alpha WEDGE_ALPHA at the door falling to 0 at the far end. PlaneMesh UV.y runs -z -> +z (north -> door).
+const WEDGE_SHADER := """
+shader_type spatial;
+render_mode unshaded, fog_disabled, shadows_disabled, blend_add, depth_draw_never, cull_disabled;
+uniform vec3 col : source_color = vec3(0.97, 0.95, 0.88);
+uniform float alpha_door = 0.65;
+uniform float w_door = 3.2;
+uniform float w_far = 1.6;
+void fragment() {
+	float v = UV.y;
+	float half_w = mix(w_far, w_door, v) * 0.5;
+	float x = abs(UV.x - 0.5) * w_door;
+	float edge = 1.0 - smoothstep(half_w - 0.18, half_w, x);
+	float a = alpha_door * smoothstep(0.0, 1.0, v) * edge;
+	ALBEDO = col * a;
+}
+"""
+
+static func _shader_mat(code: String) -> ShaderMaterial:
+	var sh := Shader.new()
+	sh.code = code
+	var m := ShaderMaterial.new()
+	m.shader = sh
+	return m
+
+func _set_flag(name: String, value = true) -> void:
+	if _wayout_qa:
+		Save.data["flags"][name] = value # qa runs keep their flags in memory (as the other qa modes)
+	else:
+		Save.set_flag(name, value)
+
+func _qa_say(what: String) -> void:
+	if _wayout_qa and not _qa_wo_said.has(what):
+		_qa_wo_said[what] = true
+		print("QA wayout: " + what)
+
+## The back wall in pieces round the doorway (x 5..7, sill -12.8, 3 m high, 0.5 m recess). Until the door opens a
+## plug fills the recess, so the wall reads whole in the fight (the world surface is world-space: no seams).
+func _build_back_wall() -> void:
+	var zc := DOOR_Z - 0.4
+	var bot := LANE.y - 1.0
+	var top := LANE.y + 7.0
+	var x0 := DOOR_X.x
+	var x1 := DOOR_X.y
+	var head := DOOR_SILL + DOOR_H
+	_box(self, Vector3((-15.0 + x0) * 0.5, LANE.y + 3.0, zc), Vector3(x0 + 15.0, 8, 0.8), STONE)
+	_box(self, Vector3((x1 + 15.0) * 0.5, LANE.y + 3.0, zc), Vector3(15.0 - x1, 8, 0.8), STONE)
+	_box(self, Vector3((x0 + x1) * 0.5, (bot + DOOR_SILL) * 0.5, zc), Vector3(x1 - x0, DOOR_SILL - bot, 0.8), STONE)
+	_box(self, Vector3((x0 + x1) * 0.5, (head + top) * 0.5, zc), Vector3(x1 - x0, top - head, 0.8), STONE)
+	var back := 0.8 - DOOR_RECESS
+	_box(self, Vector3((x0 + x1) * 0.5, DOOR_SILL + DOOR_H * 0.5, DOOR_Z - 0.8 + back * 0.5), Vector3(x1 - x0, DOOR_H, back), STONE)
+	_door_plug = _box(self, Vector3((x0 + x1) * 0.5, DOOR_SILL + DOOR_H * 0.5, DOOR_Z - DOOR_RECESS * 0.5), Vector3(x1 - x0, DOOR_H, DOOR_RECESS), STONE)
+	_door_plug.name = "DoorPlug"
+	# The doorway itself (hidden until the beat opens it): lamp-amber inner plane, ink jambs + lintel, one amber light.
+	_door_root = Node3D.new()
+	_door_root.name = "WayOutDoor"
+	_door_root.visible = false
+	add_child(_door_root)
+	var q := MeshInstance3D.new()
+	q.name = "DoorGlow"
+	var qm := QuadMesh.new()
+	qm.size = Vector2(x1 - x0, DOOR_H)
+	q.mesh = qm
+	q.position = Vector3((x0 + x1) * 0.5, DOOR_SILL + DOOR_H * 0.5, DOOR_Z - DOOR_RECESS + 0.01)
+	_door_mat = _shader_mat(GLOW_SHADER)
+	_door_mat.set_shader_parameter("col", DOOR_AMBER)
+	_door_mat.set_shader_parameter("core", DOOR_CORE)
+	_door_mat.set_shader_parameter("gain", DOOR_GAIN)
+	_door_mat.set_shader_parameter("k", 0.0)
+	q.material_override = _door_mat
+	q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_door_root.add_child(q)
+	var ink := StandardMaterial3D.new()
+	ink.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	ink.albedo_color = Color(0.05, 0.05, 0.06)
+	ink.disable_fog = true
+	for j in [[Vector3(x0 + 0.03, DOOR_SILL + DOOR_H * 0.5, DOOR_Z - DOOR_RECESS * 0.5), Vector3(0.1, DOOR_H, DOOR_RECESS + 0.02)],
+			[Vector3(x1 - 0.03, DOOR_SILL + DOOR_H * 0.5, DOOR_Z - DOOR_RECESS * 0.5), Vector3(0.1, DOOR_H, DOOR_RECESS + 0.02)],
+			[Vector3((x0 + x1) * 0.5, head - 0.04, DOOR_Z - DOOR_RECESS * 0.5), Vector3(x1 - x0 + 0.06, 0.12, DOOR_RECESS + 0.02)]]:
+		var m := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = j[1]
+		m.mesh = bm
+		m.material_override = ink
+		m.position = j[0]
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_door_root.add_child(m)
+	_door_light = OmniLight3D.new()
+	_door_light.name = "DoorLight"
+	_door_light.light_color = DOOR_LIGHT_COLOR
+	_door_light.omni_range = DOOR_LIGHT_RANGE
+	_door_light.light_energy = 0.0
+	_door_light.shadow_enabled = false
+	_door_light.position = DOOR_LIGHT_POS
+	_door_root.add_child(_door_light)
+
+## Beat 1.5 s (the stage camera on the sky): the plug goes, the doorway (dark until _end_beat) and the 4 ramps appear.
+func _open_shaft() -> void:
+	if _shaft_open:
+		return
+	_shaft_open = true
+	if is_instance_valid(_door_plug): # hidden, not freed: TopRoom keeps a list of the Belfry's walls
+		_door_plug.visible = false
+		_door_plug.use_collision = false
+	if _door_root:
+		_door_root.visible = true
+	_build_ramps()
+
+## 4 rubble ramps: both faces of both steps, top line from the floor (y -14) to the step top (-12.8) over 2.4 m.
+## A tilted slab: the top face is the slope, the rest hides in the floor and the step. Teo inside one is lifted out.
+func _build_ramps() -> void:
+	var ang := atan2(RAMP_RISE, RAMP_RUN)
+	var l := sqrt(RAMP_RUN * RAMP_RUN + RAMP_RISE * RAMP_RISE)
+	var floor_y := LANE.y
+	for cx in [-6.0, 6.0]:
+		for side in [-1, 1]: # -1 = the west face (rises toward +x), +1 = the east face (falls toward +x)
+			var face: float = cx + side * 1.25
+			var lo := Vector3(face + side * RAMP_RUN, floor_y, LANE.z)
+			var hi := Vector3(face, floor_y + RAMP_RISE, LANE.z)
+			var rz := ang if side < 0 else -ang
+			var n := Vector3(-sin(rz), cos(rz), 0.0)
+			var c := (lo + hi) * 0.5 - n * RAMP_T * 0.5
+			var b := _box(self, c, Vector3(l, RAMP_T, 4.0), STONE)
+			b.rotation.z = rz
+			b.name = "Ramp%s%s" % ["W" if cx < 0 else "E", "w" if side < 0 else "e"]
+			_ramps.append(b)
+			if player and is_instance_valid(player):
+				var p := player.global_position
+				var x0 := minf(lo.x, hi.x)
+				var x1 := maxf(lo.x, hi.x)
+				if p.x > x0 and p.x < x1 and absf(p.z - LANE.z) < 2.0:
+					var surf := floor_y + RAMP_RISE * (1.0 - absf(p.x - face) / RAMP_RUN)
+					var feet := p.y - 0.9
+					if feet < surf and feet > floor_y - 0.5:
+						player.global_position.y = surf + 0.9 + 0.05
+
+## Ramp top height at x in the shaft (-1 = no ramp there); tests and the bot use it.
+func ramp_height(x: float) -> float:
+	for cx in [-6.0, 6.0]:
+		for side in [-1, 1]:
+			var face: float = cx + side * 1.25
+			var d: float = (x - face) * side
+			if d >= 0.0 and d <= RAMP_RUN:
+				return LANE.y + RAMP_RISE * (1.0 - d / RAMP_RUN)
+	return -1.0
+
+## _end_beat: the way is open. The doorway's light fades in over DOOR_FADE, the goal goes on the door, the quest line
+## "Leave the Belfry (south door)" comes (the HUD toasts it once: wayfinder reads `way_open`).
+func _open_way() -> void:
+	_open_shaft()
+	way_open = true
+	_door_t = 0.0
+
+func _set_door_k(k: float) -> void:
+	door_k = k
+	if _door_mat:
+		_door_mat.set_shader_parameter("k", k)
+	if _door_light:
+		_door_light.light_energy = DOOR_LIGHT_ENERGY * k
+
+func _wayout_step(delta: float) -> void:
+	if not way_open:
+		return
+	if _door_t >= 0.0:
+		_door_t += delta
+		_set_door_k(clampf(_door_t / DOOR_FADE, 0.0, 1.0))
+		if door_k >= 1.0:
+			_qa_say("shaft")
+		if hint_shown == 0 and not _cut_swapped and cut_t < 0.0 and _door_t >= HINT_AFTER and end_card == null:
+			hint_shown += 1
+			get_tree().call_group("hud", "toast", HINT_TEXT)
+	if cut_t >= 0.0:
+		_cut_step(delta)
+	elif not _cut_swapped and end_card == null and _in_cut_box():
+		_start_cut()
+
+func _in_cut_box() -> bool:
+	var p := player.global_position
+	return p.y < -5.0 and p.y - 0.9 >= CUT_FEET_Y and p.x >= CUT_X.x and p.x <= CUT_X.y and player.state != Player.State.DEAD
+
+## The white cut: white in CUT_IN, the swap on the white frame, CUT_OUT back; Teo is free again once the white is
+## under CUT_FREE_ALPHA (0.76 s locked in all). The 'down' strip lines keep playing across it; no new cue.
+func _start_cut() -> void:
+	cut_t = 0.0
+	cut_locked_s = 0.0
+	_cut_freed = false
+	player.input_locked = true
+	player.velocity = Vector3.ZERO
+
+func _cut_step(delta: float) -> void:
+	cut_t += delta
+	if not _cut_freed:
+		cut_locked_s = cut_t
+	if not _cut_swapped:
+		_flash.color.a = clampf(cut_t / CUT_IN, 0.0, 1.0)
+		if cut_t >= CUT_IN:
+			_flash.color.a = 1.0
+			_cut_swapped = true
+			_set_flag("belfry_way_out")
+			_apply_way_out()
+			_place_in_nave(true)
+		return
+	var a := clampf(1.0 - (cut_t - CUT_IN) / CUT_OUT, 0.0, 1.0)
+	_flash.color.a = a
+	if not _cut_freed and a <= CUT_FREE_ALPHA:
+		_cut_freed = true
+		player.input_locked = false
+	if a <= 0.0:
+		cut_t = -1.0
+		_qa_say("nave")
+
+## Teo in the drained nave just south of the plugged stair, facing south (+z), the TOP camera snapped (no blend
+## through the void). `from_shaft`: also leave the shaft's SIDE zone and drop any stage camera / lock.
+func _place_in_nave(from_shaft: bool) -> void:
+	player.global_position = NAVE_SPOT
+	player.velocity = Vector3.ZERO
+	player.spawn_point = NAVE_SPOT
+	if player.body:
+		player.body.rotation.y = 0.0
+	if from_shaft:
+		player.clear_stage_cam(0.0)
+		_beat_cam_hold = -1.0
+		player.lock_target = null
+		if _shaft_zone:
+			player.exit_cam_zone(_shaft_zone)
+	if _top_zone:
+		player.enter_cam_zone(_top_zone)
+	player.cam_blend = 1.0
+
+## The Belfry after the Cantor: the chamber has fallen (hidden, its colliders off, the horizon glow gone), the stair
+## mouth is plugged by rubble, nothing hostile is left, and (with belfry_moth_down) daylight stands in the south door.
+func _apply_way_out() -> void:
+	if _way_applied:
+		return
+	_way_applied = true
+	way_open = true
+	if chamber:
+		chamber.visible = false
+		for c in chamber.get_children():
+			if c is CSGBox3D:
+				(c as CSGBox3D).use_collision = false
+	var glow := get_node_or_null("HorizonGlow")
+	if glow:
+		glow.queue_free()
+	for e in get_tree().get_nodes_in_group("enemies"):
+		if is_instance_valid(e) and is_ancestor_of(e):
+			e.queue_free()
+	for s in get_tree().get_nodes_in_group("glyph_shots"):
+		if is_instance_valid(s):
+			s.queue_free()
+	var plug := Node3D.new()
+	plug.name = "StairPlug"
+	add_child(plug)
+	_box(plug, PLUG_POS, PLUG_SIZE, STONE).name = "Plug"
+	for blk in [[Vector3(-1.25, 0.35, -19.95), Vector3(1.0, 0.7, 0.8), Vector3(0.25, 0.6, 0.18)],
+			[Vector3(1.3, 0.3, -19.75), Vector3(0.9, 0.6, 0.9), Vector3(-0.2, -0.4, 0.3)],
+			[Vector3(0.35, 2.45, -21.0), Vector3(1.4, 0.7, 1.0), Vector3(0.1, 0.9, -0.35)]]:
+		var b := _box(plug, blk[0], blk[1], STONE)
+		b.rotation = blk[2]
+	if Save.flag("belfry_moth_down"):
+		_build_daylight()
+
+## The south door after the Cantor: the gap (x -2..2 at z 2.3) is white with daylight (the outside is white now), and a
+## wedge of it lies on the floor inside, WEDGE_W wide, alpha WEDGE_ALPHA at the door -> 0 at z -2.5.
+func _build_daylight() -> void:
+	if _daylight:
+		return
+	_daylight = Node3D.new()
+	_daylight.name = "Daylight"
+	add_child(_daylight)
+	var gap := MeshInstance3D.new()
+	gap.name = "DoorDay"
+	var gm := QuadMesh.new()
+	gm.size = Vector2(4.0, 4.0)
+	gap.mesh = gm
+	gap.position = Vector3(0, 2.0, 2.62)
+	gap.rotation.y = PI # faces north, into the nave
+	var dm := _shader_mat(GLOW_SHADER)
+	dm.set_shader_parameter("col", DAY_CREAM)
+	dm.set_shader_parameter("core", Color(1, 1, 0.97))
+	dm.set_shader_parameter("gain", DAY_GAIN)
+	dm.set_shader_parameter("core_at", Vector2(0.5, 0.8))
+	gap.material_override = dm
+	gap.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_daylight.add_child(gap)
+	var out := MeshInstance3D.new()
+	out.name = "OutsideDay"
+	var om := PlaneMesh.new()
+	om.size = Vector2(4.6, 5.0)
+	out.mesh = om
+	out.position = Vector3(0, 0.035, 5.1)
+	out.material_override = dm
+	out.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_daylight.add_child(out)
+	var w := MeshInstance3D.new()
+	w.name = "DayWedge"
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(WEDGE_W.x, WEDGE_Z.x - WEDGE_Z.y)
+	w.mesh = pm
+	w.position = Vector3(0, 0.02, (WEDGE_Z.x + WEDGE_Z.y) * 0.5)
+	var wm := _shader_mat(WEDGE_SHADER)
+	wm.set_shader_parameter("col", DAY_CREAM)
+	wm.set_shader_parameter("alpha_door", WEDGE_ALPHA)
+	wm.set_shader_parameter("w_door", WEDGE_W.x)
+	wm.set_shader_parameter("w_far", WEDGE_W.y)
+	w.material_override = wm
+	w.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_daylight.add_child(w)
+
+## ?qa=wayout (web) / -- qa=wayout (native): the drained Belfry right after _end_beat without the fight (flags in
+## memory only), Teo at x 0 in the shaft. Prints "QA wayout: shaft | nave | card"; the hub prints "hub".
+func _qa_wayout_start() -> void:
+	_wayout_qa = true
+	spawn_enemies = false
+	_drain(true)
+	Save.data["flags"]["belfry_moth_down"] = true
+	Save.data["flags"]["mirela_joined"] = true
+	boss_started = true
+	_drop_into_shaft()
+	player.global_position = Vector3(0, LANE.y + 1.0, LANE.z)
+	player.body.rotation.y = PI * 0.5
+	if _shaft_zone:
+		player.enter_cam_zone(_shaft_zone)
+	player.cam_blend = 1.0
+	_beat_lines = BEAT_LINES # no drawn lines at the origin
+	_beat_at = LANE
+	_end_beat()

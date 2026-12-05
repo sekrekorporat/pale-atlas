@@ -260,6 +260,12 @@ func _on_title() -> bool:
 func _talking() -> bool:
 	return wayfinder != null and wayfinder.dialogue_open()
 
+## art19 P1c: a toast waits only while the box HOLDS Teo (a talk with a focus, a choice, a locked beat); a STRIP line
+## said during play does not (the Belfry's 'down' lines run over the "Quest updated" toast and the hint, as the real
+## games' banter subtitles run over play: automata GUIDE §1 @ 1:21:00). Same test as the minimap's (QA17-03).
+func _toast_held() -> bool:
+	return wayfinder != null and wayfinder.dialogue_open() and wayfinder.dialogue_holds()
+
 static func _clean(line: String) -> String:
 	var s := line.trim_prefix("· ").trim_suffix(" ✓").strip_edges()
 	return s
@@ -304,7 +310,7 @@ func _process_toast(delta: float) -> void:
 	if toast_t < 0.0:
 		while toast_queue.size() > 0 and _stale_toast(toast_queue[0]):
 			toast_queue.remove_at(0) # art15 P1i (QA14-12): that quest line is no longer open
-		if toast_queue.size() > 0 and not _talking() and not _on_title() and not get_tree().paused:
+		if toast_queue.size() > 0 and not _toast_held() and not _on_title() and not get_tree().paused:
 			toast_text = toast_queue[0]
 			toast_queue.remove_at(0)
 			toast_label.text = toast_text
@@ -327,7 +333,7 @@ func _process_toast(delta: float) -> void:
 				Save.set_flag("map_hint_seen")
 				toast("M: map")
 	toast_plate.modulate.a = toast_alpha() * bars_a
-	toast_plate.visible = toast_t >= 0.0 and not _talking()
+	toast_plate.visible = toast_t >= 0.0 and not _toast_held()
 
 ## art15 P1i: a queued "Quest updated: X" whose X is no longer an open line of the quest list.
 func _stale_toast(t: String) -> bool:

@@ -68,6 +68,12 @@ static func target_for(key: String, flags: Dictionary) -> Dictionary:
 		"belfry":
 			# QA13-04: until the boss starts, the stair to the bell chamber; the braziers' order is on the minimap
 			# (numerals I, II, III) so the goal blob does not solve the puzzle by sitting on "the next one".
+			# art19 P1c: after the Cantor (moth_down = the Belfry's way is open) the lit doorway in the shaft, then
+			# (way_out, after the white cut) the south door.
+			if not done and flags.get("moth_down", false):
+				if flags.get("way_out", false):
+					return {"id": "south_door", "label": "South door · out of the Belfry", "short": "South door", "pos": Vector3(0, 0, 2.3)}
+				return {"id": "shaft_door", "label": "Lit doorway · the way out", "short": "Way out", "pos": Vector3(6, -12.8, -35)}
 			if not done and not flags.get("boss", false):
 				return {"id": "bell_stair", "label": "Stair to the bell chamber", "short": "Bell chamber stair", "pos": Vector3(0, 0, -22)}
 	return {}
@@ -90,6 +96,10 @@ static func quest_lines(state: Dictionary = {}) -> PackedStringArray:
 		elif state.get("belfry", false):
 			if not state.get("drained", false):
 				out.append("· Light the three braziers in order (I, II, III)")
+			elif state.get("way_open", false):
+				# art19 P1c: only once the beat is over (way_open), so the toast does not pop in the locked beat
+				out.append("· Braziers lit, the water is down ✓")
+				out.append(LEAVE_LINE)
 			elif not state.get("boss", false):
 				out.append("· Braziers lit, the water is down ✓")
 				out.append("· Climb to the bell chamber")
@@ -101,6 +111,8 @@ static func quest_lines(state: Dictionary = {}) -> PackedStringArray:
 		out.append(BELL_LINE)
 	return out
 
+## art19 P1c: the Belfry after the Cantor.
+const LEAVE_LINE := "· Leave the Belfry (south door)"
 ## art15 P1b: the Downs fight line (shown only while a wave is up near Teo and the waves aren't cleared).
 const WAVE_LINE := "· Drive the Pale-born off the waystone"
 ## art15 P1c (QA14-04): Tamsin's bell is a later-chapter note, never a first quest: no "Quest updated" toast, never
@@ -231,6 +243,7 @@ func scene_state() -> Dictionary:
 		"belfry": true,
 		"drained": bool(Save.flag("belfry_water_low")) or (b != null and b.is_drained()),
 		"boss": b != null and bool(b.get("boss_started")),
+		"way_open": b != null and bool(b.get("way_open")), # art19 P1c: set by belfry.gd at _end_beat / on reload
 	}
 
 func flags() -> Dictionary:
@@ -246,7 +259,11 @@ func flags() -> Dictionary:
 		# "Waves over": Mirela's third-wave line has played, or no Pale-born is up right now (the Downs' waves never end).
 		f["waves_over"] = bool(Save.flag("downs_cleared")) or arena == null or arena.alive_count() == 0
 	elif scene_key == "belfry":
-		f["boss"] = scene_state().get("boss", false)
+		var st := scene_state()
+		f["boss"] = st.get("boss", false)
+		# art19 P1c: moth_down = Save belfry_moth_down once the way is open (not in the locked beat); way_out = the cut
+		f["moth_down"] = bool(Save.flag("belfry_moth_down")) and bool(st.get("way_open", false))
+		f["way_out"] = bool(Save.flag("belfry_way_out"))
 	return f
 
 func lines() -> PackedStringArray:

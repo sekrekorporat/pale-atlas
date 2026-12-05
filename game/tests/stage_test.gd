@@ -194,7 +194,7 @@ func _ready() -> void:
 	check("input never locked > 4.5 s in a row (%.2f)" % max_lock, max_lock <= 4.5)
 	check("48 drawn lines left him (%d)" % bel._beat_lines, bel._beat_lines == 48)
 	check("he is gone, flags set", not is_instance_valid(moth) and Save.flag("belfry_moth_down"))
-	check("the 'down' lines or the chapter card follow", bel._dialogue_busy() or bel.end_card != null or bel._end_wait >= 0.0)
+	check("the 'down' lines follow and the way is open (art19 P1)", bel._dialogue_busy() and bel.way_open)
 	# art17 P2b (QA16-03, QA probe case E): 6 s after the beat the stage camera is off, and Teo walking 10 s stays in frame
 	check("P2b: stage camera off 6 s after the beat", not player.stage_cam_on())
 	var out_n := 0

@@ -299,7 +299,7 @@ func _process(delta: float) -> void:
 func _qa_redirect() -> bool:
 	if qa_test:
 		return true
-	for f in ["belfry", "moth", "boss"]:
+	for f in ["belfry", "moth", "boss", "wayout"]: # art19 P1j: ?qa=wayout (MAIN, one word)
 		if Arena._qa_flag(f):
 			get_tree().call_deferred("change_scene_to_file", Save.BELFRY)
 			return true

@@ -32,6 +32,8 @@ var arena: Arena
 ## The human Mirela at the waystone (null with the greybox fallback).
 var mirela: Npc
 
+const NORTH_ROAD_ARRIVAL := Vector3(0, 1, -53) # art19 P1h
+
 func _ready() -> void:
 	await get_tree().process_frame
 	player = get_tree().get_first_node_in_group("player") as Player
@@ -57,6 +59,13 @@ func _ready() -> void:
 		var w := get_tree().get_first_node_in_group("waystones") as Node3D
 		if w:
 			player.global_position = Vector3(w.global_position.x, 1.0, w.global_position.z + 3.0)
+	if player and str(Save.flag("arrive_from", "")) == "belfry":
+		# art19 P1h: back down the north road from the Belfry, facing south (+z) toward the waystone
+		player.global_position = NORTH_ROAD_ARRIVAL
+		player.velocity = Vector3.ZERO
+		player.body.rotation.y = 0.0
+		player.cam_yaw.rotation.y = PI
+		Save.set_flag("arrive_from", "")
 	_downs_card()
 	_build_rest_prompt()
 

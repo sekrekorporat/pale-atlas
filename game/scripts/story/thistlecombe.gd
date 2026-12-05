@@ -59,6 +59,13 @@ const TALK := {
 	"Children_again": [
 		["Pip", "Wren's blank again. She's rubbish at this game."],
 	],
+	# art19 P1h (spec 19): after the Belfry
+	"Oona_again_done": [
+		["Oona", "The tower's been quiet since you came back through the gate. First night I've heard the frogs over it."],
+	],
+	"Children_again_done": [
+		["Pip", "You went in the tower in the water! Wren says the bell fell down. Did it fall down?"],
+	],
 	# art14 (B2c): Mirela's "_again" follows the quest (she kept sending Teo to the west gate after the stone was lit)
 	"Mirela_again_lit": [
 		["Mirela", "The hill's back on my map. Now the Belfry. Try not to drown in it."],
@@ -142,6 +149,16 @@ func _ready() -> void:
 	player = get_tree().get_first_node_in_group("player") as Player
 	if is_inside_tree() and get_tree().current_scene == get_parent():
 		Save.enter_area(Save.HUB)
+	if player and str(Save.flag("arrive_from", "")) == "belfry":
+		# art19 P1h: back from the Belfry = in at the west gate (the gate he left by), facing into the village (+x),
+		# the camera behind him. Real game: home is entered at the gate you left by (replicant GUIDE §1 @ 1:36:30).
+		player.global_position = WEST_GATE_ARRIVAL
+		player.velocity = Vector3.ZERO
+		player.body.rotation.y = PI * 0.5
+		player.cam_yaw.rotation.y = -PI * 0.5
+		Save.set_flag("arrive_from", "")
+		if Arena._qa_flag("wayout"):
+			print("QA wayout: hub")
 	_area_card("Thistlecombe")
 
 # ---------- world ----------
@@ -275,7 +292,11 @@ func talk(npc_name: String) -> void:
 static func again_key(npc_name: String) -> String:
 	if npc_name == "Mirela" and Save.flag("saltgrass_lit"):
 		return "Mirela_again_done" if Save.flag("chapter1_done") else "Mirela_again_lit"
+	if (npc_name == "Oona" or npc_name == "Children") and Save.flag("chapter1_done"):
+		return npc_name + "_again_done" # art19 P1h: one closing line each after the Belfry
 	return npc_name + "_again"
+
+const WEST_GATE_ARRIVAL := Vector3(-27, 1, 0)
 
 ## The objective id people talk about: Wayfinder.target_for("hub", …)["id"], or "done" when nothing is left.
 static func where_id() -> String:

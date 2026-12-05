@@ -75,8 +75,8 @@ func _ready() -> void:
 	check("title: Continue disabled for a broken save", title.cont_btn.disabled)
 	title.queue_free()
 	await get_tree().process_frame
-	# art17 = QA16-05: a save made between the Cantor's death and the chapter card ends the chapter on load; a save made
-	# before the fight still starts it
+	# art17 = QA16-05, art19 P1i: a save made between the Cantor's death and the chapter card loads into the way out
+	# (no card); a save made before the fight still starts it
 	for mid in [true, false]:
 		Save.data = Save._fresh()
 		Save.set_flag("belfry_water_low")
@@ -91,7 +91,9 @@ func _ready() -> void:
 		for i in 10:
 			await get_tree().physics_frame
 		if mid:
-			check("QA16-05: moth down without chapter1_done -> the chapter ends on load (card %s, chapter1_done %s)" % [bel.end_card != null, Save.flag("chapter1_done")], bel.end_card != null and Save.flag("chapter1_done"))
+			# art19 P1i (replaces QA16-05's card on load): no card; the drained nave, stair plugged, goal the south door
+			var tp := (bscene.get_node("Player") as Node3D).global_position
+			check("P1i: moth down without chapter1_done -> no card, Teo in the nave at z -19.5 (%s), way out set, not done" % [tp], bel.end_card == null and not Save.flag("chapter1_done") and Save.flag("belfry_way_out") and absf(tp.z + 19.5) < 0.4 and absf(tp.x) < 0.4 and bel.way_open and bel.get_node_or_null("StairPlug") != null)
 		else:
 			(bscene.get_node("Player") as Node3D).global_position = Vector3(0, 1, -26)
 			for i in 10:

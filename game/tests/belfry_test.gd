@@ -421,19 +421,22 @@ func _ready() -> void:
 	check("art17 P4: fight over, the camera-side fill is gone too", bel.teo_look_info()["fill"] == 0.0)
 	check("fight over: seal gone, stair-head side walls back on WORLD and visible", not bel.seal_info()["seal"] and bel._stair_side.all(func(w): return w.visible and w.collision_layer == Layers.bit(Layers.WORLD)) and player.collision_mask & Layers.bit(Layers.STAIR_SIDE_LAYER) == 0)
 	check("Mirela's line plays", (get_tree().get_first_node_in_group("dialogue_box") as DialogueBox).panel.visible)
-	# art13 (QA12-13): the card waits for the closing lines ("No. Don't." is read with no card), then F waits for the card
+	# art19 P1d (replaces art13 QA12-13's card after the lines): the closing lines play out in full and NO card
+	# comes by itself; the way out is the lit doorway (cut to the nave), then one step outside the south door.
 	var dbox := get_tree().get_first_node_in_group("dialogue_box") as DialogueBox
 	var last_read := false
-	var card_over_box := false
 	var n := 0
 	while n < 1500 and bel.end_card == null:
 		if dbox.panel.visible and dbox.text_label.text == "No. Don't." and (dbox.text_label.visible_characters == -1 or dbox.text_label.visible_characters >= dbox.text_label.text.length()):
 			last_read = true
 		await get_tree().process_frame
 		n += 1
-	if bel.end_card != null and dbox.panel.visible:
-		card_over_box = true
-	check("QA12-13: 'No. Don't.' read in full before the end card (%d frames)" % n, last_read and not card_over_box and n > 600)
+	check("art19 P1d: 'No. Don't.' read in full and no card by itself (%d frames)" % n, last_read and bel.end_card == null and not Save.flag("chapter1_done"))
+	check("art19 P1b: the doorway is lit", bel.way_open and bel.door_k >= 1.0)
+	player.global_position = Vector3(6.0, bel.DOOR_SILL + 0.95, bel.LANE.z)
+	await frames(80)
+	check("art19 P1e: the white cut put Teo in the nave (%s)" % [player.global_position], Save.flag("belfry_way_out") and absf(player.global_position.z - bel.NAVE_SPOT.z) < 0.5 and not player.input_locked)
+	player.global_position = Vector3(0, 1.0, bel.EXIT_Z + 0.5)
 	await frames(10)
 	check("chapter-end card", ended.size() == 1 and bel.end_card != null and Save.flag("chapter1_done"))
 	check("QA12-13: F does not leave while the card fades in", not bel._card_ready)

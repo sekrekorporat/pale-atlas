@@ -134,14 +134,22 @@ func _ready() -> void:
 	hud.toast_t = -1.0
 	await frames(2)
 
-	# --- waits while someone talks ---
-	var box := DialogueBox.say(get_tree(), [["Oona", "test line"]])
+	# --- art19 P1c: a strip line (Teo free) does not hold a toast; a box that holds Teo does ---
+	var box := DialogueBox.say(get_tree(), [["Teo", "test line"], ["Teo", "second line"]]) # Teo: no Npc takes the focus
 	await frames(2)
+	hud.toast("strip")
+	await frames(10)
+	check("art19: a toast shows over a strip line (Teo free)", hud.toast_text == "strip" and hud.toast_plate.visible)
+	hud.toast_t = -1.0
+	hud.toast_text = ""
+	player.input_locked = true
 	hud.toast("later")
 	await frames(10)
-	check("toast waits while a dialogue box is open", hud.toast_t < 0.0 and hud.toast_queue.has("later"))
+	check("toast waits while the box holds Teo", hud.toast_t < 0.0 and hud.toast_queue.has("later"))
 	box.queue.clear()
 	box._next()
+	await frames(4)
+	player.input_locked = false
 	await frames(4)
 	check("toast shows once the box closes", hud.toast_text == "later")
 	hud.toast_queue.clear()
