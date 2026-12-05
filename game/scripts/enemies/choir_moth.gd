@@ -75,6 +75,56 @@ var dives_landed := 0
 var guarded := 0
 var phase_t := [0.0, 0.0, 0.0, 0.0]
 
+## art19b B1 (spec 19 PARALLEL B1, NieR gap 2.6): every volley is shown BEFORE it flies. The fire times do not move:
+## a wind-up starts when the attack's own timer falls under its tell length and the shot leaves when it hits 0 as
+## before. Fan: the baton rises FAN_RAISE_DEG over FAN_RAISE_T and holds, the body leans back, the aim is LOCKED and
+## one line per shot is drawn along it (floor in phase 1, the lane plane in phase 3); the stroke comes down at 0.
+## Bell: both hands reach up the rope (and he hoists himself a hand's width), a ring line brightens under the bell;
+## the pull + wave at 0. Spiral: the book opens flat and the head bows over it for the burst.
+## A wind-up cut short (a dive starts, a stun, a phase change, a hold) is dropped and its timer is set back to the
+## tell length, so the next volley still gets a full tell (fire time moves only in that case).
+## Real game: the opera boss draws thin lines along every future beam ~2.5 s and switches them live in one frame
+## (Automata LgRIzMbgv38 @ 1:21:24.9, GUIDE §1); 2B holds a raised blade >= 2 frames before it falls (@ 0:10:00.7).
+const FAN_TELL := 0.40
+const RING_TELL := 0.50
+const SPIRAL_TELL := 0.30
+const FAN_RAISE_T := 0.28
+const FAN_RAISE_DEG := 50.0
+const FAN_LEAN_DEG := 8.0
+const FAN_SNAP_DEG := 6.0
+const FAN_SNAP_T := 0.15
+const RING_REACH_T := 0.35
+const RING_REACH_M := 0.35   # the hands' target point goes this far up the rope
+const RING_HOIST_M := 0.33   # he hoists himself this much with them (rigid 0.84 m arms add only ~0.02 m on their own)
+const SPIRAL_POSE_T := 0.20  # pages + head reach their hold 0.10 s before the first shot
+const PAGE_FLAT_DEG := 5.0
+const SPIRAL_BOW_DEG := 18.0
+const LINE_W := 0.06
+const LINE_LEN := 9.0
+const LINE_A0 := 0.35
+const LINE_A1 := 0.9
+const CREAM := Color(0.97, 0.95, 0.88)
+const INK := Color(0.07, 0.07, 0.09)
+const TELL_LINE := preload("res://shaders/pale_tell_line.gdshader")
+var _fan_wind := -1.0        # seconds into the fan wind-up (-1 = none)
+var _fan_debt := 0.0         # seconds a cut wind-up added to `beat`; taken off the next beat so the cadence returns
+var _fan_aims: Array[Vector3] = []
+var _fan_kind := 0
+var _fan_plane := 1          # 1 = floor lines (phase 1), 3 = lane-plane lines (phase 3)
+var _fan_lines: Array[MeshInstance3D] = []
+var _lean0 := 0.0
+var _snap := 9.0             # seconds since the last stroke (the body snaps forward FAN_SNAP_T)
+var _stroke_raised := false  # the current stroke came down from the raised baton
+var _ring_wind := -1.0
+var _ring_line: MeshInstance3D
+var _pull_reached := false
+var _sp_burst := -9          # index (floor(t / 4)) of the spiral burst whose tell has been shown
+var _sp_wind := -1.0         # seconds into the spiral tell (-1 = none / the first shot has left)
+var _sp_hold := false        # book open flat + head bowed (tell + burst)
+## Test log: the last fan's locked aims and its lines' world directions on the frame before release.
+var last_fan_aims: Array[Vector3] = []
+var last_line_dirs: Array[Vector3] = []
+
 func _init() -> void:
 	max_hp = MAX_HP
 	display_name = "Cantor"
@@ -133,6 +183,10 @@ var bowed := false
 var eyes_held := false
 var show_bar := false
 const FOLD_HANDS := [Vector3(0.25, -0.55, 0.36), Vector3(-0.25, -0.5, 0.4)]
+
+static func _ease(x: float) -> float:
+	var u := clampf(x, 0.0, 1.0)
+	return u * u * (3.0 - 2.0 * u)
 
 static func _hz(y: float) -> Vector2:
 	# robe half-widths (x, z) at height y (pose space), linear between the design rings
@@ -383,6 +437,7 @@ func _process(delta: float) -> void:
 			health.invulnerable = true
 			_guard_said = false
 	_pose(delta)
+	_update_tell_lines()
 	# QA16-02: the blink timer ran down during the reveal's eyes_held, so the first frame after it fired a blink at
 	# once (a random eye at 0.8 on the release frame: stage_test "eyes open after the reveal" failed 3 of 4 runs).
 	_blink = maxf(_blink, 0.5) if eyes_held else _blink - delta
@@ -412,6 +467,18 @@ func _pose(delta: float) -> void:
 	var is_stun := stunned > 0.0
 	var diving := dive > 0.0 and dive <= 0.9
 	var winding := dive > 0.9
+	_snap += delta
+	# art19b B1: fan wind-up progress (0..1 over FAN_RAISE_T, then held), ring reach progress
+	var fan_e := 0.0
+	if _fan_wind >= 0.0 and not is_stun and phase != 2:
+		fan_e = _ease(_fan_wind / FAN_RAISE_T)
+	var reach := 0.0
+	if _ring_wind >= 0.0 and phase == 2 and not is_stun:
+		reach = _ease(_ring_wind / RING_REACH_T)
+	elif _pull_reached and phase == 2 and _pull < 0.25:
+		reach = 1.0 - clampf(_pull / 0.25, 0.0, 1.0)
+	if _pull >= 0.25:
+		_pull_reached = false
 	# body: pendulum sway on the ropes; pitched 60 deg toward the target on a dive, leaning back in the wind-up
 	var pitch := sin(t * 1.3) * deg_to_rad(4.0)
 	if diving:
@@ -420,12 +487,23 @@ func _pose(delta: float) -> void:
 		pitch = deg_to_rad(-12.0)
 	elif is_stun:
 		pitch = 0.0
-	pose_root.rotation.x = lerp_angle(pose_root.rotation.x, pitch, k)
+	if _fan_wind >= 0.0 and fan_e > 0.0:
+		pose_root.rotation.x = lerpf(_lean0, -deg_to_rad(FAN_LEAN_DEG), fan_e)
+	elif _snap < FAN_SNAP_T and _stroke_raised and not is_stun and phase != 2 and not diving and not winding:
+		pose_root.rotation.x = lerp_angle(pose_root.rotation.x, deg_to_rad(FAN_SNAP_DEG), clampf(delta / 0.03, 0.0, 1.0))
+	else:
+		pose_root.rotation.x = lerp_angle(pose_root.rotation.x, pitch, k)
 	pose_root.rotation.z = lerp_angle(pose_root.rotation.z, 0.0 if is_stun else sin(t * 0.9) * deg_to_rad(3.0), k)
 	# stunned on the deck: the hem rests on the floor instead of sinking into it (visual only; hitbox unchanged)
 	var lift := 0.45 if is_stun and phase == 1 else 0.0
-	pose_root.position.y = lerpf(pose_root.position.y, 1.2 + lift, k)
-	head.rotation.x = lerp_angle(head.rotation.x, deg_to_rad(30.0) if is_stun else (deg_to_rad(38.0) if bowed else 0.0), k)
+	if _ring_wind >= 0.0 and reach > 0.0:
+		pose_root.position.y = 1.2 + RING_HOIST_M * reach
+	else:
+		pose_root.position.y = lerpf(pose_root.position.y, 1.2 + lift + RING_HOIST_M * reach, k if reach <= 0.0 else clampf(delta / 0.04, 0.0, 1.0))
+	var sp_on := _sp_hold and phase == 2 and not is_stun and not bowed
+	var kf := clampf(delta / 0.05, 0.0, 1.0) # spiral hold: pages + head reach it within SPIRAL_POSE_T
+	var head_x := deg_to_rad(30.0) if is_stun else (deg_to_rad(38.0) if bowed else (deg_to_rad(SPIRAL_BOW_DEG) if sp_on else 0.0))
+	head.rotation.x = lerp_angle(head.rotation.x, head_x, kf if sp_on else k)
 	# arms: aim each rigid arm so its hand reaches the pose's target (shoulder space)
 	for i in 2:
 		var rest: Vector3 = HAND_REST[i]
@@ -436,24 +514,33 @@ func _pose(delta: float) -> void:
 			target = Vector3(0.06 if i == 1 else -0.06, -1.0, 0.12)
 		elif phase == 2:
 			# both hands on the middle rope above the hood; each bell strike pulls it down 0.6 m in 0.25 s
+			# art19b B1: before the pull they reach RING_REACH_M up the rope (RING_TELL), the pull starts from there
 			var drop := 0.6 * (clampf(_pull / 0.25, 0.0, 1.0) if _pull < 0.25 else clampf(1.0 - (_pull - 0.25) / 0.6, 0.0, 1.0))
-			target = Vector3(0.0, 1.9 - drop, -0.12) - (SHOULDER[i] as Vector3)
+			if _ring_wind >= 0.0:
+				drop = 0.0
+			target = Vector3(0.0, 1.9 - drop + RING_REACH_M * reach, -0.12) - (SHOULDER[i] as Vector3)
 		elif i == 1:
-			# right arm: the baton strokes down 60 deg in 0.12 s on each beat, then rises back over the rest of the beat
-			var down := 0.0
-			if _stroke < 0.12:
-				down = _stroke / 0.12
+			# right arm: the baton strokes down 60 deg in 0.12 s on each beat, then rises back to rest before the next
+			# wind-up; art19b B1: in the wind-up it rises FAN_RAISE_DEG above rest and holds, the stroke falls from there
+			var ang := 0.0
+			if _fan_wind >= 0.0:
+				ang = FAN_RAISE_DEG * fan_e
+			elif _stroke < 0.12:
+				var u := _stroke / 0.12
+				ang = lerpf(FAN_RAISE_DEG if _stroke_raised else 0.0, -60.0, u)
 			else:
-				down = clampf(1.0 - (_stroke - 0.12) / maxf(_beat_len - 0.12, 0.1), 0.0, 1.0)
-			target = rest.rotated(Vector3(0.3, 0, 1).normalized(), -deg_to_rad(60.0) * down)
+				ang = -60.0 * clampf(1.0 - (_stroke - 0.12) / maxf(_beat_len - 0.12 - FAN_TELL, 0.1), 0.0, 1.0)
+			target = rest.rotated(Vector3(0.3, 0, 1).normalized(), deg_to_rad(ang))
 		var q := Quaternion(rest.normalized(), target.normalized())
-		var kk := 1.0 if (i == 1 and _stroke < 0.12 and not is_stun and phase != 2) else k * 1.5
+		var direct := (i == 1 and (_stroke < 0.12 or _fan_wind >= 0.0) and not is_stun and phase != 2) or (phase == 2 and not is_stun and not bowed and (_ring_wind >= 0.0 or (_pull_reached and _pull < 0.25)))
+		var kk := 1.0 if direct else k * 1.5
 		_arm_q[i] = _arm_q[i].slerp(q, clampf(kk, 0.0, 1.0))
 		wings[i].quaternion = _arm_q[i]
 	# book shuts while stunned (pages together), open 130 deg otherwise
 	for i in 2:
 		var sx := -1.0 if i == 0 else 1.0
-		pages[i].rotation.y = lerp_angle(pages[i].rotation.y, deg_to_rad(90.0 if (is_stun or bowed) else 25.0) * -sx, k)
+		var pg := 90.0 if (is_stun or bowed) else (PAGE_FLAT_DEG if sp_on else 25.0)
+		pages[i].rotation.y = lerp_angle(pages[i].rotation.y, deg_to_rad(pg) * -sx, kf if sp_on else k)
 	# stole streams behind on a dive; the hem lags behind the motion
 	for st in stoles:
 		st.rotation.x = lerp_angle(st.rotation.x, deg_to_rad(45.0) if diving else sin(t * 1.7) * deg_to_rad(3.0), k)
@@ -472,6 +559,7 @@ func _pose(delta: float) -> void:
 func _think(delta: float) -> void:
 	if hold or find_player() == null:
 		velocity = Vector3.ZERO
+		_drop_windups()
 		return
 	match phase:
 		1:
@@ -489,6 +577,7 @@ func _fly_to(target: Vector3, speed: float) -> void:
 func _phase1(delta: float) -> void:
 	if stunned > 0.0:
 		_fly_to(Vector3(global_position.x, center.y + 0.05, global_position.z), 8.0)
+		_drop_fan()
 		return
 	if dive > 0.0:
 		_do_dive(delta)
@@ -500,12 +589,17 @@ func _phase1(delta: float) -> void:
 		_start_dive()
 		return
 	beat -= delta
+	if beat <= FAN_TELL and _fan_wind < 0.0:
+		_arm_fan(5, 15.0, GlyphShot.WHITE if (beats + 1) % 2 == 1 else GlyphShot.DARK, Vector3.UP, 1)
+	elif _fan_wind >= 0.0:
+		_fan_wind += delta
 	if beat <= 0.0:
-		beat = 1.8
+		beat = 1.8 - _fan_debt
 		beats += 1
-		_fan(5, 15.0, GlyphShot.WHITE if beats % 2 == 1 else GlyphShot.DARK, Vector3.UP)
+		_release_fan()
 
 func _start_dive() -> void:
+	_drop_fan()
 	telegraph(0.6)
 	_dive_target = player.global_position + Vector3(0, -0.2, 0)
 	dive = 1.5
@@ -536,19 +630,45 @@ func _do_dive(delta: float) -> void:
 func _phase2(delta: float) -> void:
 	_fly_to(center + Vector3(0, 0.9, 0), 6.0)
 	ring_cd -= delta
+	if ring_cd <= RING_TELL and _ring_wind < 0.0:
+		# art19b B1: the tell runs BEFORE the ring (it was telegraph(0.4) on the ring's own frame)
+		_ring_wind = 0.0
+		telegraph(RING_TELL)
+		_show_ring_line(true)
+	elif _ring_wind >= 0.0:
+		_ring_wind += delta
 	if ring_cd <= 0.0:
 		ring_cd = 3.2
-		telegraph(0.4)
+		_ring_wind = -1.0
+		_pull_reached = true
+		_show_ring_line(false)
 		ring_bell()
-	if fmod(t, 4.0) < 2.0:
-		spiral_tick -= delta
-		if spiral_tick <= 0.0:
-			spiral_tick = 0.14
-			spiral_a += 0.55
-			_fire(Vector3(cos(spiral_a), 0, sin(spiral_a)), GlyphShot.DARK, 5.0, global_position + Vector3(0, 1.1, 0))
+	# art19b B1: the spiral bursts (2 s of every 4) get a SPIRAL_TELL wind-up before their first shot. Regular cadence:
+	# armed SPIRAL_TELL (+1 frame) before the burst window opens, so the first shot leaves on the same frame as before.
+	# A burst entered without its tell (phase start, a hold released mid-burst) holds fire until the tell has run.
+	var ph := fmod(t, 4.0)
+	var b := int(floor(t / 4.0))
+	if _sp_wind >= 0.0:
+		_sp_wind += delta
+	if ph >= 2.0:
+		if _sp_burst != b + 1:
+			_sp_hold = false # the burst is over (book back, head up) until the next one is armed
+			if 4.0 - ph <= SPIRAL_TELL + 1.0 / 60.0:
+				_arm_spiral(b + 1)
+	else:
+		if _sp_burst != b:
+			_arm_spiral(b)
+		if _sp_wind < 0.0 or _sp_wind >= SPIRAL_TELL - 0.001:
+			spiral_tick -= delta
+			if spiral_tick <= 0.0:
+				spiral_tick = 0.14
+				spiral_a += 0.55
+				_sp_wind = -1.0
+				_fire(Vector3(cos(spiral_a), 0, sin(spiral_a)), GlyphShot.DARK, 5.0, global_position + Vector3(0, 1.1, 0))
 
 func _phase3(delta: float) -> void:
 	if _recover > 0.0: # art13: down in the lane where the dive landed = the phase-3 hit window
+		_drop_fan()
 		_recover -= delta
 		velocity = Vector3.ZERO
 		global_position.z = lane_z
@@ -565,17 +685,177 @@ func _phase3(delta: float) -> void:
 		_dive_target.z = lane_z
 		return
 	beat -= delta
+	if beat <= FAN_TELL and _fan_wind < 0.0:
+		_arm_fan(3, 14.0, GlyphShot.WHITE, Vector3(0, 0, 1), 3)
+	elif _fan_wind >= 0.0:
+		_fan_wind += delta
 	if beat <= 0.0:
-		beat = 2.0
-		_fan(3, 14.0, GlyphShot.WHITE, Vector3(0, 0, 1))
+		beat = 2.0 - _fan_debt
+		_release_fan()
 
 ## A fan of `n` shots aimed at Teo, spread around `spread_axis` (UP = across the floor, Z = in the side-view plane).
+## (Fires at once, no tell; the fight itself goes through _arm_fan / _release_fan since art19b.)
 func _fan(n: int, step_deg: float, kind: int, spread_axis: Vector3) -> void:
 	var from := global_position + Vector3(0, 1.1, 0)
-	var aim := (player.global_position + Vector3(0, 0.1, 0) - from).normalized()
-	for i in n:
-		var d := aim.rotated(spread_axis, deg_to_rad((i - (n - 1) * 0.5) * step_deg))
+	for d in _fan_dirs(n, step_deg, spread_axis, from):
 		_fire(d, kind, 7.0, from + d * 1.0)
+
+func _fan_dirs(n: int, step_deg: float, spread_axis: Vector3, from: Vector3) -> Array[Vector3]:
+	var aim := (player.global_position + Vector3(0, 0.1, 0) - from).normalized()
+	var out: Array[Vector3] = []
+	for i in n:
+		out.append(aim.rotated(spread_axis, deg_to_rad((i - (n - 1) * 0.5) * step_deg)))
+	return out
+
+## art19b B1: the fan's wind-up. The aim is locked now; the lines follow the muzzle (he keeps circling) but keep
+## their world direction, so the shots leave exactly along them.
+func _arm_fan(n: int, step_deg: float, kind: int, spread_axis: Vector3, plane: int) -> void:
+	_fan_aims = _fan_dirs(n, step_deg, spread_axis, global_position + Vector3(0, 1.1, 0))
+	_fan_kind = kind
+	_fan_plane = plane
+	_fan_wind = 0.0
+	_lean0 = pose_root.rotation.x if pose_root else 0.0
+	telegraph(FAN_TELL)
+	_make_lines(n)
+	for i in _fan_lines.size():
+		var m := _fan_lines[i].material_override as ShaderMaterial
+		var dark := kind == GlyphShot.DARK
+		m.set_shader_parameter("core", INK if dark else CREAM)
+		m.set_shader_parameter("edge", CREAM)
+		m.set_shader_parameter("edge_w", 0.22 if dark else 0.0)
+		_fan_lines[i].visible = i < n
+	_update_tell_lines()
+
+func _release_fan() -> void:
+	var from := global_position + Vector3(0, 1.1, 0)
+	if _fan_aims.is_empty():
+		# no wind-up ran (should not happen in the fight): fire at Teo as before
+		_fan_aims = _fan_dirs(5 if phase == 1 else 3, 15.0 if phase == 1 else 14.0, Vector3.UP if phase == 1 else Vector3(0, 0, 1), from)
+		_fan_kind = (GlyphShot.WHITE if beats % 2 == 1 else GlyphShot.DARK) if phase == 1 else GlyphShot.WHITE
+	last_fan_aims = _fan_aims.duplicate()
+	last_line_dirs.clear()
+	for i in _fan_aims.size():
+		if i < _fan_lines.size() and _fan_lines[i].visible:
+			last_line_dirs.append(_fan_lines[i].global_transform.basis.z.normalized())
+	for d in _fan_aims:
+		_fire(d, _fan_kind, 7.0, from + d * 1.0)
+	_stroke_raised = _fan_wind >= 0.0
+	_fan_debt = 0.0
+	_snap = 0.0
+	_fan_wind = -1.0
+	_fan_aims.clear()
+	for l in _fan_lines:
+		l.visible = false
+
+## A wind-up cut short: lines gone, pose back, and the timer set back so the next volley gets its full tell.
+func _drop_fan() -> void:
+	if _fan_wind < 0.0:
+		return
+	_fan_wind = -1.0
+	_fan_aims.clear()
+	_fan_debt += maxf(FAN_TELL - beat, 0.0)
+	beat = maxf(beat, FAN_TELL)
+	_prev_beat = beat # not a new stroke
+	for l in _fan_lines:
+		l.visible = false
+
+func _drop_windups() -> void:
+	_drop_fan()
+	if _ring_wind >= 0.0:
+		_ring_wind = -1.0
+		ring_cd = maxf(ring_cd, RING_TELL)
+		_show_ring_line(false)
+	_sp_wind = -1.0
+	_sp_hold = false
+	_sp_burst = -9
+
+func _arm_spiral(burst: int) -> void:
+	_sp_burst = burst
+	_sp_wind = 0.0
+	_sp_hold = true
+	telegraph(SPIRAL_TELL)
+
+func _line_material() -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = TELL_LINE
+	m.set_shader_parameter("alpha", LINE_A0)
+	return m
+
+func _make_lines(n: int) -> void:
+	while _fan_lines.size() < n:
+		var mi := MeshInstance3D.new()
+		var pm := PlaneMesh.new()
+		pm.size = Vector2(LINE_W, LINE_LEN)
+		mi.mesh = pm
+		mi.material_override = _line_material()
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.top_level = true
+		mi.visible = false
+		mi.name = "TellLine%d" % _fan_lines.size()
+		add_child(mi)
+		_fan_lines.append(mi)
+
+func _show_ring_line(on: bool) -> void:
+	if _ring_line == null and on:
+		_ring_line = MeshInstance3D.new()
+		var tm := TorusMesh.new()
+		tm.inner_radius = 0.96
+		tm.outer_radius = 1.04
+		tm.rings = 48
+		tm.ring_segments = 4
+		_ring_line.mesh = tm
+		_ring_line.material_override = _line_material()
+		_ring_line.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_ring_line.top_level = true
+		_ring_line.name = "TellRing"
+		add_child(_ring_line)
+	if _ring_line:
+		_ring_line.visible = on
+		_update_tell_lines()
+
+## Lines: alpha LINE_A0 -> LINE_A1 over the tell. Fan lines start at the muzzle (phase 1: its point on the floor,
+## along the aim's floor track, 0.05 m up; phase 3: along the aim in the lane plane) and run LINE_LEN.
+func _update_tell_lines() -> void:
+	if _fan_wind >= 0.0 and not _fan_aims.is_empty():
+		var a := lerpf(LINE_A0, LINE_A1, clampf(_fan_wind / FAN_TELL, 0.0, 1.0))
+		var from := global_position + Vector3(0, 1.1, 0)
+		for i in mini(_fan_aims.size(), _fan_lines.size()):
+			var d: Vector3 = _fan_aims[i]
+			var start := from
+			var nrm := Vector3(0, 0, 1)
+			if _fan_plane == 1:
+				d = Vector3(d.x, 0.0, d.z)
+				if d.length() < 0.01:
+					d = Vector3(0, 0, 1)
+				start = Vector3(from.x, center.y + 0.05, from.z)
+				nrm = Vector3.UP
+			else:
+				d = Vector3(d.x, d.y, 0.0)
+			d = d.normalized()
+			var x := nrm.cross(d).normalized()
+			var l := _fan_lines[i]
+			l.global_transform = Transform3D(Basis(x, nrm, d), start + d * (LINE_LEN * 0.5))
+			(l.material_override as ShaderMaterial).set_shader_parameter("alpha", a)
+	if _ring_line and _ring_line.visible:
+		var ra := lerpf(LINE_A0, LINE_A1, clampf(maxf(_ring_wind, 0.0) / RING_TELL, 0.0, 1.0))
+		_ring_line.global_transform = Transform3D(Basis.from_scale(Vector3(1, 0.15, 1)), Vector3(center.x, center.y + 0.05, center.z))
+		(_ring_line.material_override as ShaderMaterial).set_shader_parameter("alpha", ra)
+
+## Test / QA read of the wind-up pose: right hand's raise above rest (deg, about the stroke axis), body pitch (deg,
+## + = forward), hands' height above the boss origin (m), page opening (deg from flat), head bow (deg).
+func wind_pose() -> Dictionary:
+	var ax := Vector3(0.3, 0, 1).normalized()
+	var rest: Vector3 = HAND_REST[1]
+	var hand := _arm_q[1] * rest
+	var a0 := rest - ax * rest.dot(ax)
+	var a1 := hand - ax * hand.dot(ax)
+	var raise := rad_to_deg(atan2(ax.dot(a0.cross(a1)), a0.dot(a1)))
+	var hy := 0.0
+	for i in 2:
+		hy += (pose_root.global_transform * ((SHOULDER[i] as Vector3) + _arm_q[i] * (HAND_REST[i] as Vector3))).y - global_position.y
+	return {"fan": _fan_wind, "ring": _ring_wind, "spiral": _sp_wind, "arm_raise_deg": raise,
+		"lean_deg": rad_to_deg(pose_root.rotation.x), "hands_y": hy * 0.5,
+		"pages_deg": absf(rad_to_deg(pages[1].rotation.y)), "head_deg": rad_to_deg(head.rotation.x)}
 
 func _fire(dir: Vector3, kind: int, speed: float, pos: Vector3) -> void:
 	GlyphShot.spawn(get_parent(), pos, dir, kind, speed, GLYPH_DMG)
@@ -670,7 +950,7 @@ func is_window_open() -> bool:
 
 ## Telegraph (1.0) beats the hit-window glow (WINDOW_TELL); otherwise no pink.
 func tell_amount() -> float:
-	if _tell > 0.0:
+	if _tell > 0.0 or _fan_wind >= 0.0 or _ring_wind >= 0.0 or _sp_wind >= 0.0:
 		return 1.0
 	return WINDOW_TELL if is_window_open() else 0.0
 
@@ -710,6 +990,8 @@ func _on_damaged(amount: float, _source: Node) -> void:
 		set_phase(3)
 
 func set_phase(p: int) -> void:
+	_drop_windups()
+	_fan_debt = 0.0
 	phase = p
 	stunned = 0.0
 	dive = 0.0
@@ -740,6 +1022,7 @@ func _exit_tree() -> void:
 var staged_death := false
 
 func _on_died() -> void:
+	_drop_windups()
 	if not staged_death:
 		super()
 		return

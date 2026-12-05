@@ -1,12 +1,14 @@
-## check-frames: 26000
+## check-frames: 54000
 ## art13 (spec 13 P1 = QA12-02 / QA11-05 / QA12-03): the Cantor fight lasts 60–120 s and every phase is seen.
 ## Two bots fight him in the real Belfry with the player's own inputs (`Player.press`, the Demo autoload's stick helpers),
 ## no cheats, no extra damage, no keep-alive:
 ## - HONEST: ember to stun, then light, light, heavy; jumps the bell rings; rolls out of telegraphed dives.
 ## - LIGHT-ONLY: the same but only the light attack.
 ## Each fight is timed from start_boss() to his death. Checks: honest 60–130 s (spec 14 P3b: was 120) with >= 3 stuns, >= 4 rings,
-## >= 3 phase-3 dive landings, each phase >= 15 s, Teo alive with >= 20 hp and never died; light-only 60–150 s;
-## no damage to Teo while the intro line is open.
+## >= 3 phase-3 dive landings, each phase >= 15 s; light-only 60–150 s; no damage to Teo while the intro line is open.
+## art19b (QA18-03, spec 19 B1): one start position was noise (a 0.2 m shift moved Teo's end hp by up to 14), so the
+## honest bot fights from three start offsets (x 0, -0.3, +0.3 m) and the MEDIAN of Teo's end hp (a death counts as 0)
+## must be >= 20; the light-only run prints its deaths and allows at most 1.
 ## (check.sh reads the "check-frames" line above: this test runs longer than the default 4000 frames.)
 extends Node
 
@@ -24,20 +26,27 @@ func frames(n: int) -> void:
 
 func _ready() -> void:
 	Save.path = "user://boss_pace_test_save.json"
-	var honest: Dictionary = await fight("honest")
-	var light: Dictionary = await fight("light")
-	_report("honest", honest)
+	var hps: Array[float] = []
+	for dx in [0.0, -0.3, 0.3]:
+		var honest: Dictionary = await fight("honest", dx)
+		var tag := "honest dx %+.1f" % dx
+		_report(tag, honest)
+		check("%s: boss dead" % tag, honest["dead"])
+		check("%s: fight lasts 60–130 s (%.1f s)" % [tag, honest["secs"]], honest["secs"] >= 60.0 and honest["secs"] <= 130.0)
+		check("%s: >= 3 stuns (%d), >= 4 rings (%d), >= 3 dive landings (%d)" % [tag, honest["stuns"], honest["rings"], honest["dives"]], honest["stuns"] >= 3 and honest["rings"] >= 4 and honest["dives"] >= 3)
+		check("%s: each phase >= 15 s (%.1f / %.1f / %.1f)" % [tag, honest["p1"], honest["p2"], honest["p3"]], honest["p1"] >= 15.0 and honest["p2"] >= 15.0 and honest["p3"] >= 15.0)
+		check("%s: the phase-2 beat played once (%d)" % [tag, honest["beats"]], honest["beats"] == 1)
+		check("%s: no damage to Teo while the intro line is open (%.0f)" % [tag, honest["intro_dmg"]], honest["intro_dmg"] == 0.0)
+		check("%s: refused hits seen ('guarded')" % tag, honest["guarded"] > 0)
+		hps.append(0.0 if honest["deaths"] > 0 else float(honest["teo_hp"]))
+	var sorted_hp := hps.duplicate()
+	sorted_hp.sort()
+	check("honest: median end hp >= 20 over 3 starts (%.0f / %.0f / %.0f, a death = 0)" % [hps[0], hps[1], hps[2]], sorted_hp[1] >= 20.0)
+	var light: Dictionary = await fight("light", 0.0)
 	_report("light-only", light)
-	check("honest: boss dead", honest["dead"])
-	check("honest: fight lasts 60–130 s (%.1f s)" % honest["secs"], honest["secs"] >= 60.0 and honest["secs"] <= 130.0)
-	check("honest: >= 3 stuns (%d), >= 4 rings (%d), >= 3 dive landings (%d)" % [honest["stuns"], honest["rings"], honest["dives"]], honest["stuns"] >= 3 and honest["rings"] >= 4 and honest["dives"] >= 3)
-	check("honest: each phase >= 15 s (%.1f / %.1f / %.1f)" % [honest["p1"], honest["p2"], honest["p3"]], honest["p1"] >= 15.0 and honest["p2"] >= 15.0 and honest["p3"] >= 15.0)
-	check("honest: Teo survives with >= 20 hp (%.0f hp, %d deaths)" % [honest["teo_hp"], honest["deaths"]], honest["deaths"] == 0 and honest["teo_hp"] >= 20.0)
-	check("honest: the phase-2 beat played once (%d)" % honest["beats"], honest["beats"] == 1)
-	check("honest: no damage to Teo while the intro line is open (%.0f)" % honest["intro_dmg"], honest["intro_dmg"] == 0.0)
-	check("honest: refused hits seen ('guarded')", honest["guarded"] > 0)
 	check("light-only: boss dead", light["dead"])
 	check("light-only: fight lasts 60–150 s (%.1f s)" % light["secs"], light["secs"] >= 60.0 and light["secs"] <= 150.0)
+	check("light-only: at most 1 death (%d)" % light["deaths"], light["deaths"] <= 1)
 	Save.delete()
 	if fails.is_empty():
 		print("PASS boss_pace_test")
@@ -48,7 +57,7 @@ func _ready() -> void:
 func _report(name: String, r: Dictionary) -> void:
 	print("BOSSPACE %s: %.1f s (phase 1 %.1f, phase 2 %.1f, phase 3 %.1f) stuns %d rings %d dives %d guarded %d | Teo %.0f hp, %d deaths, intro dmg %.0f" % [name, r["secs"], r["p1"], r["p2"], r["p3"], r["stuns"], r["rings"], r["dives"], r["guarded"], r["teo_hp"], r["deaths"], r["intro_dmg"]])
 
-func fight(mode: String) -> Dictionary:
+func fight(mode: String, dx := 0.0) -> Dictionary:
 	Save.delete()
 	Save.data = Save._fresh()
 	Save.data["flags"] = {"has_lantern": true, "intro_seen": true, "saltgrass_lit": true}
@@ -71,7 +80,7 @@ func fight(mode: String) -> Dictionary:
 		await get_tree().physics_frame
 		wq += DT
 	# walk up the stairs into the chamber: the boss wakes
-	player.global_position = Vector3(0, 1, -24)
+	player.global_position = Vector3(dx, 1, -24)
 	await frames(2)
 	var w := 0.0
 	while not bel.boss_started and w < 8.0:
