@@ -43,14 +43,19 @@ const SOUNDS := {
 	# round-15 Step Indoors body at -9 dB (music/gen/build_steps.py stone); round 15's three were one thud cut three ways
 	"step_stone": ["step_stone_1.ogg", "step_stone_2.ogg", "step_stone_3.ogg", "step_stone_4.ogg"],
 	"step_grass": ["step_grass_1.ogg", "step_grass_2.ogg", "step_grass_3.ogg", "step_grass_4.ogg"],
-	# art16b (spec 16 B4, QA15-11): wading in the flooded Belfry nave = the grass steps low-passed at 1.2 kHz, 4 dB under
-	# them (music/gen/build_steps.py wade); step_id picks them while wading()
+	# art17b (spec 17 B3.1): wading in the flooded Belfry nave = four cuts of "Water Step Splashes (Yo Frankie!)",
+	# Blender Foundation, CC BY 3.0 (music/gen/build_steps.py wade; round 16's low-passed grass steps were a muffled
+	# thud); step_id picks them while wading()
 	"step_wade": ["step_wade_1.ogg", "step_wade_2.ogg", "step_wade_3.ogg", "step_wade_4.ogg"],
 	# art16b (spec 16 B4): stage sounds, synthesised for this game (music/gen/stage_sfx.py); MAIN calls them guarded
 	# with has_sound: the area-card chime (peak -10 dBFS), the deck collapse, the Cantor's end (2.5 s, rising)
 	"area": ["area.ogg"],
 	"rumble": ["rumble.ogg"],
 	"unravel": ["unravel.ogg"],
+	# art17b (spec 17 B3.4): shot sounds, synthesised (stage_sfx.py): orb_fire once per volley (-30 LUFS momentary
+	# max, heard not loud), orb_pop when the sword cuts a shot (-22); glyph_shot.gd calls them guarded with has_sound
+	"orb_fire": ["orb_fire_1.ogg", "orb_fire_2.ogg", "orb_fire_3.ogg"],
+	"orb_pop": ["orb_pop_1.ogg", "orb_pop_2.ogg"],
 }
 ## Per-id trim in dB on top of the file's own level (files are mastered: swings -26, steps -30 (art15b), hits/hurt/
 ## flare/burn -20 LUFS short-term max; art15b hits/hurt -12 LUFS momentary max at <= -2 dBTP; art16b stone steps

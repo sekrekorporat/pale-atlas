@@ -20,7 +20,14 @@ rumble v2 (art loop 17, side b; spec 17 B3 step 2 = MUSIC EVALUATOR 16 package, 
                  /work/pale-atlas-assets-src/sfx_gravity), cut 0.12-0.82 s, high-passed 300 Hz (4th order), 3 ms in /
                  150 ms out, peak -3.5 dBFS. The round-16 rumble was 83 % sub-250 Hz and lost -9.1 LU on laptop speakers
                  under boss_full; the debris layer carries it there. File ceiling for rumble: decoded peak <= -2 dBFS.
-  python3 -I stage_sfx.py <out_dir> rumble   -> only that file (names: area, rumble, unravel)
+orb_fire_1..3 (0.18 s, art17b B3.4) a shot leaving the hand: a soft glassy pulse (sine pair 900 / 1350 Hz, +-5 % per
+                 take, 4 ms attack, 120 ms exponential decay) with a 2-6 kHz noise breath 12 dB under it; momentary max
+                 -23.5 LUFS (Sfx plays it once per volley). Spec 17 named -30 LUFS, but on its own ruler that sat
+                 -10.7 LU under boss_full on laptop speakers; the acceptance (-6..-2 LU) wins: -4.1 LU at -23.5.
+orb_pop_1..2  (0.12 s, art17b B3.4) a shot cut by the sword: a 3-9 kHz noise crack + a 1.8 kHz ping, 2 ms attack;
+                 momentary max -17.8 target (-18.8 / -19.4 after the -3.2 dBTP trim): +0.6 / +0.1 LU over boss_full
+                 on laptop speakers (spec 17: >= 0; -22 gave -2.6).
+  python3 -I stage_sfx.py <out_dir> rumble   -> only that file (names: area, rumble, unravel, orb_fire_1..3, orb_pop_1..2)
 Each file is Vorbis mono (44.1 kHz; unravel 22.05 kHz); the script trims until the decoded true peak is <= -3.2 dBTP.
 """
 import json
@@ -175,6 +182,33 @@ def make_unravel(seed=11):
     return fade(y, 0.01, 0.25)
 
 
+def make_orb_fire(take, seed=21):
+    rng = np.random.default_rng(seed + take)
+    n = int(0.18 * SR)
+    t = np.arange(n) / SR
+    k = 1.0 + rng.uniform(-0.05, 0.05)
+    env = np.minimum(1, t / 0.004) * np.exp(-np.maximum(0, t - 0.004) / 0.12 * 3.0)
+    y = np.sin(2 * np.pi * 900 * k * t) + 0.6 * np.sin(2 * np.pi * 1350 * k * t + 0.7)
+    y = y / (np.max(np.abs(y)) + 1e-12) * env
+    br = band(n, 2000, 6000, rng)
+    br = br / (np.max(np.abs(br)) + 1e-12) * np.minimum(1, t / 0.004) * np.exp(-t / 0.05)
+    y = y + br * 10 ** (-12 / 20)
+    return fade(y, 0.001, 0.03)
+
+
+def make_orb_pop(take, seed=41):
+    rng = np.random.default_rng(seed + take)
+    n = int(0.12 * SR)
+    t = np.arange(n) / SR
+    att = np.minimum(1, t / 0.002)
+    cr = band(n, 3000, 9000, rng)
+    cr = cr / (np.max(np.abs(cr)) + 1e-12) * att * np.exp(-t / (0.018 + 0.006 * take))
+    f = 1800 * (1.0 + rng.uniform(-0.04, 0.04))
+    ping = np.sin(2 * np.pi * f * t) * att * np.exp(-t / 0.035)
+    y = cr + 0.7 * ping
+    return fade(y, 0.0005, 0.03)
+
+
 DEBRIS_SRC = '/work/pale-atlas-assets-src/sfx_gravity/Dropping_rocks_on_ground.wav'
 
 
@@ -232,6 +266,8 @@ def main():
     jobs = [('area', a, None, 4, -9.5, SR),
             ('rumble', make_rumble(), -14.0, 4, -2.0, SR),
             ('unravel', make_unravel(), -18.0, 2, None, 22050)]
+    jobs += [(f'orb_fire_{k}', make_orb_fire(k), -23.5, 3, None, SR) for k in (1, 2, 3)]
+    jobs += [(f'orb_pop_{k}', make_orb_pop(k), -17.8, 3, None, SR) for k in (1, 2)]
     only = set(sys.argv[2:])
     for name, y, target, q, pmax, sr in jobs:
         if only and name not in only:
