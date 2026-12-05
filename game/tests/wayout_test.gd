@@ -227,6 +227,7 @@ func _main_run() -> void:
 	check("chapter1_done only with the card", not done_early)
 	await pframes(3)
 	check("the card comes one step outside; chapter1_done now", bel.end_card != null and Save.flag("chapter1_done"))
+	check("QA19-02: the save on the card Continues at the hub (scene %s, arrive_from %s)" % [Save.data["scene"], Save.flag("arrive_from")], String(Save.data["scene"]) == Save.HUB and Save.flag("arrive_from") == "belfry")
 	w = 0
 	while not bel._card_ready and w < 400:
 		await pframes(1)
@@ -237,7 +238,7 @@ func _main_run() -> void:
 		check("closing lines still playing finish over the card (box layer %d > card %d)" % [box.layer, bel.end_card.layer], box.layer > bel.end_card.layer)
 		await press_interact()
 		await pframes(3)
-		check("F while a line plays reads it, does not leave", str(Save.flag("arrive_from", "")) == "")
+		check("F while a line plays reads it, does not leave (Belfry still in the tree, card up; valid %s, in tree %s, card %s)" % [is_instance_valid(bel), is_instance_valid(bel) and bel.is_inside_tree(), is_instance_valid(bel) and bel.end_card != null], is_instance_valid(bel) and bel.is_inside_tree() and bel.end_card != null)
 		w = 0
 		while bel._dialogue_busy() and w < 1800:
 			await pframes(1)

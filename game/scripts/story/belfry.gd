@@ -1303,6 +1303,11 @@ func chapter_end() -> void:
 		player.clear_stage_cam(0.6)
 	_set_flag("belfry_moth_down")
 	_set_flag("chapter1_done")
+	if not _wayout_qa:
+		# QA19-02: a tab closed / reload on the card must Continue at the hub's west gate (what F does), not at the Belfry entrance with no goal
+		Save.data["flags"]["arrive_from"] = "belfry"
+		Save.data["scene"] = Save.HUB
+		Save.write()
 	end_card = CanvasLayer.new()
 	end_card.layer = 9
 	add_child(end_card)
