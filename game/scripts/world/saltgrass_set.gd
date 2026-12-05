@@ -603,9 +603,18 @@ const NEAR_STONE_R := 22.0
 const NEAR_ARENA_KEEP := 8.0
 const NEAR_STONE_KEEP := 2.5
 const PACK_CLEAR := 3.5
-## MAIN 22's field-pack centres as pushed (field_packs.gd PACKS "c", 01bd96e): copied, not read, so neither file needs
-## the other; a moved pack only means its clearing stays where the pack was (the blades never block a member's spot).
-const PACK_CLEARINGS := [Vector2(-25, 2), Vector2(20, -16), Vector2(-16, 20), Vector2(0, 42)]
+## The field-pack centres (field_packs.gd PACKS "c"): copied, not read, so neither file needs the other; a moved pack
+## only means its clearing stays where the pack was (the blades never block a member's spot).
+## art23a (spec 23 contract + ADDENDUM 1, QA22-01 / QA22-05): W1 (-25, 2) -> (-20, 0), S1 (-16, 20) -> (-9, 18); E1, S2 stay.
+## Inside a clearing no near blade and (art23a) no long tuft either: the Pale graze it short.
+const PACK_CLEARINGS := [Vector2(-20, 0), Vector2(20, -16), Vector2(-9, 18), Vector2(0, 42)]
+## art23a (ADDENDUM 1, QA22-05: E1 sat under the long grass seen from the stone): two sight lanes from the stone to the
+## W1 and E1 clearings. From SIGHT_FROM m out to the clearing, no LONG tuft (and no flower of its drift) within SIGHT_R m
+## of the segment, and the near blades there stand <= SIGHT_NEAR_H m. Nothing else about the drifts changes.
+const SIGHT_LANES := [Vector2(-20, 0), Vector2(20, -16)]
+const SIGHT_R := 1.5
+const SIGHT_FROM := 6.0
+const SIGHT_NEAR_H := 0.30
 const NEAR_DENSITY := 2.2
 const NEAR_H := Vector2(0.25, 0.45)
 const NEAR_BLADES := 12
@@ -735,14 +744,17 @@ static func cover_layout() -> Dictionary:
 	# (a) LONG_KEEP 12 m round the fighting ground (QA21-05), the flowers of those drifts with them.
 	var tf2: Array[Transform3D] = []
 	var cols2: Array[Color] = []
+	# art23a: and none in a sight lane (stone -> W1 / E1) or inside a pack clearing (post-filter: same random stream).
 	for i in tf.size():
-		if Vector2(tf[i].origin.x, tf[i].origin.z).distance_to(ARENA) >= LONG_KEEP:
+		var to := Vector2(tf[i].origin.x, tf[i].origin.z)
+		if to.distance_to(ARENA) >= LONG_KEEP and not in_sight_lane(to.x, to.y) and not in_clearing(to.x, to.y):
 			tf2.append(tf[i])
 			cols2.append(cols[i])
 	var fl2: Array[Transform3D] = []
 	var fcols2: Array[Color] = []
 	for i in fl.size():
-		if Vector2(fl[i].origin.x, fl[i].origin.z).distance_to(ARENA) >= LONG_KEEP - 0.5:
+		var fo := Vector2(fl[i].origin.x, fl[i].origin.z)
+		if fo.distance_to(ARENA) >= LONG_KEEP - 0.5 and not in_sight_lane(fo.x, fo.y) and not in_clearing(fo.x, fo.y):
 			fl2.append(fl[i])
 			fcols2.append(fcols[i])
 	# (b) the short turf under the near blades thinned (NEAR_TURF_DROP; never the fighting ground's ring), (c) the ring
@@ -764,6 +776,27 @@ static func cover_layout() -> Dictionary:
 	var nl := near_layout()
 	return {"tf": tf2, "cols": cols2, "turf": turf2, "tcols": tcols2, "ros": ros, "rcols": rcols, "fl": fl2, "fcols": fcols2,
 		"near": nl["near"], "ncols": nl["ncols"]}
+
+## art23a: true within SIGHT_R m of a sight lane (stone -> W1 / E1), from SIGHT_FROM m out from the stone to the clearing.
+static func in_sight_lane(x: float, z: float) -> bool:
+	var p := Vector2(x, z)
+	for t in SIGHT_LANES:
+		var seg: Vector2 = t - STONE_POS
+		var ln := seg.length()
+		var u := clampf((p - STONE_POS).dot(seg) / (ln * ln), 0.0, 1.0)
+		if u * ln < SIGHT_FROM:
+			continue
+		if p.distance_to(STONE_POS + seg * u) <= SIGHT_R:
+			return true
+	return false
+
+## art23a: true inside a field-pack clearing (PACK_CLEAR m round a PACK_CLEARINGS centre).
+static func in_clearing(x: float, z: float) -> bool:
+	var p := Vector2(x, z)
+	for c in PACK_CLEARINGS:
+		if p.distance_to(c) < PACK_CLEAR:
+			return true
+	return false
 
 ## art22a A1: a cheap deterministic 0..1 hash of a spot (thinning without touching any random stream).
 static func _hash2(x: float, z: float) -> float:
@@ -810,6 +843,8 @@ static func near_layout() -> Dictionary:
 			if clear or out.size() >= NEAR_MAX:
 				continue
 			var top := lerpf(NEAR_H.x, NEAR_H.y, hs)
+			if in_sight_lane(px, pz):
+				top = minf(top, SIGHT_NEAR_H) # art23a: the sight lanes stay low (<= 0.30 m)
 			var ys := top / NEAR_H.y
 			out.append(Transform3D(Basis(Vector3.UP, rot).scaled(Vector3(ws, ys, ws)), Vector3(px, height(px, pz) - 0.02, pz)))
 			var ct := cover_tint(px, pz, rng)
@@ -910,25 +945,39 @@ static func _near_chunks(root: Node3D, near: Array[Transform3D], ncols: Array[Co
 # ---------------------------------------------------------------- sky, haze, grade
 ## A high thin overcast, the sun a pale disc behind it; long soft haze so the downs fade out in layers.
 ## (prologue.gd copies this environment afterwards and drives its saturation: drained until the stone is lit.)
+## art23a A0 (spec 23 A0 + ADDENDUM 1, gaps 4.3 / 3.5 / 3.6): ONE sun for the walk hub -> Downs. Before: (-34, 38) / 0.95 /
+## ambient 0.85: the shadows vanished as you passed the gate. Now the hub's direction and colour (ThistlecombeSet
+## HUB_SUN_ROT (-50, 35)), a weaker energy than the hub's 1.9 (the open down has no walls to shade it), the hub's haze.
+## Dev only: PA_DOWNS_LIGHT="pitch,yaw,energy,ambient,sky" overrides them for a look render (empty on the web).
+const DOWNS_SUN_ROT := Vector3(-50, 35, 0)
+const DOWNS_SUN_ENERGY := 1.45
+const DOWNS_AMBIENT := 0.65
+const DOWNS_SKY_ENERGY := 1.10
+
 static func _light(scene: Node3D) -> void:
+	var l := [DOWNS_SUN_ROT.x, DOWNS_SUN_ROT.y, DOWNS_SUN_ENERGY, DOWNS_AMBIENT, DOWNS_SKY_ENERGY]
+	var ov := OS.get_environment("PA_DOWNS_LIGHT").split(",", false)
+	if ov.size() == 5:
+		for i in 5:
+			l[i] = float(ov[i])
 	var we := scene.get_node_or_null("WorldEnvironment") as WorldEnvironment
 	if we:
 		var env := Environment.new()
 		var sky_mat := PanoramaSkyMaterial.new()
 		sky_mat.panorama = WorldKit.tex("sky_overcast")
-		sky_mat.energy_multiplier = 1.3
+		sky_mat.energy_multiplier = l[4]
 		var sky := Sky.new()
 		sky.sky_material = sky_mat
 		sky.radiance_size = Sky.RADIANCE_SIZE_64
 		env.background_mode = Environment.BG_SKY
 		env.sky = sky
-		env.sky_rotation = Vector3(0, deg_to_rad(200), 0)
+		env.sky_rotation = Vector3(0, deg_to_rad(120), 0) # art23a A0: the hub's clouds (was 200)
 		env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-		env.ambient_light_energy = 0.85
+		env.ambient_light_energy = l[3]
 		env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 		env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-		env.tonemap_exposure = 0.95
-		env.tonemap_white = 6.0
+		env.tonemap_exposure = 1.0 # art23a A0: the hub's (was 0.95 / white 6.0)
+		env.tonemap_white = 5.0
 		env.glow_enabled = true
 		env.glow_intensity = 0.5
 		env.glow_strength = 0.9
@@ -936,23 +985,23 @@ static func _light(scene: Node3D) -> void:
 		env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
 		env.glow_hdr_threshold = 1.15
 		env.fog_enabled = true
-		env.fog_light_color = Color(0.69, 0.72, 0.74)
-		env.fog_density = 0.0085
-		env.fog_sky_affect = 0.45
+		env.fog_light_color = Color(0.7, 0.745, 0.79) # art23a A0: the hub's haze colour, density, sky affect
+		env.fog_density = 0.012
+		env.fog_sky_affect = 0.40
 		env.fog_height = -2.0
 		env.fog_height_density = 0.03
 		env.adjustment_enabled = true
 		env.adjustment_contrast = 1.04
-		env.adjustment_saturation = 1.0
+		env.adjustment_saturation = 0.85 # art23a A0: lit saturation 1.0 -> 0.85 (prologue's kindle targets 0.85 too: MAIN)
 		env.adjustment_brightness = 1.0
 		we.environment = env
 	var sun := scene.get_node_or_null("Sun") as DirectionalLight3D
 	if sun:
-		sun.rotation_degrees = Vector3(-34, 38, 0)
-		sun.light_color = Color(1.0, 0.95, 0.88)
-		sun.light_energy = 0.95
+		sun.rotation_degrees = Vector3(l[0], l[1], 0) # art23a A0: the hub's sun (was (-34, 38) / 0.95 / blur 2.2)
+		sun.light_color = Color(1.0, 0.935, 0.84)
+		sun.light_energy = l[2]
 		sun.shadow_enabled = true
-		sun.shadow_blur = 2.2
+		sun.shadow_blur = 2.6
 		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 		sun.directional_shadow_max_distance = 44.0
 		sun.shadow_bias = 0.06

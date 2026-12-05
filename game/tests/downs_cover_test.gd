@@ -100,6 +100,55 @@ func _ready() -> void:
 				n_pk += 1
 	check("near blade tops %.3f-%.3f m (0.25-0.45)" % [nmin, nmax], nmin >= 0.249 and nmax <= 0.451)
 	check("no near blade on a road cell (%d), within 8 m of the fighting ground (%d), within 2.5 m of the stone (%d), in a pack clearing (%d)" % [n_road, n_ar, n_st, n_pk], n_road == 0 and n_ar == 0 and n_st == 0 and n_pk == 0)
+	# art23a (ADDENDUM 1, QA22-05): the sight lanes stone -> W1 / E1 and the pack clearings hold no long tuft (or flower);
+	# near blades in a lane stand <= SIGHT_NEAR_H. Lanes measured independently of in_sight_lane() (sampled segment).
+	var lane_long := 0
+	var clear_long := 0
+	var lane_n := 0
+	var lane_hi := 0.0
+	var seg_pts: Array[Vector2] = []
+	for t in SaltgrassSet.SIGHT_LANES:
+		var tv: Vector2 = t
+		var ln := tv.distance_to(SaltgrassSet.STONE_POS)
+		var k := SaltgrassSet.SIGHT_FROM + SaltgrassSet.SIGHT_R # no round cap behind the lane's start
+		while k <= ln:
+			seg_pts.append(SaltgrassSet.STONE_POS + (tv - SaltgrassSet.STONE_POS) / ln * k)
+			k += 0.25
+	var fll: Array[Transform3D] = lay["fl"]
+	for x in gl + fll:
+		var q := Vector2(x.origin.x, x.origin.z)
+		for sp in seg_pts:
+			if q.distance_to(sp) <= SaltgrassSet.SIGHT_R - 0.15:
+				lane_long += 1
+				break
+		for c in SaltgrassSet.PACK_CLEARINGS:
+			if q.distance_to(c) < SaltgrassSet.PACK_CLEAR:
+				clear_long += 1
+	for x in nl:
+		var q := Vector2(x.origin.x, x.origin.z)
+		for sp in seg_pts:
+			if q.distance_to(sp) <= SaltgrassSet.SIGHT_R - 0.15:
+				lane_n += 1
+				lane_hi = maxf(lane_hi, x.basis.get_scale().y * SaltgrassSet.NEAR_H.y)
+				break
+	check("sight lanes stone -> W1 / E1: %d long tufts / flowers in them (0), %d near blades, tallest %.3f m (<= %.2f)" % [lane_long, lane_n, lane_hi, SaltgrassSet.SIGHT_NEAR_H], lane_long == 0 and lane_hi <= SaltgrassSet.SIGHT_NEAR_H + 0.001)
+	check("pack clearings %s: %d long tufts / flowers inside (0)" % [str(SaltgrassSet.PACK_CLEARINGS), clear_long], clear_long == 0 and SaltgrassSet.PACK_CLEARINGS[0] == Vector2(-20, 0) and SaltgrassSet.PACK_CLEARINGS[2] == Vector2(-9, 18))
+	# art23a A0: one sun for the walk hub -> Downs. Build the Downs light into a scene with a Sun + WorldEnvironment.
+	var ls := Node3D.new()
+	add_child(ls)
+	var we := WorldEnvironment.new()
+	we.name = "WorldEnvironment"
+	ls.add_child(we)
+	var sun := DirectionalLight3D.new()
+	sun.name = "Sun"
+	ls.add_child(sun)
+	SaltgrassSet._light(ls)
+	var dd := Basis.from_euler(sun.rotation_degrees * PI / 180.0) * Vector3.FORWARD
+	var hd := Basis.from_euler(ThistlecombeSet.HUB_SUN_ROT * PI / 180.0) * Vector3.FORWARD
+	var ang := rad_to_deg(dd.angle_to(hd))
+	check("Downs sun %s vs hub sun %s: %.2f deg apart (<= 6)" % [str(sun.rotation_degrees), str(ThistlecombeSet.HUB_SUN_ROT), ang], ang <= 6.0)
+	var env := we.environment
+	check("Downs light: energy %.2f (1.3-1.6), ambient %.2f (0.60-0.70), lit saturation %.2f, fog %.4f / sky affect %.2f" % [sun.light_energy, env.ambient_light_energy if env else -1.0, env.adjustment_saturation if env else -1.0, env.fog_density if env else -1.0, env.fog_sky_affect if env else -1.0], env != null and sun.light_energy >= 1.3 and sun.light_energy <= 1.6 and env.ambient_light_energy >= 0.6 and env.ambient_light_energy <= 0.7)
 	# the ground mask: dark gaps on grass only, solid dirt on the trodden line
 	var gq := SaltgrassSet.gap_shade(-8.0, 0.0, SaltgrassSet.ground_at(-8.0, 0.0))
 	var gr := SaltgrassSet.gap_shade(0.0, -3.0, SaltgrassSet.ground_at(0.0, -3.0))
