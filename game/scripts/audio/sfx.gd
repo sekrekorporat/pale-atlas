@@ -86,6 +86,8 @@ var _p := {}                    # last polled player state
 var _step_t := 0.0
 var _hooked := {}               # instance ids already connected
 var _last_tick := -1.0          # _clock of the last hit_pale (real hit or guard tick)
+var _last_hit_real := -1.0      # art19b B2.1: _clock of the last REAL hit sound (one blow = one hit sound)
+const HIT_GAP := 0.04           # a second enemy damaged by the same blow (< 0.04 s later) stays silent
 
 
 func _ready() -> void:
@@ -213,6 +215,9 @@ func _hook_enemy(e: Enemy) -> void:
 func _on_enemy_damaged(amount: float, _source: Node) -> void:
 	# a big blow (heavy, light 3, ember) lands lower and a little louder
 	_last_tick = _clock
+	if _last_hit_real >= 0.0 and _clock - _last_hit_real < HIT_GAP:
+		return # MEVAL 18 §5.1: the blow already sounds; two enemies hit at once stacked to +6 dB
+	_last_hit_real = _clock
 	play("hit_pale", 0.9 if amount >= 20.0 else 1.0, 1.5 if amount >= 20.0 else 0.0)
 
 

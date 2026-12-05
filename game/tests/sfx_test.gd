@@ -8,6 +8,7 @@
 ##   6. the real game (main.tscn, arena off): light / heavy / dodge / magic / a hit on an enemy / a hit on Teo / an enemy
 ##      burning away / running on the floor each ask for their sound, only by listening (no game script calls Sfx);
 ##      footsteps never come closer than STEP_MIN_GAP and not while standing still.
+##   (art19b B2.1) two enemies damaged by one blow (same frame) -> ONE hit_pale; a second blow 0.1 s later -> one more
 ## Ids whose files did not ship get a stand-in stream for part 3 and 6, so the wiring is tested either way.
 extends Node
 
@@ -215,6 +216,32 @@ func run() -> void:
 		await wait(0.05)
 		check(heard.has("hurt_teo"), "hit on Teo -> hurt_teo (%s)" % [heard])
 	await wait(1.5)
+	# art19b B2.1 (MEVAL 18 §5.1): one blow that damages two enemies in the same frame = ONE hit sound; a second blow
+	# 0.1 s later sounds again
+	var pair: Array[Enemy] = []
+	for k in 2:
+		var ek: Enemy = ChalkHare.new()
+		ek.max_hp = 100.0
+		main.add_child(ek)
+		ek.global_position = player.global_position + Vector3(-6, 0.2, 2.0 * k)
+		ek.set_physics_process(false)
+		pair.append(ek)
+	await wait(0.3)
+	heard.clear()
+	var rq0: int = sfx.requests
+	pair[0].health.hurt(10.0, player)
+	pair[1].health.hurt(10.0, player)
+	await wait(0.05)
+	check(heard.count("hit_pale") == 1 and sfx.requests == rq0 + 1,
+		"two enemies damaged in the same frame -> one hit_pale (%d hit, requests +%d)" % [heard.count("hit_pale"), sfx.requests - rq0])
+	await wait(0.05)
+	pair[0].health.hurt(10.0, player)
+	await wait(0.05)
+	check(heard.count("hit_pale") == 2 and sfx.requests == rq0 + 2,
+		"a second blow 0.1 s later -> its own hit_pale (%d hits, requests +%d)" % [heard.count("hit_pale"), sfx.requests - rq0])
+	for ek in pair:
+		ek.queue_free()
+	await wait(0.3)
 	# footsteps: none standing still, then a run
 	heard.clear()
 	await wait(1.0)
