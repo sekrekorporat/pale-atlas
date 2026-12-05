@@ -200,6 +200,13 @@ Still open: by-eye tuning on a real GPU (SwiftShader runs ~2 fps). Skeletal anim
         target on a HUD layer (CombatMarks), lock brackets + enemy mini HP bar (ring gone), hit-stop by weight, bar
         flash + lost chunk, tip-band blade trail (fan gone), lock camera keeps the target beside Teo (P1h); hurt
         lengths (P2a), landing vars + dip (P2b); QA17-03 / QA17-05 (P3). [ ] P2c turn plant, P4b web hit hold.
+  - [x] (art20) Thistlecombe by day (iter_20): sun with a direction (−50, 35) 1.9, shadow 1.0, ambient 0.50, sky
+        1.05 (`HUB_*` in thistlecombe_set.gd, hub ruler 6 of 6); village tree + bench (shade you can stand in), stands
+        3 + 4, goods on every stand, a cloth strip at 3.25 m; five townsfolk at work (Hobb, Sefa on the bench, Ilse
+        the washer, Dunn, Garrow the gate watcher; tinted copies of the four models, one bark each, Garrow's line once
+        on the first Belfry arrival; `tests/hub_people_test`). Belfry: shaft step light, brace off the doorway, south
+        door daylight; minimap solved numerals grey; Continue from the chapter card = the hub (QA19-02).
+        [ ] the Cantor ring ink frame (look_cantor) unverified; per-view people budget in the west view (+68 % dc).
   - [x] (art12a) Title at dusk (`TitleBackdrop`: dusk sun/sky/haze, flame core in glass + glow, embers, muted Downs
         grass, far hills, tree clear of the lantern, heavier wordmark; credits in a rolling box, hover focuses: QA11-08/09).
   - [x] (art12b) First AI ambience: Downs + hub beds, bell + shimmer stingers (Stable Audio Open Small, CPU; autoload

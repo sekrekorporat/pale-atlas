@@ -1,5 +1,23 @@
 # PALE ATLAS — handoff (newest session on top)
 
+## Session art20 — ART loop iteration 20 (MAIN BUILDER, Opus, 5 Dec 19:51–~21:45; side 20a, no side b)
+Brief: `/work/pale-atlas-ops/loop/iter_20/spec.md` (LEAD 19). Report: `iter_20/dev.md` ("Calls I made", budget).
+Theme "Thistlecombe by day".
+- **Hub light** (thistlecombe_set.gd): `HUB_SUN_ROT` (−50, 35), `HUB_SUN_ENERGY` 1.9, `HUB_AMBIENT` 0.50,
+  `HUB_SKY_ENERGY` 1.05, sun colour (1.0, 0.935, 0.84), shadow opacity 1.0, ONE orthogonal shadow map to 44 m.
+  Dev only: env `PA_HUB_LIGHT="pitch,yaw,energy,ambient,sky"`; `dev/look_world.gd` renders several settings in one
+  run with `LOOK_VARIANTS="A:p,y,e,a,s;B:..."` (frames in `<out>/<name>/`). Ruler: `iter_20/visual/hub_measure.py`.
+- **Townsfolk** (`Thistlecombe.FOLK`, story/thistlecombe.gd): Hobb (stand 1 keeper), Sefa (sits on the tree bench,
+  `"turn": false`), Ilse (washer: `Interact` replayed, `"repeat"`), Dunn (stand 3 keeper), Garrow (gate watcher;
+  `GATE_LINE` once on the first Belfry arrival, flag `garrow_hello`). Group "townsfolk" (NOT "npcs"). `Npc.CAST`
+  entries take `"tint": {material name: sRGB albedo}` (cached duplicates, `Npc._tints`). Test: `tests/hub_people_test`.
+- **Set**: tree commontree_1 (−6.5, 0, −3.5); bench `TREE_BENCH` (−5.43, 0, −2.21) yaw 200 (body `SitBenchBody`);
+  `STANDS` 1–4 with goods; `WorldKit.washing_line(..., top, colors)` (cloth strip at x 12, top 3.25).
+- **Belfry**: `STEP_LIGHT_*` spot on the shaft step (fades with the door), `DOOR_DAY_LIGHT_*` at the south door, the
+  shaft brace at x 8.8. Minimap: solved numerals `SOLVED` grey. chapter_end: card Continue → hub (QA19-02).
+- **Tools**: shot_web.py wayout route = card + hub only, `SHOT_LIMIT` 150 there (env `QA19_SHOT_LIMIT`).
+- Deploy + web numbers: `iter_20/shots/numbers_main20.txt` (`iter_20/main_work/deploy20.sh`).
+
 ## Session art18 — ART loop iteration 18 (MAIN BUILDER, Opus, 5 Dec 13:43–~15:43; THROUGHPUT v3 with sides 18a/18b)
 Brief: `/work/pale-atlas-ops/loop/iter_18/spec.md` (LEAD 17) + addenda 1–3. Report: `iter_18/dev.md` ("Calls I made").
 Theme "a hit you can read".
