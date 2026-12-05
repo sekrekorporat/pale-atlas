@@ -36,6 +36,18 @@ const TELL_COLOR := Color(1.0, 0.42, 0.55)
 ## (Teo within the wake radius) or a hit lands on it. While dormant it is in group "pale_waiting", NOT "enemies", so
 ## nothing treats it as a fight yet (music combat layer, HUD fight lock, lock-on, rest prompt, minimap dots).
 var dormant := false
+## art23 P1.3 (spec 23): a waiting Pale's paper is lifted (pale_chalk "lift": brighter than white before the tonemap)
+## so it reads against the lit grass at 20-27 m; back to 1.0 when it wakes. Dev only: PA_CHALK_LIFT for a look render.
+const DORMANT_LIFT := 1.0
+
+static func dormant_lift() -> float:
+	var e := OS.get_environment("PA_CHALK_LIFT")
+	return float(e) if e != "" else DORMANT_LIFT
+
+func _set_lift(v: float) -> void:
+	for m in _mats:
+		if (m as ShaderMaterial).shader == CHALK_SHADER:
+			m.set_shader_parameter("lift", v)
 
 func _ready() -> void:
 	add_to_group("pale_waiting" if dormant else "enemies")
@@ -56,6 +68,8 @@ func _ready() -> void:
 	add_child(hurtbox)
 	hurtbox.setup(health, 2, shape, cs.position)
 	hurtbox.hit_taken.connect(_on_hit)
+	if dormant:
+		_set_lift(dormant_lift())
 
 func _shape_height(s: Shape3D) -> float:
 	if s is CapsuleShape3D:
@@ -187,6 +201,7 @@ func wake() -> bool:
 	if not dormant or health == null or health.is_dead():
 		return false
 	dormant = false
+	_set_lift(1.0)
 	if is_in_group("pale_waiting"):
 		remove_from_group("pale_waiting")
 	add_to_group("enemies")

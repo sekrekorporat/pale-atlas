@@ -9,6 +9,7 @@ uniform vec3 ink : source_color = vec3(0.10, 0.09, 0.12);
 uniform vec3 tell_color : source_color = vec3(1.0, 0.42, 0.55);
 uniform vec3 ember : source_color = vec3(1.0, 0.42, 0.1);
 uniform float tell = 0.0;
+uniform float lift = 1.0; // art23 P1.3: a waiting Pale's paper (not its ink) brighter than white, for the far read
 uniform float flash = 0.0;
 uniform float dissolve = 0.0;
 uniform float hatch = 1.0;
@@ -88,6 +89,7 @@ void fragment() {
 	if (hem_shade > 0.0) {
 		col *= 1.0 - hem_shade * (1.0 - smoothstep(hem_bottom, hem_top, opos.y));
 	}
+	col = mix(col, col * lift, 1.0 - inkv);
 	float pulse = 0.6 + 0.4 * sin(TIME * 24.0);
 	col = mix(col, tell_color * mix(1.1 + pulse, 0.75 + 0.4 * pulse, inkv), clamp(tell, 0.0, 1.0) * (0.34 + 0.66 * inkv));
 	col = mix(col, vec3(1.9, 1.85, 1.7), clamp(flash, 0.0, 1.0));
