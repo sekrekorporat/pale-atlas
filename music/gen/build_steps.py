@@ -332,6 +332,15 @@ LAND_TAKES = {  # id -> [(take A, take B), ...] (shipped step files)
 }
 LAND_OVER_STEP = 4.0   # dB over the surface's step momentary max (median of its step files)
 LAND_TP = -3.0         # dBTP ceiling
+# art20a (spec 20 A1 step 1 = MUSIC EVALUATOR 19 package): the grass landing read soft (less low end than a plain grass
+# step; MEVAL 19 sound.md). Grass only: a low body under take A = the round-15 "Step Indoors" body cuts already under the
+# stone steps (STONE_BODY files, Gravity Sound, CC BY 4.0), low-passed at LAND_BODY_LP Hz, LAND_BODY_DB under take A,
+# starting with it; and the 0.8 varispeed layer down to LAND_SLOW_DB (its 1.25x-longer heel slowed the attack).
+LAND_BODY = {'land_grass': [SRC + '/body15_step_stone_1.ogg', SRC + '/body15_step_stone_3.ogg']}
+LAND_BODY_DB = float(os.environ.get('LAND_BODY_DB', '-8'))
+LAND_BODY_LP = float(os.environ.get('LAND_BODY_LP', '400'))
+LAND_BODY_OFS = float(os.environ.get('LAND_BODY_OFS', '0'))   # s after take A's start
+LAND_SLOW_DB = {'land_grass': float(os.environ.get('LAND_SLOW_DB', '-9'))}
 
 
 def _dec(path, sr):
@@ -364,8 +373,17 @@ def build_land(sfx_dir, out_dir=None):
             b = _dec(os.path.join(sfx_dir, tb + '.ogg'), LAND_SR)
             slow = signal.resample_poly(a, 5, 4)  # varispeed 0.8: 1.25x longer, pitch down by the same ratio
             d = int(0.022 * LAND_SR)
-            y = np.zeros(max(len(a), d + len(b), len(slow)))
-            y[:len(slow)] += slow * 10 ** (-6 / 20)
+            body = None
+            if lid in LAND_BODY:
+                bs, ba = signal.butter(4, LAND_BODY_LP / (LAND_SR / 2), 'low')
+                body = signal.lfilter(bs, ba, _dec(LAND_BODY[lid][n - 1], LAND_SR))
+                # level relative to take A: body peak sits LAND_BODY_DB under take A's peak
+                body *= np.max(np.abs(a)) / (np.max(np.abs(body)) + 1e-12) * 10 ** (LAND_BODY_DB / 20)
+            bo = int(LAND_BODY_OFS * LAND_SR)
+            y = np.zeros(max(len(a), d + len(b), len(slow), bo + (len(body) if body is not None else 0)))
+            y[:len(slow)] += slow * 10 ** (LAND_SLOW_DB.get(lid, -6.0) / 20)
+            if body is not None:
+                y[bo:bo + len(body)] += body
             y[:len(a)] += a
             y[d:d + len(b)] += b * 10 ** (-3 / 20)
             k = np.nonzero(np.abs(y) > np.max(np.abs(y)) * 10 ** (-40 / 20))[0]
@@ -384,7 +402,7 @@ def build_land(sfx_dir, out_dir=None):
                 g += target - m
                 if tp > LAND_TP:
                     ceil -= tp - LAND_TP + 0.1
-            print(json.dumps({'id': f'{lid}_{n}', 'takes': [ta, tb, ta + '@0.8'], 'step_mom_max': round(step_m, 1),
+            print(json.dumps({'id': f'{lid}_{n}', 'takes': [ta, tb, ta + '@0.8'] + ([os.path.basename(LAND_BODY[lid][n - 1])] if lid in LAND_BODY else []), 'step_mom_max': round(step_m, 1),
                               'target': round(target, 1), 'mom_max': round(float(_mom_kw(z)), 1),
                               'over_step_db': round(float(_mom_kw(z)) - step_m, 1), 'limiter_gr_db': round(gr, 1),
                               'tp_dbtp': round(float(_tp(z)), 2), 's': round(len(z) / LAND_SR, 3),

@@ -52,10 +52,12 @@
   - "Walking on grass (Gravity Sound).wav", https://commons.wikimedia.org/wiki/File:Walking_on_grass_(Gravity_Sound).wav — three single steps cut,
     high-passed and levelled: `step_grass_2/3/4.ogg`. (Round 16 also low-passed them into the wading steps; since round 17 the
     wading steps come from the Yo Frankie! recording below.) Round 19: those steps (and the SAO `step_grass_1.ogg`) layered
-    into the landings `land_grass_1/2.ogg` (`music/gen/build_steps.py land`: take A + take B 22 ms later + take A at varispeed 0.8).
+    into the landings `land_grass_1/2.ogg` (`music/gen/build_steps.py land`: take A + take B 22 ms later + take A at varispeed 0.8;
+    since round 20 with a low body from "Step Indoors" below and the varispeed layer at -9 dB).
   - "Step Indoors (Gravity Sound).mp3", https://commons.wikimedia.org/wiki/File:Step_Indoors_(Gravity_Sound).mp3 — cut three ways, high-passed,
     high shelf +4…+9 dB at 2 kHz, levelled (round 15); since round 16 the body layer under the stone steps
-    (`step_stone_1..4.ogg`, at -9 / -10 dB under the "Walking in sandals" click).
+    (`step_stone_1..4.ogg`, at -9 / -10 dB under the "Walking in sandals" click). Round 20: two of those body cuts, low-passed
+    at 400 Hz, -8 dB under take A, are the low body of the grass landings `land_grass_1/2.ogg` (`build_steps.py land`).
   - "Walking in sandals (Gravity Sound).wav", https://commons.wikimedia.org/wiki/File:Walking_in_sandals_(Gravity_Sound).wav —
     four single steps cut, high-passed, limited, layered over the Step Indoors body: `step_stone_1/2/3/4.ogg` (round 16).
     Round 19: the stone steps (this click + the Step Indoors body) layered into the landings `land_stone_1/2.ogg` (`build_steps.py land`).
