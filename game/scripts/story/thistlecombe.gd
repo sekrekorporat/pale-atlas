@@ -29,6 +29,20 @@ const PEOPLE := {
 	"Children": [["Pip", Vector3(0, 0, 0), 80.0], ["Wren", Vector3(1.0, 0, 0.15), -95.0]],
 }
 
+## art20 P2 (spec 20 "Thistlecombe by day"): townsfolk, each with ONE job and one bark line. Not in group "npcs"
+## (that is the quest cast: minimap dots, slice count); they are in npcs/people/tags so F-talk and name tags work.
+## [cast name, position, facing in degrees (0 = +Z, south), name tag height]. The walker was cut (spec cut order).
+const FOLK := {
+	"Hobb": ["Hobb", Vector3(11.76, 0, 5.92), -155.0, 2.0],      # keeper behind stand 1, arms folded, head to Teo
+	"Sefa": ["Sefa", Vector3(-5.46, 0, -2.3), 20.0, 1.45],        # sitter on the bench under the village tree
+	"Ilse": ["Ilse", Vector3(7.6, 0, 13.4), -155.0, 1.95],        # washer at the south washing line
+	"Dunn": ["Dunn", Vector3(-13.8, 0, 5.93), -170.0, 2.05],      # second keeper, behind stand 3, facing the west road
+	"Garrow": ["Garrow", Vector3(-19.5, 0, 2.4), -90.0, 2.1],     # gate watcher by the west gate, facing the road
+}
+## The gate watcher's own line when Teo comes back from the Belfry (once, Save flag "garrow_hello").
+const GATE_LINE := ["Garrow", "Back through the gate, then. The road missed your boots."]
+var gate_lines := 0
+
 ## Lines are ours (STORY.md voice): Mirela dry and rude, gentle only with paper; Oona tired and kind; kids playful.
 const TALK := {
 	"Mirela": [
@@ -59,6 +73,12 @@ const TALK := {
 	"Children_again": [
 		["Pip", "Wren's blank again. She's rubbish at this game."],
 	],
+	# art20 P2: townsfolk barks (one line each, said every time)
+	"Hobb": [["Hobb", "Onions, string, candle ends. Nothing worth carrying over a hill."]],
+	"Sefa": [["Sefa", "Sit if you like. The tree doesn't charge, and neither do I."]],
+	"Ilse": [["Ilse", "If it rains on these sheets, I'm blaming that tower."]],
+	"Dunn": [["Dunn", "Rope by the arm, oil by the cup. Mind the barrel, it bites."]],
+	"Garrow": [["Garrow", "I watch the road. The road mostly watches back."]],
 	# art19 P1h (spec 19): after the Belfry
 	"Oona_again_done": [
 		["Oona", "The tower's been quiet since you came back through the gate. First night I've heard the frogs over it."],
@@ -144,6 +164,8 @@ func _ready() -> void:
 	_build_world()
 	for n in NPCS:
 		_make_npc(n, NPCS[n]["pos"], NPCS[n]["color"])
+	for n in FOLK:
+		_make_folk(n)
 	_build_ui()
 	await get_tree().process_frame
 	player = get_tree().get_first_node_in_group("player") as Player
@@ -159,6 +181,10 @@ func _ready() -> void:
 		Save.set_flag("arrive_from", "")
 		if Arena._qa_flag("wayout"):
 			print("QA wayout: hub")
+		if not Save.flag("garrow_hello") and people.has("Garrow"):
+			Save.set_flag("garrow_hello")
+			gate_lines += 1
+			DialogueBox.say(get_tree(), [GATE_LINE])
 	_area_card("Thistlecombe")
 
 # ---------- world ----------
@@ -212,6 +238,27 @@ func _make_npc(npc_name: String, pos: Vector3, c: Color) -> void:
 	n.add_child(tag)
 	tags[npc_name] = tag
 	npcs[npc_name] = n
+
+## art20 P2: one townsperson at their job (see FOLK).
+func _make_folk(folk_name: String) -> void:
+	var e: Array = FOLK[folk_name]
+	if not Npc.has(e[0]):
+		return
+	var n := Node3D.new()
+	n.name = folk_name
+	n.position = e[1]
+	n.add_to_group("townsfolk")
+	n.set_meta("npc", folk_name)
+	add_child(n)
+	var h := Npc.create(e[0])
+	n.add_child(h)
+	h.place(Vector3.ZERO, deg_to_rad(e[2]))
+	var built: Array[Npc] = [h]
+	people[folk_name] = built
+	var tag := NameTag.make(folk_name, e[3])
+	n.add_child(tag)
+	tags[folk_name] = tag
+	npcs[folk_name] = n
 
 # ---------- UI ----------
 func _build_ui() -> void:

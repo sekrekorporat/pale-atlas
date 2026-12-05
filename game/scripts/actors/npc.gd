@@ -18,6 +18,27 @@ const CAST := {
 		"proportions": CHILD, "iris": [Color(0.3, 0.24, 0.1), 0.098], "radius": 0.2, "idle_speed": 1.25},
 	"Wren": {"model": "res://assets/characters/wren/wren.gltf", "scale": 0.67, "idle": "Idle", "talk": "Idle_No",
 		"proportions": CHILD, "iris": [Color(0.2, 0.11, 0.05), 0.098], "radius": 0.2},
+	# art20 P2 (spec 20): Thistlecombe's townsfolk. Recolours of the four shipped models (0 new bytes): "tint" =
+	# {material name: albedo} on duplicates of the model's own materials; other height and build; each does ONE job.
+	# "repeat" = seconds of rest between plays of a one-shot clip; "turn": false = the body never turns (sitting).
+	"Hobb": {"model": "res://assets/characters/pip/pip.gltf", "scale": 1.0, "idle": "Idle_FoldArms", "talk": "Idle_Talking",
+		"tint": {"pip_tunic": Color(0.16, 0.2, 0.14), "pip_hair": Color(0.42, 0.4, 0.37), "pip_breeches": Color(0.12, 0.1, 0.08), "pip_brows": Color(0.36, 0.34, 0.31)},
+		"proportions": {"Head": 0.97, "clavicle_l": 1.06, "clavicle_r": 1.06},
+		"iris": [Color(0.24, 0.2, 0.14), 0.084], "radius": 0.3},
+	"Sefa": {"model": "res://assets/characters/oona/oona.gltf", "scale": 0.9, "idle": "Sitting_Idle", "talk": "Sitting_Talking",
+		"tint": {"oona_dress": Color(0.2, 0.13, 0.17), "oona_skirt": Color(0.2, 0.13, 0.17), "oona_apron": Color(0.66, 0.64, 0.58), "oona_sash": Color(0.4, 0.33, 0.24), "oona_hair": Color(0.62, 0.6, 0.57), "oona_brows": Color(0.5, 0.48, 0.45)},
+		"iris": [Color(0.22, 0.25, 0.28), 0.084], "radius": 0.3, "turn": false},
+	"Ilse": {"model": "res://assets/characters/wren/wren.gltf", "scale": 0.95, "idle": "Interact", "talk": "Idle_Talking",
+		"tint": {"wren_dress": Color(0.24, 0.29, 0.36), "wren_skirt": Color(0.24, 0.29, 0.36), "wren_hair": Color(0.38, 0.2, 0.09)},
+		"iris": [Color(0.18, 0.24, 0.2), 0.086], "radius": 0.28, "idle_speed": 0.5, "repeat": 2.0},
+	"Dunn": {"model": "res://assets/characters/mirela/mirela.gltf", "scale": 1.0, "idle": "Idle", "talk": "Idle_Talking",
+		"tint": {"mirela_coat": Color(0.13, 0.16, 0.2), "mirela_coatskirt": Color(0.13, 0.16, 0.2), "mirela_shawl": Color(0.44, 0.36, 0.24), "mirela_hair": Color(0.13, 0.09, 0.06), "mirela_brows": Color(0.1, 0.07, 0.05)},
+		"proportions": {"clavicle_l": 1.04, "clavicle_r": 1.04},
+		"iris": [Color(0.3, 0.2, 0.1), 0.086], "radius": 0.3},
+	"Garrow": {"model": "res://assets/characters/pip/pip.gltf", "scale": 1.02, "idle": "Idle", "talk": "Idle_Talking",
+		"tint": {"pip_tunic": Color(0.3, 0.27, 0.23), "pip_hair": Color(0.07, 0.06, 0.05), "pip_breeches": Color(0.22, 0.2, 0.17), "pip_brows": Color(0.06, 0.05, 0.04)},
+		"proportions": {"Head": 0.96, "clavicle_l": 1.08, "clavicle_r": 1.08},
+		"iris": [Color(0.2, 0.14, 0.08), 0.082], "radius": 0.3},
 }
 const TURN_SPEED := 5.0
 ## Teo closer than this gets a look; closer than FACE_RANGE while this NPC's conversation runs gets the whole body.
@@ -49,6 +70,8 @@ func _build() -> void:
 	var c: Dictionary = CAST[who]
 	human = Humanoid.create(c["model"], c["scale"])
 	human.set_proportions(c.get("proportions", {}))
+	if c.has("tint"):
+		_tint(c["tint"])
 	if human.face and c.has("iris"):
 		human.face.set_iris(c["iris"][0], c["iris"][1])
 	add_child(human)
@@ -73,6 +96,32 @@ func _build() -> void:
 	for p in c.get("props", []):
 		call("_prop_" + p)
 	add_to_group("humans")
+
+## art20 P2: recolour by material name on duplicates (the shipped person keeps their own materials).
+func _tint(t: Dictionary) -> void:
+	for mi: MeshInstance3D in human.model.find_children("*", "MeshInstance3D", true, false):
+		if mi.mesh == null:
+			continue
+		for s in mi.mesh.get_surface_count():
+			var m := mi.get_surface_override_material(s)
+			if m == null:
+				m = mi.mesh.surface_get_material(s)
+			if m is BaseMaterial3D and t.has(m.resource_name):
+				var key := "%s/%s/%s" % [CAST[who]["model"], m.resource_name, t[m.resource_name]]
+				if not _tints.has(key):
+					var d := (m as BaseMaterial3D).duplicate() as BaseMaterial3D
+					d.albedo_color = t[m.resource_name]
+					_tints[key] = d
+				mi.set_surface_override_material(s, _tints[key])
+				tinted += 1
+
+## Tinted copies, shared and kept for the whole run (a copy freed with its scene while the renderer still had the
+## instance queued printed "material is null" in headless runs).
+static var _tints := {}
+## Surfaces recoloured by _tint (tests read it).
+var tinted := 0
+## art20 P2: a one-shot job clip ("repeat") rests this long between plays.
+var _rest := 0.0
 
 ## Standing height in metres (top of the head, hair not counted).
 func height() -> float:
@@ -139,7 +188,15 @@ func _process(delta: float) -> void:
 			pl.set_talk_focus(self)
 		elif not _in_conversation and pl.talk_focus == self:
 			pl.set_talk_focus(null)
-	if _in_conversation and _player:
+	var c: Dictionary = CAST[who]
+	if c.has("repeat") and not talking and not human.anim.is_playing():
+		_rest += delta
+		if _rest >= float(c["repeat"]):
+			_rest = 0.0
+			human.play(c["idle"], 0.2, c.get("idle_speed", 1.0), 0.0, true)
+	if not c.get("turn", true):
+		pass # seated: the head looks, the body stays on the bench
+	elif _in_conversation and _player:
 		face(_player.global_position)
 	elif near > LOOK_RANGE:
 		want_yaw = home_yaw

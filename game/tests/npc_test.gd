@@ -53,7 +53,7 @@ func _ready() -> void:
 	var player := hub_scene.get_node("Player") as Player
 	await _wait(3)
 	var humans := get_tree().get_nodes_in_group("humans")
-	check("4 humans in the hub (Mirela, Oona, Pip, Wren)", humans.size() == 4)
+	check("4 cast + the townsfolk in the hub (art20 P2)", humans.size() == 4 + hub.FOLK.size())
 	for spot in hub.npcs:
 		check("no greybox body under %s" % spot, not _has_greybox(hub.npcs[spot]))
 		check("%s spot has people" % spot, (hub.people[spot] as Array).size() >= 1)
