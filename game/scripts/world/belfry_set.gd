@@ -74,7 +74,7 @@ const NAVE_GLINT_LO := 0.89
 ## art17a A3: the nave's tile floor (world_surface tile_* uniforms; look_toproom frames)
 const TILE_M := 2.0
 const TILE_FLAT := 0.85
-const TILE_JOINT := 0.55
+const TILE_JOINT := 0.8 # art18a A2d: 0.55 -> 0.8, the ruler counts the joints (7 +- 1; round 17: 2)
 const TILE_JW := 0.04
 const TILE_VAR := 0.07
 
@@ -645,6 +645,8 @@ static func boss_light(belfry: Node3D) -> void:
 		var q := Basis.looking_at(dir, Vector3.UP).get_rotation_quaternion()
 		tw.tween_property(sun, "quaternion", q, 1.5)
 		tw.tween_property(sun, "light_energy", 0.75, 1.5)
+		if r16: # art18a A1: set-piece shadows soften with the stage light (Teo's and the Cantor's stay)
+			tw.tween_property(sun, "shadow_opacity", DECK_SHADOW, 1.5)
 
 ## art10 (brief boss_notes 3): a lit horizon band round the bell chamber: an open cylinder (r 180 m, or 0.8 x the camera's
 ## far plane if that is smaller), rings at y -10 / +8 / +45 with alpha 0.55 / 0.50 / 0, colour #c4ccd2, unshaded, no fog,
@@ -786,9 +788,47 @@ const SEA_R1 := 900.0        # outer rim (feathered from 0.62 x)
 const ROOFS := [[-58.0, 96.0, "roof", 9.0], [-31.0, 150.0, "spire", 4.5], [2.0, 205.0, "roof", 16.0],
 		[14.0, 128.0, "roof", 11.0], [24.0, 176.0, "spire", 5.0], [58.0, 112.0, "roof", 10.0], [84.0, 84.0, "roof", 7.0]]
 
+# art18a (spec 18 PARALLEL A1, deck_notes.png -> deck_target.png): ONE round pool of light on the bell deck at fight
+# time. The deck floor (belfry.gd's 22 x 1 x 20 box under the chamber) gets its OWN copy of surface("deck") (the cached
+# one is shared by every flat stone box in the Belfry, QA 17 (d)) with world_surface's round pool: x DECK_POOL_HI inside
+# DECK_R_IN of the seal's centre, falling to x DECK_POOL_LO from DECK_R_OUT on. Static vars, not consts, so
+# dev/look_stage_deck.gd can try variants in one render (deck_pool_apply); the game never changes them.
+static var DECK_POOL_HI := 1.40
+static var DECK_POOL_LO := 0.68
+static var DECK_R_IN := 3.5
+static var DECK_R_OUT := 8.0
+## The fight sun's shadow strength (Light3D.shadow_opacity) once the Cantor wakes: the long shadows of bells and
+## piers stop cutting the fight floor into stripes (darkest 5 % in the pool >= 0.36); Teo's and the Cantor's own stay.
+static var DECK_SHADOW := 0.45 # look_stage_deck 14:25: darkest 5 % in the pool 0.405 at 1.0 -> 0.446 at 0.45 (Compatibility honours it)
+static var deck_floor_mat: ShaderMaterial = null
+
+static func _deck_pool(chamber: Node3D, c: Vector3) -> void:
+	for n in chamber.get_children():
+		var b := n as CSGBox3D
+		if b == null or not b.size.is_equal_approx(Vector3(22, 1, 20)):
+			continue
+		var m := (b.material as ShaderMaterial).duplicate() as ShaderMaterial
+		m.set_meta("deck_c", Vector2(c.x, c.z))
+		b.material = m
+		deck_floor_mat = m
+		deck_pool_apply()
+		return
+
+## (Re)send the deck pool's values (also used by dev/look_stage_deck.gd after changing a DECK_* static).
+static func deck_pool_apply() -> void:
+	var m := deck_floor_mat
+	if m == null or not is_instance_valid(m):
+		return
+	var cc: Vector2 = m.get_meta("deck_c", Vector2(0, -33))
+	m.set_shader_parameter("pool_k", 1.0)
+	m.set_shader_parameter("pool_c", Vector4(cc.x, cc.y, DECK_R_IN, DECK_R_OUT))
+	m.set_shader_parameter("pool_hi", DECK_POOL_HI)
+	m.set_shader_parameter("pool_lo", DECK_POOL_LO)
+
 static func _stage(chamber: Node3D, deck: Node3D, c: Vector3) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1616
+	_deck_pool(chamber, c)
 	_staff_rings(deck, c)
 	_ropes(deck, c, rng)
 	_parapet_candles(deck, c, rng)

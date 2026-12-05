@@ -4,29 +4,39 @@ extends Node3D
 ## drained, no enemies, HUD hidden (the TopVignette layer stays: it is part of the look). Measure each frame with
 ## python3 /work/pale-atlas-ops/loop/iter_17/visual/top_room_measure.py <png> --focus-z <z>.
 ## Also tr_entrance.png = the entrance orbit view (must still read as old stone) and tr_perf.json (draw calls, tris).
-## Run: tools/assets/look.sh <out_dir> toproom
+## Run: tools/assets/look.sh <out_dir> toproom (three foci, HUD frames, tuning variants) | toproom2 (art18a A2f:
+## drained room, vestry, entrance, threshold variants), so one try fits 240 s.
 var out_dir := "/tmp"
+var kind := "toproom" # art18a A2f: "toproom" = the three foci (+ HUD frames, variants), "toproom2" = drained, vestry, entrance, thresholds
 var cam: Camera3D
 var scene: Node
 var bel: Node
 var perf := {}
-const FOCI := {"south": Vector3(0, 0.9, -1.35), "mid": Vector3(0, 0.9, -5.0), "north": Vector3(0, 0.9, -14.0), "vestry": Vector3(8.0, 0.9, -9.0)}
-## every key of the first entry must be a TopRoom tuning static; later entries change some of them
+var _hud := false
+## art18a: the three foci of spec 18 A2 (z -1.35 / -9 / -17); "mid5" = round 17's middle view for comparison
+const FOCI := {"south": Vector3(0, 0.9, -1.35), "mid": Vector3(0, 0.9, -9.0), "north": Vector3(0, 0.9, -17.0), "mid5": Vector3(0, 0.9, -5.0), "vestry": Vector3(8.0, 0.9, -9.0)}
+## every key of the first entry must be a TopRoom tuning static; later entries change some of them ("views" default ["south"])
 const VARIANTS := [
-	{"name": "base", "SUN_TOP": 0.2, "POOL_HI": 1.8, "POOL_LO": 0.45, "FRAME_TONE": Color(0.165, 0.165, 0.175), "WATERLINE_TOP": 0.07, "THRESHOLD_A": 0.16, "THRESHOLD_N": 0.16},
-	{"name": "sun20hi18", "SUN_TOP": 0.2, "POOL_HI": 1.8},
-	{"name": "sun25hi17", "SUN_TOP": 0.25, "POOL_HI": 1.7},
-	{"name": "lo38", "POOL_LO": 0.38},
-	{"name": "tone15", "FRAME_TONE": Color(0.15, 0.15, 0.16)},
-	{"name": "wl12", "WATERLINE_TOP": 0.12},
-	{"name": "thr30", "THRESHOLD_A": 0.3, "THRESHOLD_N": 0.75, "views": ["south", "north"]},
-	{"name": "thr40", "THRESHOLD_A": 0.4, "THRESHOLD_N": 0.9, "views": ["south", "north"]},
+	{"name": "base", "SUN_TOP": 0.2, "POOL_HI": 1.8, "POOL_LO": 0.55, "FRAME_TONE": Color(0.185, 0.185, 0.195), "WATERLINE_TOP": 0.07, "THRESHOLD_A": 0.40, "THRESHOLD_N": 0.50},
+	{"name": "tone175", "FRAME_TONE": Color(0.175, 0.175, 0.185)},
+	{"name": "tone20", "FRAME_TONE": Color(0.2, 0.2, 0.21)},
+	{"name": "lo50", "POOL_LO": 0.50},
+	{"name": "lo62", "POOL_LO": 0.62},
 ]
-const TEO := {"south": Vector3(0.0, 0.05, -1.35), "mid": Vector3(1.0, 0.05, -5.0), "north": Vector3(-2.0, 0.05, -14.0), "vestry": Vector3(11.0, 0.05, -8.0)}
+const VARIANTS2 := [
+	{"name": "base", "POOL_HI": 1.8, "POOL_LO": 0.55, "THRESHOLD_A": 0.40, "THRESHOLD_N": 0.50, "views": ["south", "north"]},
+	{"name": "hi22", "POOL_HI": 2.2, "THRESHOLD_N": 0.58, "views": ["south", "mid", "north"]},
+	{"name": "hi25", "POOL_HI": 2.5, "THRESHOLD_N": 0.58, "views": ["south", "mid", "north"]},
+	{"name": "hi22lo70", "POOL_HI": 2.2, "POOL_LO": 0.70, "THRESHOLD_N": 0.62, "views": ["south", "north"]},
+]
+const TEO := {"south": Vector3(0.0, 0.05, -1.35), "mid": Vector3(1.0, 0.05, -9.0), "north": Vector3(-2.0, 0.05, -17.0), "mid5": Vector3(1.0, 0.05, -5.0), "vestry": Vector3(11.0, 0.05, -8.0)}
 
 func _ready() -> void:
-	for a in OS.get_cmdline_user_args():
-		out_dir = a
+	var args := OS.get_cmdline_user_args()
+	if args.size() >= 1:
+		out_dir = args[0]
+	if args.size() >= 2:
+		kind = args[1]
 	cam = Camera3D.new()
 	cam.fov = 65
 	cam.far = 4000.0
@@ -39,6 +49,17 @@ func _ready() -> void:
 	bel.set("travel_enabled", false)
 	add_child(scene)
 	await _wait(8)
+	if kind == "toproom2":
+		await _part2()
+	else:
+		await _part1()
+	var f := FileAccess.open(out_dir + "/tr_perf.json", FileAccess.WRITE)
+	f.store_string(JSON.stringify(perf, "  "))
+	f.close()
+	get_viewport().get_texture().get_image().save_png(out_dir + "/tr_end.png") # look.sh's "done" marker
+	get_tree().quit()
+
+func _part1() -> void:
 	_vignette(0.0)
 	TopRoom.forced = 0.0 # first the room OFF from the same camera: today's look + draw calls without TopRoom
 	_place(TEO["mid"])
@@ -47,30 +68,19 @@ func _ready() -> void:
 	TopRoom.forced = 1.0 # the room look, whatever camera zone MAIN's build puts Teo in
 	_vignette(1.0)
 	await _wait(4)
-	for v in ["mid", "south", "north", "vestry"]:
+	for v in ["south", "mid", "north"]:
 		await _view("flood", v)
-	# tuning variants on the middle view (tr_var_<name>.png): each is the default plus the listed changes
-	var room := bel.get_node_or_null("TopRoom")
-	var trs: Script = load("res://scripts/world/top_room.gd") # Script.get/set reach the tuning statics
-	var base := {}
-	for key in VARIANTS[0].keys():
-		if key != "name" and key != "views":
-			base[key] = trs.get(key)
-	for vr in VARIANTS:
-		for key in base.keys():
-			trs.set(key, vr.get(key, base[key]))
-		if room:
-			room.call("retune")
-		for vw in vr.get("views", ["mid"]):
-			_place(TEO[vw])
-			await _wait(8)
-			var fo: Vector3 = FOCI[vw]
-			await _shot("var_" + String(vr["name"]) + ("" if vw == "mid" else "_" + vw), fo + Vector3(0, 8.5, 1.5), fo)
-	for key in base.keys():
-		trs.set(key, base[key])
-	if room:
-		room.call("retune")
-	# entrance orbit (the old stone must still read from here): Teo just inside the south door, room off
+	_hud = true # the same frames with the HUD (the ruler's HUD lines need it)
+	for v in ["south", "mid", "north"]:
+		await _view("hud", v)
+	_hud = false
+	await _variants(VARIANTS)
+
+func _part2() -> void:
+	TopRoom.forced = 1.0
+	_vignette(1.0)
+	await _wait(10)
+	await _variants(VARIANTS2)
 	TopRoom.forced = 0.0
 	_vignette(0.0)
 	_place(Vector3(0, 0.05, 0.8))
@@ -80,13 +90,31 @@ func _ready() -> void:
 	_vignette(1.0)
 	bel.call("_drain", true)
 	await _wait(10)
-	for v in ["mid", "north", "vestry"]:
+	for v in ["south", "mid", "north", "vestry"]:
 		await _view("drained", v)
-	var f := FileAccess.open(out_dir + "/tr_perf.json", FileAccess.WRITE)
-	f.store_string(JSON.stringify(perf, "  "))
-	f.close()
-	get_viewport().get_texture().get_image().save_png(out_dir + "/tr_end.png")
-	get_tree().quit()
+
+## tuning variants (tr_var_<name>_<view>.png): each is the first entry plus the listed changes
+func _variants(list: Array) -> void:
+	var room := bel.get_node_or_null("TopRoom")
+	var trs: Script = load("res://scripts/world/top_room.gd") # Script.get/set reach the tuning statics
+	var base := {}
+	for key in list[0].keys():
+		if key != "name" and key != "views":
+			base[key] = trs.get(key)
+	for vr in list:
+		for key in base.keys():
+			trs.set(key, vr.get(key, base[key]))
+		if room:
+			room.call("retune")
+		for vw in vr.get("views", ["south"]):
+			_place(TEO[vw])
+			await _wait(8)
+			var fo: Vector3 = FOCI[vw]
+			await _shot("var_%s_%s" % [vr["name"], vw], fo + Vector3(0, 8.5, 1.5), fo)
+	for key in base.keys():
+		trs.set(key, base[key])
+	if room:
+		room.call("retune")
 
 ## The TOP vignette follows the player's camera zone; pin it with the room so every frame is deterministic.
 func _vignette(f: float) -> void:
@@ -115,8 +143,8 @@ func _view(tag: String, v: String) -> void:
 func _shot(name: String, pos: Vector3, look: Vector3) -> void:
 	cam.global_position = pos
 	cam.look_at(look, Vector3(0, 0, -1) if absf(pos.z - look.z) < 3.0 else Vector3.UP)
-	for cl in scene.find_children("*", "CanvasLayer", true, false): # no HUD over the crops; the vignette stays
-		(cl as CanvasLayer).visible = cl is TopVignette
+	for cl in scene.find_children("*", "CanvasLayer", true, false): # no HUD over the crops (unless _hud); the vignette stays
+		(cl as CanvasLayer).visible = _hud or cl is TopVignette
 	await _wait(4)
 	get_viewport().get_texture().get_image().save_png("%s/tr_%s.png" % [out_dir, name])
 	var room := bel.get_node_or_null("TopRoom")

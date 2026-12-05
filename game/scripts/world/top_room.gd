@@ -13,7 +13,7 @@ extends Node3D
 ## Real game: replicant_full/GUIDE.md §7 @ 0:46:30-0:51:00, automata_full/GUIDE.md §1 @ 0:13:30.
 
 const FADE := 0.6
-static var FRAME_TONE := Color(0.165, 0.165, 0.175) # looks 11:40/11:46: 0.16 + EDGE 0.45 -> margins 0.107; 0.19 + EDGE 0.25 -> 0.151 but the floor's edge step fell to +0.047
+static var FRAME_TONE := Color(0.185, 0.185, 0.195) # art18a A2b: +0.02 (web frame 0.111 -> want 0.12-0.14). Before: looks 11:40/11:46: 0.16 + EDGE 0.45 -> margins 0.107; 0.19 + EDGE 0.25 -> 0.151 but the floor's edge step fell to +0.047
 ## A2 (tuned on look_toproom frames, see iter_17/side_a.md). Static vars, not consts, so dev/look_toproom.gd can try
 ## variants in one render; the game never changes them.
 static var SUN_TOP := 0.2 # look 12:10 (no top_fill since MAIN P1): 0.35 + gain 1.5 -> centre 0.474; 0.2 + gain 1.8 -> PASS (tr_var_sun20hi18)
@@ -22,7 +22,7 @@ const POOL_LIGHTS := [Vector3(0, 6.0, -3.0), Vector3(0, 6.0, -9.0), Vector3(0, 6
 static var POOL_ENERGY := 1.6
 const POOL_RANGE := 9.0
 const POOL_COLOR := Color(1.0, 0.94, 0.84)
-static var POOL_LO := 0.45
+static var POOL_LO := 0.55 # art18a A2b: 0.45 -> 0.55, the floor at the walls steps >= +0.06 over the frame
 static var POOL_HI := 1.8 # painted gain on the centre line (look 12:10 with sun 0.2, tr_var_sun20hi18; 1.5 at sun 0.35 gave 0.474 once MAIN dropped top_fill)
 static var POOL_HI_DRY := 1.0 # the stone's own gain over POOL_HI (look 11:46 at 1.8: drained centre 0.564, flooded - drained +0.056)
 const POOL_WZ := 1.5 # the end walls darken only their last 1.5 m: the pool runs down the hall
@@ -30,8 +30,8 @@ static var FOLLOW_ENERGY := 1.2
 const FOLLOW_UP := 2.6 # over Teo's origin: lights his head and shoulders (what the top camera sees), not only the floor
 const FOLLOW_RANGE := 4.5
 ## A3 calm water at k = 1 (round 16: glint 0.42 / lo 0.89, chop 0.45)
-static var THRESHOLD_A := 0.16 # the south door threshold's alpha at k = 1 (look 11:46: ~0 over the floor inside it: the end walls' pool falloff)
-static var THRESHOLD_N := 0.16 # the north gate's (look 11:46: -0.30 under the floor inside it)
+static var THRESHOLD_A := 0.40 # art18a A2c: lit slab, median 0.42-0.60 and >= floor beside + 0.12. Round 17: 0.16 # the south door threshold's alpha at k = 1 (look 11:46: ~0 over the floor inside it: the end walls' pool falloff)
+static var THRESHOLD_N := 0.50 # art18a A2c (round 17: 0.16) # the north gate's (look 11:46: -0.30 under the floor inside it)
 static var WATERLINE_TOP := 0.07 # the pale waterline's alpha in TOP (0.3 outside): it drew > 0.32 in the frame band (look 11:46)
 static var WATER_GLINT_TOP := 0.12
 static var WATER_CHOP_TOP := 0.2
@@ -68,6 +68,10 @@ var _amb_set := -1.0
 var _applied := -1.0
 var _wl_base := -1.0
 var _floor_mat: ShaderMaterial
+## art18a A2a: what stops casting while the room is in TOP (walls, piers, wall tops in Masonry, the faded south wall)
+## -> its own cast_shadow setting, handed back when the room ends. Teo, enemies, braziers and the altar keep theirs.
+var _shadow_off := {}
+var _shadows_cut := false
 
 static var _frame_shader: Shader = preload("res://shaders/top_frame.gdshader")
 static var _mark_shader: Shader = preload("res://shaders/top_mark.gdshader")
@@ -88,6 +92,7 @@ func setup(b: Node3D, outside: Array[Node3D]) -> void:
 	solid_mat.set_shader_parameter("tone", Vector3(FRAME_TONE.r, FRAME_TONE.g, FRAME_TONE.b))
 	_floor_mat = BelfrySet.surface("floor") as ShaderMaterial
 	_collect_walls()
+	_collect_shadow_off()
 	mask = _mesh("OutsideMask", _mask_mesh(), frame_mat)
 	apron = _mesh("SouthApron", _quad(APRON[0], APRON[1], APRON[2], APRON[3], APRON_Y), frame_mat)
 	for t in THRESHOLDS:
@@ -137,6 +142,23 @@ func _collect_walls() -> void:
 		for c in set_root.get_children():
 			if c is MeshInstance3D and (c.name == &"Masonry" or String(c.name).begins_with("NavePier")):
 				walls.append(c)
+
+func _collect_shadow_off() -> void:
+	for w in walls:
+		_shadow_off[w] = w.cast_shadow
+	for c in belfry.get_children():
+		var b := c as CSGBox3D
+		if b != null and String(b.name).begins_with("SouthWall"):
+			_shadow_off[b] = b.cast_shadow
+
+## A2a: shadows of the hidden walls off from half way into the blend, back at the same point on the way out.
+func _cut_shadows(on: bool) -> void:
+	if on == _shadows_cut:
+		return
+	_shadows_cut = on
+	for g in _shadow_off.keys():
+		if is_instance_valid(g):
+			(g as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if on else _shadow_off[g]
 
 func _mesh(n: String, m: Mesh, mat: Material) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
@@ -244,6 +266,7 @@ func _apply(v: float) -> void:
 		return
 	_applied = v
 	var on := v > 0.001
+	_cut_shadows(v >= 0.5)
 	frame_mat.set_shader_parameter("k", v)
 	frame_mat.set_shader_parameter("tone", Vector3(FRAME_TONE.r, FRAME_TONE.g, FRAME_TONE.b))
 	solid_mat.set_shader_parameter("tone", Vector3(FRAME_TONE.r, FRAME_TONE.g, FRAME_TONE.b))

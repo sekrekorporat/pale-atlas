@@ -74,6 +74,22 @@ func _ready() -> void:
 	check("in TOP: shadowless pool lights on (%d)" % lit, lit == TopRoom.POOL_LIGHTS.size())
 	check("in TOP: the pool lights belong to the room, not Teo", room.pools[0].global_position.distance_to(TopRoom.POOL_LIGHTS[0]) < 0.01)
 	check("in TOP: a small light on Teo", room.follow.visible and room.follow.global_position.distance_to(player.global_position + Vector3(0, TopRoom.FOLLOW_UP, 0)) < 0.2)
+	# art18a A2a: hidden walls cast no shadow in TOP (round 17: the south wall and the wall tops darkened the south third)
+	var sw := bel.find_child("SouthWallW", false, false) as GeometryInstance3D
+	var cut := 0
+	for w in room.walls:
+		if w.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+			cut += 1
+	check("in TOP: walls, piers and Masonry cast no shadow (%d/%d)" % [cut, walls], cut == walls)
+	check("in TOP: the faded south wall casts no shadow", sw != null and sw.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+	var altar := bel.find_child("Altar", true, false) as GeometryInstance3D
+	check("in TOP: the altar keeps its shadow", altar != null and altar.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_ON)
+	# art18a A1: the bell deck has its own copy of the deck material with a round pool; the shared one stays plain
+	var dm := BelfrySet.deck_floor_mat
+	var shared := BelfrySet.surface("deck") as ShaderMaterial
+	var pc: Vector4 = dm.get_shader_parameter("pool_c") if dm else Vector4.ZERO
+	check("deck: own material with a round pool (r %.1f-%.1f, hi %.2f)" % [pc.z, pc.w, float(dm.get_shader_parameter("pool_hi")) if dm else 0.0], dm != null and dm != shared and float(dm.get_shader_parameter("pool_k")) >= 0.999 and is_equal_approx(pc.z, BelfrySet.DECK_R_IN))
+	check("deck: the shared deck material lights nothing (pool_k %.2f)" % float(shared.get_shader_parameter("pool_k") if shared.get_shader_parameter("pool_k") != null else 0.0), shared.get_shader_parameter("pool_k") == null or float(shared.get_shader_parameter("pool_k")) == 0.0)
 	var fm := BelfrySet.surface("floor") as ShaderMaterial
 	check("in TOP: painted pool on the floor (pool_k %.2f) and 2 m tiles" % float(fm.get_shader_parameter("pool_k")), float(fm.get_shader_parameter("pool_k")) >= 0.999 and is_equal_approx(float(fm.get_shader_parameter("tile_m")), 2.0))
 	var wm := (bel.water as MeshInstance3D).material_override as ShaderMaterial
@@ -100,6 +116,11 @@ func _ready() -> void:
 	check("back outside: k = 0 (%.2f)" % room.k, room.k == 0.0)
 	check("back outside: overlays off, mask hidden, outside shown", _overlays(room) == 0 and not room.mask.visible and outside.visible)
 	check("back outside: sun %.3f and ambient %.3f restored" % [sun.light_energy, env.ambient_light_energy], absf(sun.light_energy - sun0) < 0.0005 and absf(env.ambient_light_energy - amb0) < 0.0005)
+	var back := 0
+	for w in room.walls:
+		if w.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+			back += 1
+	check("back outside: wall shadows handed back (%d/%d, south wall %d)" % [back, walls, sw.cast_shadow if sw else -1], back >= walls - 1 and sw != null and sw.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
 	check("back outside: water glint back to round 16 (%.2f)" % float(wm.get_shader_parameter("glint")), is_equal_approx(float(wm.get_shader_parameter("glint")), BelfrySet.NAVE_GLINT))
 	_end()
 

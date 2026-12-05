@@ -32,6 +32,9 @@ uniform float pool_lo = 0.5;     // albedo factor at a wall
 uniform float pool_w = 4.5;      // metres from the wall to full light
 uniform float pool_wz = 4.5;     // the same at the end walls (north / south: the pool runs down the hall)
 uniform float pool_hi = 1.0;     // albedo factor on the lit centre line (today: 1 = no gain)
+// art18a (spec 18 A1): a ROUND pool instead of the rectangles: cx, cz, r_in, r_out (pool_hi inside r_in, pool_lo
+// from r_out on). r_in < 0 = off (the nave's rectangles above). Used by the bell deck's own copy of "deck".
+uniform vec4 pool_c = vec4(0.0, 0.0, -1.0, 0.0);
 #ifdef CAM_FADE
 // art12 (spec 12 P2): only the CamFade copy of this material is built with CAM_FADE (scripts/world/cam_fade.gd).
 // A 4x4 Bayer screen-door: `cam_fade` of the pixels are dropped, so what stands behind shows through. It stays in the
@@ -119,7 +122,10 @@ void fragment() {
 		col *= 1.0 - tile_joint * (1.0 - smoothstep(tile_jw * 0.5 - fw, tile_jw * 0.5 + fw, dj));
 		flat_n = tile_flat;
 	}
-	if (pool_k > 0.0) {
+	if (pool_k > 0.0 && pool_c.z >= 0.0) {
+		float fr = mix(pool_hi, pool_lo, smoothstep(pool_c.z, pool_c.w, distance(wpos.xz, pool_c.xy)));
+		col *= mix(1.0, fr, pool_k);
+	} else if (pool_k > 0.0) {
 		float ez = pool_w / max(pool_wz, 0.01); // end-wall distances scaled so they reach full light at pool_wz
 		float da = min(min(wpos.x - pool_a.x, pool_a.z - wpos.x), min(wpos.z - pool_a.y, pool_a.w - wpos.z) * ez);
 		float db = min(min(wpos.x - pool_b.x, pool_b.z - wpos.x), min(wpos.z - pool_b.y, pool_b.w - wpos.z) * ez);
