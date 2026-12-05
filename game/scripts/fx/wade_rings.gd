@@ -24,6 +24,7 @@ const R16_A0 := 0.8
 const R16_THICK := 0.085
 const STAND_EVERY := 1.6
 const STAND_LIFE := 1.6
+const WET_FILM := 0.14
 
 ## The water plane (its global y is the surface; below `dry_y` the flood is drained) and the wet rect on XZ.
 var water: Node3D
@@ -34,6 +35,7 @@ var _rings: Array[MeshInstance3D] = []
 var _age: PackedFloat32Array = []
 var _life: PackedFloat32Array = []
 var _shin: MeshInstance3D
+var _wet: Node3D
 static var _shin_shader: Shader
 var _next := 0
 var _prev := {} # instance id -> [last position, time since last ring]
@@ -73,6 +75,7 @@ void fragment() {
 		_life.append(LIFE)
 	if BelfrySet.r16:
 		_make_shin()
+		_make_wet()
 
 func water_up() -> bool:
 	return water != null and is_instance_valid(water) and water.is_inside_tree() and water.global_position.y > dry_y
@@ -103,6 +106,8 @@ func _process(delta: float) -> void:
 		var m := _rings[i].material_override as ShaderMaterial
 		m.set_shader_parameter("alpha", (R16_A0 if r16 else A0) * (1.0 - t * t if r16 else 1.0 - t))
 		m.set_shader_parameter("thick", clampf((R16_THICK if r16 else THICK) / r, 0.02, 0.3))
+	if _wet:
+		_wet.visible = not water_up()
 	if not water_up():
 		_prev.clear()
 		if _shin:
@@ -187,3 +192,28 @@ void fragment() {
 	_shin.top_level = true
 	_shin.visible = false
 	add_child(_shin)
+
+## art16a A2 acceptance (flooded vs drained open crop >= 0.06 apart while the flood stays 0.40-0.48): once drained,
+## the flagstones stay wet a while: a dark film (x ~0.88) on the nave + vestry floor, shown only while the water is
+## down. No glints, no waterline: those go with the water.
+func _make_wet() -> void:
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = Color(0.03, 0.04, 0.05, WET_FILM)
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	m.disable_fog = true
+	_wet = Node3D.new()
+	_wet.name = "WetFloor"
+	_wet.top_level = true
+	_wet.visible = false
+	add_child(_wet)
+	for q in [[Vector3(0, 0.012, -9), Vector2(16, 22)], [Vector3(11, 0.012, -9), Vector2(6, 6)]]:
+		var pm := PlaneMesh.new()
+		pm.size = q[1]
+		var mi := MeshInstance3D.new()
+		mi.mesh = pm
+		mi.material_override = m
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.position = q[0]
+		_wet.add_child(mi)

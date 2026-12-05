@@ -59,8 +59,8 @@ const NAVE_CHOP := 0.45
 const NAVE_CLARITY := 0.18
 const NAVE_SCUM := 0.15
 ## art16a A2.2: the glint net's strength and ridge threshold (tuned on the native TOP look frame, dev/look_stage.gd).
-const NAVE_GLINT := 0.28
-const NAVE_GLINT_LO := 0.93
+const NAVE_GLINT := 0.42 # look 09:59: 0.6 / lo 0.9 = a white web (5.3 % px above +0.16); 10:10: 0.28 / 0.93 = no glint px; between
+const NAVE_GLINT_LO := 0.89
 
 static func bronze() -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
