@@ -17,6 +17,12 @@ const MASK_PX := Vector2i(224, 192)
 ## The windmill on the down north of the village (its sails turn).
 const MILL_POS := Vector3(14.0, 0, -64.0)
 const BATCH_CELL := 32.0
+# art20 P1: the hub's daylight (spec 20 start values, tuned on look renders against loop/iter_20/visual/hub_measure.py).
+# Dev only: PA_HUB_LIGHT="pitch,yaw,energy,ambient,sky" overrides them for a look render (empty on the web).
+const HUB_SUN_ROT := Vector3(-50, 35, 0)
+const HUB_SUN_ENERGY := 1.9
+const HUB_AMBIENT := 0.55
+const HUB_SKY_ENERGY := 1.05
 
 ## piece, position, extra yaw (deg; 0 = door towards the well), size, style
 const HOUSES := [
@@ -220,8 +226,21 @@ static func _props(root: Node3D) -> void:
 	# Eval 07 SHOULD 1: the box alone (shrunk to 0.85) let Teo stand with his capsule on the ring, blade through the
 	# roof. The stone ring is 0.79 m round WELL_RING; this keeps his body a blade's width off it from every side.
 	WorldKit.round_collider(root, Vector3(WELL_RING.x, 0, WELL_RING.y), WELL_KEEP_OUT, 3.0, "WellRingBody")
-	WorldKit.spawn(root, "marketstand_1", Vector3(11.0, 0, 5.0), -65.0, 2.6, {"roof": "cloth", "cloth": Color(0.6, 0.27, 0.2)})
-	WorldKit.spawn(root, "marketstand_2", Vector3(-8.8, 0, -8.2), 47.0, 2.6, {"roof": "cloth", "cloth": Color(0.3, 0.38, 0.5)})
+	# art20 P3 (spec 20): four stands with goods. Stands 1 and 3 have a keeper BEHIND the counter, so they only collide
+	# on the counter (the box of the whole stand had the keeper inside it); stands 2 and 4 keep the whole box.
+	for st in STANDS:
+		var keeper: bool = st[5]
+		WorldKit.spawn(root, st[0], st[1], st[2], 2.6, {"roof": "cloth", "cloth": st[3], "collide": not keeper})
+		if keeper:
+			_counter_collider(root, st[1], st[2], 2.6)
+		_goods(root, st[0], st[1], st[2], 2.6, st[4])
+	# art20 P3: the village tree that gives the square its shade, with a bench in it (the sitter's place).
+	WorldKit.tree(root, "commontree_1", VILLAGE_TREE, 40.0, 4.4, Color(0.74, 0.65, 0.56))
+	var bench := WorldKit.spawn(root, "bench_1", TREE_BENCH, TREE_BENCH_YAW, 3.0, {})
+	if bench:
+		var bb := root.get_node_or_null(String(bench.name) + "Body")
+		if bb:
+			bb.name = "SitBenchBody" # the sitter sits inside this box (hub_people_test skips it for her)
 	WorldKit.spawn(root, "cart", Vector3(-11.0, 0, 7.0), 70.0, 3.0, {})
 	WorldKit.spawn(root, "bench_1", Vector3(9.8, 0, -5.6), -62.0, 3.0, {})
 	for b in [Vector3(9.6, 0, -10.6), Vector3(10.4, 0, -10.0), Vector3(12.9, 0, 2.6), Vector3(-10.9, 0, -6.2), Vector3(-1.8, 0, 14.2)]:
@@ -248,6 +267,62 @@ static func _props(root: Node3D) -> void:
 		x -= 2.37
 	for r in [[Vector3(-13.5, 0, -4.6), 1.6], [Vector3(16.5, 0, -6.5), 1.2], [Vector3(6.5, 0, 26.0), 2.2], [Vector3(-24.0, 0, -22.0), 2.6], [Vector3(33.0, 0, 3.0), 2.0], [Vector3(-20.0, 0, 24.0), 1.8]]:
 		WorldKit.spawn(root, "rock_moss_2" if int(r[0].x) % 2 == 0 else "rock_1", r[0], r[0].z * 31.0, r[1], {})
+
+## art20 P3: [piece, position, yaw, cloth, goods seed, has a keeper]. Stand 3 sits 1.2 m south of the spec's spot so it
+## clears the west road's fence (z 2.8); stand 1 and 2 are the old ones.
+const STANDS := [
+	["marketstand_1", Vector3(11.0, 0, 5.0), -65.0, Color(0.6, 0.27, 0.2), 1, true],
+	["marketstand_2", Vector3(-8.8, 0, -8.2), 47.0, Color(0.3, 0.38, 0.5), 2, false],
+	["marketstand_1", Vector3(-14.0, 0, 4.8), 100.0, Color(0.72, 0.6, 0.3), 3, true],
+	["marketstand_2", Vector3(5.5, 0, 6.8), 200.0, Color(0.42, 0.5, 0.36), 4, false],
+]
+const VILLAGE_TREE := Vector3(-6.5, 0, -3.5)
+## spec 20 said (-5.2, 0, -1.6) yaw 150: that bench lay across the Mirela -> west road walk line (world_test leg 1
+## blocked at 0.64). Turned along the walk (yaw 200, the sitter faces the square) and 0.65 m north, still under the tree.
+const TREE_BENCH := Vector3(-5.43, 0, -2.21)
+const TREE_BENCH_YAW := 200.0
+## Counter top of each stand in kit units (x 2.6 = metres), measured from the meshes' flat faces (art20):
+## marketstand_1: y 0.26, x -0.23..0.23, z -0.60..0.59 (the counter's body x -0.26..0.30);
+## marketstand_2: y 0.26, x -0.08..0.13, z -0.57..0.57.
+const COUNTER := {"marketstand_1": [0.26, 0.0, 0.42], "marketstand_2": [0.26, 0.025, 0.08]}
+
+## Box over the counter only (kit units x -0.26..0.30, full depth, up to the counter top) so the keeper can stand
+## behind it.
+static func _counter_collider(root: Node3D, pos: Vector3, yaw: float, size: float) -> void:
+	var body := StaticBody3D.new()
+	body.name = "CounterBody"
+	body.collision_layer = Layers.bit(Layers.WORLD)
+	var cs := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(0.56, 0.27, 1.2) * size
+	cs.shape = shape
+	body.add_child(cs)
+	root.add_child(body, true)
+	var b := Basis(Vector3.UP, deg_to_rad(yaw))
+	body.position = pos + b * (Vector3(0.02, 0.135, 0.0) * size)
+	body.rotation.y = deg_to_rad(yaw)
+
+## art20 P3.2: goods from the kit we ship: three on the counter (no collider) + two on the ground at the stand's
+## ends (with colliders). Sizes are 0.45-0.7 of the pieces' usual ground size.
+static func _goods(root: Node3D, piece: String, pos: Vector3, yaw: float, size: float, seed: int) -> void:
+	var c: Array = COUNTER[piece]
+	var top: float = float(c[0]) * size + 0.005
+	var cx: float = float(c[1]) * size
+	var half: float = float(c[2]) * size # how far a counter good may sit off the middle across the counter
+	var b := Basis(Vector3.UP, deg_to_rad(yaw))
+	var kinds := [["crate", 2.1], ["bags", 2.0], ["barrel", 1.8], ["hay", 2.5], ["crate", 2.4]]
+	var zs := [-0.95, -0.05, 0.85]
+	for i in 3:
+		var k: Array = kinds[(seed + i) % kinds.size()]
+		var off := Vector3(cx + half * 0.3 * sin(float(seed * 3 + i)), top, zs[i])
+		WorldKit.spawn(root, k[0], pos + b * off, yaw + float(seed * 41 + i * 67), k[1], {"collide": false})
+	if seed == 1:
+		return # stand 1 already has its pile on the ground (3 crates, a barrel, bags: see _props)
+	var ground := [["barrel", 3.0], ["crate", 3.6], ["hay", 4.2], ["bags", 3.0]]
+	for i in 2:
+		var k: Array = ground[(seed + i) % ground.size()]
+		var off := Vector3(0.1 - 0.2 * float(i), 0, (1.95 if i == 0 else -1.95))
+		WorldKit.spawn(root, k[0], pos + b * off, yaw + float(seed * 29 + i * 53), k[1], {})
 
 static func _free_spot(p: Vector3, margin: float) -> bool:
 	if p.x < -8.0 and absf(p.z) < 6.5:
@@ -403,12 +478,17 @@ static func _light(root: Node3D) -> void:
 	var scene := root.get_parent()
 	if scene == null:
 		return
+	var l := [HUB_SUN_ROT.x, HUB_SUN_ROT.y, HUB_SUN_ENERGY, HUB_AMBIENT, HUB_SKY_ENERGY]
+	var ov := OS.get_environment("PA_HUB_LIGHT").split(",", false)
+	if ov.size() == 5:
+		for i in 5:
+			l[i] = float(ov[i])
 	var we := scene.get_node_or_null("WorldEnvironment") as WorldEnvironment
 	if we:
 		var env := Environment.new()
 		var sky_mat := PanoramaSkyMaterial.new()
 		sky_mat.panorama = WorldKit.tex("sky_overcast")
-		sky_mat.energy_multiplier = 1.12
+		sky_mat.energy_multiplier = l[4]
 		var sky := Sky.new()
 		sky.sky_material = sky_mat
 		sky.radiance_size = Sky.RADIANCE_SIZE_64
@@ -416,7 +496,7 @@ static func _light(root: Node3D) -> void:
 		env.sky = sky
 		env.sky_rotation = Vector3(0, deg_to_rad(120), 0)
 		env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-		env.ambient_light_energy = 1.0
+		env.ambient_light_energy = l[3]
 		env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 		env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 		env.tonemap_exposure = 1.0
@@ -445,11 +525,14 @@ static func _light(root: Node3D) -> void:
 		we.environment = env
 	var sun := scene.get_node_or_null("Sun") as DirectionalLight3D
 	if sun:
-		sun.rotation_degrees = Vector3(-37, 12, 0)
+		# art20 P1 (spec 20, gap 3.2): Thistlecombe BY DAY. Both real hubs are first seen by day with a HIGH sun and
+		# hard shade you can stand in (lit / shade ~3). Before: (-37, 12) / 1.02 / opacity 0.8 / ambient 1.0 / sky 1.12
+		# = one tone over the square (lit / shade 1.66). The colour, blur, fog and grade stay Parvez's ("washed").
+		sun.rotation_degrees = Vector3(l[0], l[1], 0)
 		sun.light_color = Color(1.0, 0.95, 0.88)
-		sun.light_energy = 1.02
+		sun.light_energy = l[2]
 		sun.shadow_enabled = true
-		sun.shadow_opacity = 0.8
+		sun.shadow_opacity = 1.0
 		sun.shadow_blur = 3.0
 		# One shadow map over the square instead of two splits: every caster is drawn once less per frame, and
 		# with the softer blur the difference does not show.
