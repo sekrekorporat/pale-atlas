@@ -37,7 +37,12 @@ GRAPH = r"""(() => {
   AudioNode.prototype.disconnect = function (d) { try { const a = id(this); if (d instanceof AudioNode) { const b = id(d); out.set(a, out.get(a).filter(x => x !== b)); } else if (d === undefined || typeof d === 'number') out.set(a, []); } catch (e) {} return od.apply(this, arguments); };
   const srcs = [];
   const os = AudioBufferSourceNode.prototype.start;
-  AudioBufferSourceNode.prototype.start = function () { try { const me = {id: id(this), t: +this.context.currentTime.toFixed(2), dur: this.buffer ? +this.buffer.duration.toFixed(3) : 0, ended: false}; srcs.push(me); this.addEventListener('ended', () => { me.ended = true; }); } catch (e) {} return os.apply(this, arguments); };
+  AudioBufferSourceNode.prototype.start = function () { let me = null; try { me = {id: id(this), t: +this.context.currentTime.toFixed(2), dur: this.buffer ? +this.buffer.duration.toFixed(3) : 0, ended: false, dest_start: null, dest_50ms: null}; srcs.push(me); this.addEventListener('ended', () => { me.ended = true; }); } catch (e) {}
+    const r = os.apply(this, arguments);
+    // art15: Godot disconnects a web sample when it ends, so a short SFX sampled after its end shows no path; snapshot
+    // the path at start (connections are made before start) and 50 ms later.
+    try { if (me) { me.dest_start = reaches(me.id, new Set()); setTimeout(() => { try { me.dest_50ms = reaches(me.id, new Set()); } catch (e) {} }, 50); } } catch (e) {}
+    return r; };
   function isDest(n) { return n === n.context.destination; }
   function reaches(i, seen) { if (seen.has(i)) return false; seen.add(i); const n = info.get(i); if (isDest(n)) return true;
     for (const x of out.get(i)) { if (info.get(x) instanceof AnalyserNode) continue; if (reaches(x, seen)) return true; } return false; }
@@ -45,7 +50,7 @@ GRAPH = r"""(() => {
     const n = info.get(s.id); let sp = null;
     for (const x of out.get(s.id)) if (info.get(x) instanceof ChannelSplitterNode) sp = x;
     const g = sp ? out.get(sp).map(x => info.get(x).gain ? +info.get(x).gain.value.toFixed(3) : null) : [];
-    return {t: s.t, dur: s.dur, ended: s.ended, ct: +n.context.currentTime.toFixed(2), to_dest: reaches(s.id, new Set()), ch_gains: g};
+    return {t: s.t, dur: s.dur, ended: s.ended, ct: +n.context.currentTime.toFixed(2), to_dest: reaches(s.id, new Set()), dest_start: s.dest_start, dest_50ms: s.dest_50ms, ch_gains: g};
   });
   window.__qaLevel = async (ms) => { const ans = []; let ctx = null;
     for (const [i, n] of info) if (out.get(i).some(x => isDest(info.get(x)))) { ctx = n.context; const an = n.context.createAnalyser(); an.fftSize = 4096; oc.call(n, an); ans.push(an); }
@@ -107,9 +112,12 @@ with sync_playwright() as p:
         src = pg.evaluate("() => window.__qaSources(400)")
         new = [x for x in src if x["t"] >= t_ctx - 0.05 and 0 < x["dur"] < 3.0]
         json.dump({"t_press": t_ctx, "new_short_sources": new, "level_during": lv}, open(f"{out}/sfx_drive.json", "w"), indent=1)
-        ok = len(new) > 0 and all(x["to_dest"] for x in new)
+        reach = lambda x: bool(x["to_dest"] or x.get("dest_start") or x.get("dest_50ms"))
+        ok = len(new) > 0 and all(reach(x) for x in new)
         ev(f"SFX DRIVE: J x2 at ctx t={t_ctx:.2f}: {len(new)} short samples started (dur {[x['dur'] for x in new]}), "
-           f"reaching DEST {sum(x['to_dest'] for x in new)}; level during {lv} -> {'PASS' if ok else 'FAIL'}")
+           f"reaching DEST {sum(reach(x) for x in new)} (at start {[x.get('dest_start') for x in new]}, +50 ms "
+           f"{[x.get('dest_50ms') for x in new]}, when read {[x['to_dest'] for x in new]}); level during {lv} -> "
+           f"{'PASS' if ok else 'FAIL'}")
         with open(f"{out}/console.log", "w") as f:
             for t, l in logs:
                 f.write(f"[{t:7.1f}] {l}\n")
