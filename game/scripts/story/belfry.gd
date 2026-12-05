@@ -1976,6 +1976,8 @@ func _apply_way_out() -> void:
 			[Vector3(0.35, 2.45, -21.0), Vector3(1.4, 0.7, 1.0), Vector3(0.1, 0.9, -0.35)]]:
 		var b := _box(plug, blk[0], blk[1], STONE)
 		b.rotation = blk[2]
+		# art21 P1.2: the fallen blocks are the rubble's stone (dirtier, not greener), not the mossy wall
+		b.material = WorldKit.surface("stone", 0.8, Color(0.6, 0.62, 0.64), {"grime": 0.45, "grime_height": 1.5, "moss": BelfrySet.RUBBLE_MOSS})
 	if Save.flag("belfry_moth_down"):
 		_build_daylight()
 

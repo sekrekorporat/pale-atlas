@@ -107,10 +107,18 @@ func _ready() -> void:
 		await _secs(1.0 / 30.0)
 		w += 1.0 / 30.0
 	Input.action_release("move_back")
-	# art21 P1 step 0: wo_out.png = the player's camera the moment Teo is outside the south door, BEFORE the card's
-	# white wash (its bg fades in over 2 s from alpha 0; two frames in it is ~0.02).
-	_log("out: Teo %s, card bg wash starting, outside_day %s" % [player.global_position, bel.outside_day_info() if bel.has_method("outside_day_info") else "?"])
+	# art21 P1 step 0: wo_out.png = the card camera with Teo outside the south door, without the card's white wash.
+	# At the card's first frame the TOP camera is still blending out (Teo below the frame), so as in the round-19 clip
+	# frame the owner saw (/work/.tmp/lead20/wo_card.png, wash ~20 %) the shot waits 0.6 s for the orbit camera and
+	# hides the card layer for that one frame.
+	_log("out: Teo %s at the card, cam %s" % [player.global_position, player.camera_mode_name()])
+	await _secs(0.6)
+	if bel.end_card:
+		bel.end_card.visible = false
+	_log("out: Teo %s, cam %s at %s, outside_day %s" % [player.global_position, player.camera_mode_name(), get_viewport().get_camera_3d().global_position, bel.outside_day_info() if bel.has_method("outside_day_info") else "?"])
 	await _shot("wo_out")
+	if bel.end_card:
+		bel.end_card.visible = true
 	w = 0.0
 	while not bel._card_ready and w < 6.0:
 		await _secs(0.1)
