@@ -49,6 +49,7 @@ var prompt: Label
 var prompt_queue: Array = []
 var prompt_id := ""
 var prompt_t := -1.0
+var _move_p0 := Vector2.INF # art16 P1e = QA15-15 (QA's tested fix): where Teo stood when the hub started
 var _debug := false # ?qa=debug: fps, position, camera yaw and state (the only use left of the old controls label)
 const TOAST_IN := 0.25
 const TOAST_HOLD := 4.0
@@ -320,6 +321,13 @@ func _check_tips() -> void:
 		return
 	if has_node("/root/Demo") and get_node("/root/Demo").active:
 		return # recorded clips: no prompts
+	if wayfinder.scene_key == "hub" and not Save.flag("tip_move") and wayfinder._age > 0.5:
+		# QA15-15: a player who already walks off during the area card never needs "WASD move" (MASTER lesson 3)
+		var hp := Vector2(player.global_position.x, player.global_position.z)
+		if _move_p0 == Vector2.INF:
+			_move_p0 = hp
+		elif hp.distance_to(_move_p0) > 2.0 and prompt_id != "move":
+			Save.set_flag("tip_move")
 	if wayfinder.scene_key == "hub" and wayfinder._age > Wayfinder.CARD_TIME + 0.8 and not wayfinder.area_card_showing():
 		tip("move")
 	var near := 0
