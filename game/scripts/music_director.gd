@@ -82,6 +82,14 @@ var _js_wait := 0.0
 var _pack_base := ""
 const JS_FETCH_TIMEOUT := 300.0  # a slow fetch is still faster than restarting it through HTTPRequest
 var _pack_path := ""
+## art21a A2 (spec 21 A2 + ADDENDUM 1, QA20-02): on the web the 27 MB music.pck waits for the 3.4 MB amb.pck, or
+## AMB_FIRST_WAIT s, whichever comes first, so the hub's beds are heard before the music arrives. Round 20: both
+## fetches started at t 14.6 s (this autoload's _ready runs before Ambience's) and amb.pck landed 0.7 s AFTER
+## music.pck, so the hub was silent until then. The title / hub cue is the one that waits; stingers stay in index.pck.
+const AMB_FIRST_WAIT := 3.0
+var _fetch_deferred := false
+var _defer_ms := 0
+var fetch_hook := Callable()   # tests: called instead of the browser fetch when the deferred fetch begins
 var song := ""               # one-shot song now sounding ("" = none)
 var _song_player: AudioStreamPlayer = null
 var _song_left := 0.0        # seconds until the song is over (clock of its own: headless has no playback)
@@ -163,11 +171,37 @@ func _init_pack() -> void:
 	var base := str(JavaScriptBridge.eval("window.location.href.split('?')[0].split('#')[0]", true))
 	base = base.substr(0, base.rfind("/") + 1)
 	_pack_base = base
-	var js := "(function(){try{window.__pa_pack=null;window.__pa_pack_err=null;fetch('%s').then(function(r){if(!r.ok){throw new Error('http '+r.status);}return r.arrayBuffer();}).then(function(b){window.__pa_pack=b;}).catch(function(e){window.__pa_pack_err=String(e);});return 1;}catch(e){return 0;}})()" % (base + PACK)
+	_fetch_deferred = true # art21a A2: _process starts the fetch once amb.pck is in (or after AMB_FIRST_WAIT s)
+	_defer_ms = Time.get_ticks_msec()
+	print("Music: %s waits for amb.pck (at most %.0f s)" % [PACK, AMB_FIRST_WAIT])
+
+
+## art21a A2: true when the music fetch may begin: amb.pck is no longer on its way (ready, failed, or local beds), or
+## the music has waited AMB_FIRST_WAIT s.
+static func amb_first_ready(amb_state: String, waited_s: float) -> bool:
+	return amb_state != "loading" or waited_s >= AMB_FIRST_WAIT
+
+
+func _defer_tick() -> void:
+	var amb := get_node_or_null("/root/Ambience")
+	var st := str(amb.get("pack_state")) if amb != null and amb.get("pack_state") != null else "local"
+	var waited := (Time.get_ticks_msec() - _defer_ms) / 1000.0
+	if amb_first_ready(st, waited):
+		print("Music: amb.pck %s after %.1f s: fetching %s now" % [st, waited, PACK])
+		_begin_fetch()
+
+
+func _begin_fetch() -> void:
+	_fetch_deferred = false
+	if fetch_hook.is_valid():
+		fetch_hook.call()
+		return
+	var base := _pack_base
+	var js := "(function(){try{window.__pa_pack=null;window.__pa_pack_err=null;window.__pa_pack_t=0;fetch('%s').then(function(r){if(!r.ok){throw new Error('http '+r.status);}return r.arrayBuffer();}).then(function(b){window.__pa_pack_t=performance.now();window.__pa_pack=b;}).catch(function(e){window.__pa_pack_err=String(e);});return 1;}catch(e){return 0;}})()" % (base + PACK)
 	if int(JavaScriptBridge.eval(js, true)) == 1:
 		_js_fetch = true
 		_js_wait = 0.0
-		print("Music: fetching %s through the browser" % PACK)
+		print("Music: fetching %s through the browser (performance.now %s ms)" % [PACK, str(JavaScriptBridge.eval("Math.round(performance.now())", true))])
 		return
 	_start_http(base)
 
@@ -201,6 +235,7 @@ func _poll_js_pack(delta: float) -> void:
 		return
 	_js_fetch = false
 	if st == 1:
+		print("Music: fetch of %s resolved at performance.now %s ms" % [PACK, str(JavaScriptBridge.eval("Math.round(window.__pa_pack_t||0)", true))])
 		var body = JavaScriptBridge.eval("window.__pa_pack", true)
 		JavaScriptBridge.eval("window.__pa_pack=null", true)
 		if body is PackedByteArray and (body as PackedByteArray).size() > 0:
@@ -471,6 +506,8 @@ func _drop(p: AudioStreamPlayer) -> void:
 
 
 func _process(delta: float) -> void:
+	if _fetch_deferred:
+		_defer_tick()
 	if _js_fetch:
 		_poll_js_pack(delta)
 	if song != "":

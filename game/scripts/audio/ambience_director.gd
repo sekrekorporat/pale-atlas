@@ -118,11 +118,11 @@ func _init_pack() -> void:
 	var base := str(JavaScriptBridge.eval("window.location.href.split('?')[0].split('#')[0]", true))
 	base = base.substr(0, base.rfind("/") + 1)
 	_pack_base = base
-	var js := "(function(){try{window.__pa_amb=null;window.__pa_amb_err=null;fetch('%s').then(function(r){if(!r.ok){throw new Error('http '+r.status);}return r.arrayBuffer();}).then(function(b){window.__pa_amb=b;}).catch(function(e){window.__pa_amb_err=String(e);});return 1;}catch(e){return 0;}})()" % (base + PACK)
+	var js := "(function(){try{window.__pa_amb=null;window.__pa_amb_err=null;window.__pa_amb_t=0;fetch('%s').then(function(r){if(!r.ok){throw new Error('http '+r.status);}return r.arrayBuffer();}).then(function(b){window.__pa_amb_t=performance.now();window.__pa_amb=b;}).catch(function(e){window.__pa_amb_err=String(e);});return 1;}catch(e){return 0;}})()" % (base + PACK)
 	if int(JavaScriptBridge.eval(js, true)) == 1:
 		_js_fetch = true
 		_js_wait = 0.0
-		print("Ambience: fetching %s through the browser" % PACK)
+		print("Ambience: fetching %s through the browser (performance.now %s ms)" % [PACK, str(JavaScriptBridge.eval("Math.round(performance.now())", true))])
 		return
 	_start_http(base)
 
@@ -147,6 +147,7 @@ func _poll_js_pack(delta: float) -> void:
 		return
 	_js_fetch = false
 	if st == 1:
+		print("Ambience: fetch of %s resolved at performance.now %s ms" % [PACK, str(JavaScriptBridge.eval("Math.round(window.__pa_amb_t||0)", true))]) # art21a A2
 		var body = JavaScriptBridge.eval("window.__pa_amb", true)
 		JavaScriptBridge.eval("window.__pa_amb=null", true)
 		if body is PackedByteArray and (body as PackedByteArray).size() > 0:

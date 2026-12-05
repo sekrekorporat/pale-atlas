@@ -6,6 +6,8 @@
 ##    dev/pack_music.gd writes into amb.pck), mount_pack() starts the waiting hub bed: two layers, on bus Ambience.
 ## 4. (A1.3) The hub's life layer: a third loop beside the two bed layers, at LIFE_DB, ducks with the bed, fades out
 ##    and is freed on an area change and on stop().
+## 5. (art21a A2, QA20-02) amb first: on the web Music defers its music.pck fetch until amb.pck is no longer
+##    "loading" or AMB_FIRST_WAIT (3 s) has passed; driven here through Music.fetch_hook (no browser headless).
 extends Node
 
 var fails := 0
@@ -140,7 +142,42 @@ func _ready() -> void:
 	await frames(2)
 	check(A.life_player() == null and not is_instance_valid(lp), "stop(): no life layer left")
 	A.auto = true
+	await amb_first(A)
 	_done()
+
+
+## 5. art21a A2: the music pack waits for the bed pack.
+func amb_first(A) -> void:
+	var M = get_node_or_null("/root/Music")
+	check(M != null and M.has_method("amb_first_ready"), "Music has amb_first_ready()")
+	if M == null or not M.has_method("amb_first_ready"):
+		return
+	check(is_equal_approx(M.AMB_FIRST_WAIT, 3.0), "AMB_FIRST_WAIT is 3 s (ADDENDUM 1)")
+	check(not M.amb_first_ready("loading", 0.5) and not M.amb_first_ready("loading", 2.9), "amb.pck loading, < 3 s: music waits")
+	check(M.amb_first_ready("loading", 3.0), "amb.pck still loading at 3 s: music starts anyway")
+	check(M.amb_first_ready("ready", 0.0) and M.amb_first_ready("failed", 0.0) and M.amb_first_ready("local", 0.0),
+		"amb.pck ready / failed / local: music starts at once")
+	var keep_state: String = A.pack_state
+	var order: Array[String] = []
+	M.fetch_hook = func(): order.append("music fetch (amb %s)" % A.pack_state)
+	A.pack_state = "loading"
+	M._defer_ms = Time.get_ticks_msec()
+	M._fetch_deferred = true
+	await frames(6)
+	check(order.is_empty() and M._fetch_deferred, "while amb.pck loads (< 3 s) the music fetch has not begun (%s)" % [order])
+	order.append("amb landed")
+	A.pack_state = "ready"
+	await frames(2)
+	check(order == ["amb landed", "music fetch (amb ready)"] and not M._fetch_deferred, "order: amb.pck first, then the music fetch (%s)" % [order])
+	order.clear()
+	A.pack_state = "loading"
+	M._defer_ms = Time.get_ticks_msec() - 3100
+	M._fetch_deferred = true
+	await frames(2)
+	check(order == ["music fetch (amb loading)"], "amb.pck slow: the music fetch begins after 3 s anyway (%s)" % [order])
+	M.fetch_hook = Callable()
+	M._fetch_deferred = false
+	A.pack_state = keep_state
 
 
 func _done() -> void:
