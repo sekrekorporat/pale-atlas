@@ -1145,6 +1145,11 @@ const BEAT_CAM_BACK := 1.0
 ## real: the sky frame holds BEAT_SKY_HOLD s more (Teo is already free) and then blends back, so beat + 3.0 s real is
 ## still the sky frame (spec acceptance) and the follow camera is fully back by ~4.3 s.
 const BEAT_SKY_HOLD := 0.8
+## art17 P2b: the sky the lines rise into goes white with the tilt ("Out through the roof. Toward the white."): native
+## frame at beat + 3.0 s (dev/look_beat, 12:08) had the framing (~65 % sky, 48 lines) but the overcast at the boss's
+## energy 0.55 read luma ~0.45, 2 % of pixels >= 0.7 (acceptance: >= 30 %). Panorama energy and fog over the sky ease
+## with the tilt and stay (the chapter ends there).
+const BEAT_SKY_ENERGY := 2.4
 var _beat_cam_hold := -1.0
 var beat_t := -1.0
 var _beat_on := false
@@ -1202,6 +1207,7 @@ func _beat_step(delta: float) -> void:
 		var kt := smoothstep(BEAT_TILT_AT, BEAT_END, t)
 		var look := (_beat_at + Vector3(0, 1.3, 0)).lerp(_beat_at + BEAT_SKY_LOOK, kt)
 		player.set_stage_cam(Transform3D(Basis.looking_at(look - xf.origin, Vector3.UP), xf.origin), 0.25)
+		_beat_sky(kt)
 	if t >= BEAT_TOLL_AT and not _beat.has("toll"):
 		_beat["toll"] = true
 		if has_node("/root/Ambience"):
@@ -1217,6 +1223,20 @@ func _beat_step(delta: float) -> void:
 	if t >= BEAT_END and not _beat.has("end"):
 		_beat["end"] = true
 		_end_beat()
+
+func _beat_sky(k: float) -> void:
+	var we := get_parent().get_node_or_null("WorldEnvironment") as WorldEnvironment if get_parent() else null
+	if we == null or we.environment == null:
+		return
+	var env := we.environment
+	var mat := env.sky.sky_material as PanoramaSkyMaterial if env.sky else null
+	if not _beat.has("sky0"):
+		_beat["sky0"] = mat.energy_multiplier if mat else 0.0
+		_beat["fogsky0"] = env.fog_sky_affect
+	if mat:
+		mat.energy_multiplier = lerpf(_beat["sky0"], BEAT_SKY_ENERGY, k)
+	env.fog_sky_affect = lerpf(_beat["fogsky0"], 0.0, k)
+
 
 func _end_beat() -> void:
 	beat_t = -1.0
