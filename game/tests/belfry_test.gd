@@ -58,7 +58,9 @@ func _ready() -> void:
 		player.global_position = Vector3(-5, 0.9, -9.0)
 		for i in 20:
 			bel.update_nave_fade(1.0 / 60.0, player.global_position + Vector3(0, 8.5, 6.0))
-		check("P2.1: south wall solid with Teo mid-nave (CamFade %.2f)" % (CamFade.current(sww) if sww else -1.0), sww != null and CamFade.current(sww) == 0.0)
+		check("art16 P4f (QA15-06): in the TOP view the south wall is off even with Teo mid-nave (CamFade %.2f), its collider stays" % (CamFade.current(sww) if sww else -1.0), sww != null and CamFade.current(sww) >= 0.99 and sww.get("use_collision") != false)
+		var swe := bel.get_node_or_null("SouthWallE") as GeometryInstance3D
+		check("art16 P4f: both halves (E %.2f)" % (CamFade.current(swe) if swe else -1.0), swe != null and CamFade.current(swe) >= 0.99)
 		player.global_position = keep
 	check("3 braziers", bel.braziers.size() == 3)
 	# satchel before draining

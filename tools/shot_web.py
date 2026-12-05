@@ -67,6 +67,17 @@ with sync_playwright() as p:
     pg.screenshot(path=f"{out}/dodge2.png")
     pg.keyboard.press("Escape"); sl(1.5)
     pg.screenshot(path=f"{out}/menu.png")
+    # art16 P4c: ?qa=belfry also takes the drained nave (flooded fight.png vs drained.png = round 16's water proof):
+    # close the card, tell belfry.gd to drain (it polls window.paleDrain on ?qa=belfry web runs), wait 4 s, shoot.
+    if "qa=belfry" in url:
+        pg.keyboard.press("Escape"); sl(1.0)
+        pg.evaluate("() => { window.paleDrain = true; }")
+        t3 = time.time()
+        while time.time() - t3 < 90 and not any("QA belfry: drained" in l for l in logs):
+            sl(1)
+        sl(4)
+        pg.screenshot(path=f"{out}/drained.png")
+        logs.append("shot_web: " + ("drained after %.0f s" % (time.time() - t3) if any("QA belfry: drained" in l for l in logs) else "no drained line"))
     # The music pack arrives after the engine started (HTTPRequest inside the game): give it up to 2 more minutes,
     # so the log says "Music: pack loaded" or "did not load" instead of nothing (art07; eval 06 could not tell).
     t1 = time.time()
@@ -76,6 +87,6 @@ with sync_playwright() as p:
       return c.width+'x'+c.height; }""")
     print("engine started:", started, "canvas:", blank, "load s:", round(time.time() - t0, 1))
     for l in logs:
-        if "error" in l.lower() or "Godot" in l or "Music:" in l or "Ambience:" in l or "QA boss" in l or "shot_web:" in l:
+        if "error" in l.lower() or "Godot" in l or "Music:" in l or "Ambience:" in l or "QA boss" in l or "QA belfry" in l or "shot_web:" in l:
             print(l[:300])
     b.close()

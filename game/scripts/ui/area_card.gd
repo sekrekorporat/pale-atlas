@@ -35,6 +35,24 @@ static func font() -> FontVariation:
 
 ## Show the card on `host` (any node in the scene). `delay` s before it comes up (the Downs wait for the intro
 ## lines). Returns the card's CanvasLayer (name "AreaCard", layer 6, group "area_card" while it shows).
+## art16 P4e: the card's chime (SIDE b's "area" sound; silent if it is not there).
+static func _chime() -> void:
+	if Sfx.has_sound("area"):
+		Sfx.play("area")
+
+## art16 P4b: how far (px, <= 0) the card must move up so its band ends 4 px above an open dialogue box.
+static func lift_for(host: Node, base: float) -> float:
+	if not is_instance_valid(host) or not host.is_inside_tree():
+		return 0.0
+	var db := host.get_tree().get_first_node_in_group("dialogue_box") as DialogueBox
+	if db == null or not db.visible or db.panel == null or not db.panel.visible:
+		return 0.0
+	var top := db.panel.position.y
+	if db.choice_plate != null and db.choice_plate.visible:
+		top = minf(top, db.choice_plate.position.y)
+	var band_bottom := base - 4.0 + BAND_H * 0.5
+	return minf(0.0, top - 4.0 - band_bottom)
+
 static func show(host: Node, text: String, delay := 0.0) -> CanvasLayer:
 	var ui := CanvasLayer.new()
 	ui.name = "AreaCard"
@@ -90,6 +108,15 @@ static func show(host: Node, text: String, delay := 0.0) -> CanvasLayer:
 	rule.size = Vector2(tw, 1.0)
 	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(rule)
+	# art16 P4b (QA15-07): never under a dialogue box: while one is open the whole card rides up so the band's
+	# bottom edge stays 4 px above the box (or its choice list); it slides back when the box closes.
+	var lift := func(_v: float) -> void:
+		if is_instance_valid(root):
+			var goal := AreaCard.lift_for(host, base)
+			var dt := host.get_process_delta_time()
+			root.position.y = goal if root.modulate.a < 0.02 else move_toward(root.position.y, goal, 400.0 * dt)
+	var lt := ui.create_tween()
+	lt.tween_method(lift, 0.0, 1.0, TOTAL + delay + 0.1)
 	var t := ui.create_tween()
 	if delay > 0.0:
 		ui.visible = false
@@ -97,9 +124,11 @@ static func show(host: Node, text: String, delay := 0.0) -> CanvasLayer:
 		var on := func() -> void:
 			ui.visible = true
 			ui.add_to_group("area_card")
+			AreaCard._chime()
 		t.tween_callback(on)
 	else:
 		ui.add_to_group("area_card")
+		AreaCard._chime()
 	t.tween_property(root, "modulate:a", 1.0, T_IN)
 	t.tween_interval(T_HOLD)
 	t.tween_property(root, "modulate:a", 0.0, T_OUT)

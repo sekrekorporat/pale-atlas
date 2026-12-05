@@ -14,6 +14,10 @@ extends CanvasLayer
 @onready var info: Label = $Info
 
 var hp_bar: ProgressBar
+## art16 P4a: 1 = play HUD shown, 0 = hidden under the pause card (0.15 s fade both ways, real time)
+var bars_a := 1.0
+const BARS_FADE := 0.15
+var _bars_box: Control
 var ember_bar: ProgressBar
 var status: Label
 var player: Player
@@ -93,6 +97,7 @@ func _ready() -> void:
 	elif get_tree().current_scene == get_parent():
 		Save.set_flag("intro_seen")
 	var box := VBoxContainer.new()
+	_bars_box = box
 	box.position = Vector2(24, 640)
 	box.add_theme_constant_override("separation", 6)
 	add_child(box)
@@ -274,7 +279,7 @@ func _process_toast(delta: float) -> void:
 			if not Save.flag("map_hint_seen"):
 				Save.set_flag("map_hint_seen")
 				toast("M: map")
-	toast_plate.modulate.a = toast_alpha()
+	toast_plate.modulate.a = toast_alpha() * bars_a
 	toast_plate.visible = toast_t >= 0.0 and not _talking()
 
 ## art15 P1i: a queued "Quest updated: X" whose X is no longer an open line of the quest list.
@@ -305,7 +310,7 @@ func _process_prompt(delta: float) -> void:
 	var a := 0.0
 	if prompt_t >= 0.0:
 		a = clampf(minf(prompt_t / 0.25, (PROMPT_TIME - prompt_t) / 0.5), 0.0, 1.0)
-	prompt.modulate.a = a
+	prompt.modulate.a = a * bars_a
 	prompt.visible = prompt_t >= 0.0 and not blocked
 
 ## When a verb is first needed (once per save): move on the first hub visit after its area card, fight at the
@@ -567,12 +572,19 @@ func _process(delta: float) -> void:
 			resume_btn.grab_focus.call_deferred() # pads/keyboard can pick an option
 	pause_card.visible = want_pause and not map_up
 	_cover_play(pause_card.visible)
+	bars_a = move_toward(bars_a, 0.0 if pause_card.visible else 1.0, delta / BARS_FADE)
+	if _bars_box:
+		_bars_box.modulate.a = bars_a
+		_bars_box.visible = bars_a > 0.001
+	status.modulate.a = bars_a
+	if boss_bar:
+		boss_bar.self_modulate.a = bars_a
 	if pause_card.visible:
 		_lock_rest_btn() # art15 P1g: also when the card opens by losing the mouse
 	_t += delta
 	if not is_instance_valid(player):
 		player = get_tree().get_first_node_in_group("player") as Player
-	if OS.has_feature("web") and player and int(_t / 2.0) != int((_t - delta) / 2.0): # art16 P1d: where Teo is
+	if OS.has_feature("web") and player and int(_t) != int(_t - delta): # art16 P1d: where Teo is
 		DialogueBox.clock("pos %.1f %.1f %s" % [player.global_position.x, player.global_position.z, str(get_tree().current_scene.name) if get_tree().current_scene else ""])
 	if player and player.health:
 		hp_bar.value = player.health.hp / player.health.max_hp

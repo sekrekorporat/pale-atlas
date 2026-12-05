@@ -97,6 +97,7 @@ func _ready() -> void:
 	if (Arena._qa_flag("moth") or Arena._qa_flag("boss")) and player: # ?qa=boss (art09) = old ?qa=moth
 		_drain(true)
 		player.global_position = Vector3(0, 1, -22)
+	_qa_drain_poll = OS.has_feature("web") and Arena._qa_flag("belfry") and not is_drained()
 	if spawn_enemies and not Save.flag("belfry_water_low"):
 		for p in [Vector3(1.5, 0.2, -9), Vector3(-2.5, 0.2, -16)]:
 			var s := Smudge.new()
@@ -1198,8 +1199,25 @@ func chapter_end() -> void:
 		get_node("/root/Music").play_song("kindled", true) # the credits song; the end cue comes back after it
 	chapter_ended.emit()
 
+## art16 P4c: on the web ?qa=belfry run, tools/shot_web.py sets window.paleDrain = true after its flooded frames;
+## the belfry then drains at once (the braziers' end state) for drained.png. Polled twice a second, QA runs only.
+var _qa_drain_poll := false
+var _qa_drain_t := 0.0
+
+func _poll_qa_drain(delta: float) -> void:
+	_qa_drain_t += delta
+	if _qa_drain_t < 0.5:
+		return
+	_qa_drain_t = 0.0
+	if JavaScriptBridge.eval("window.paleDrain === true", true) == true:
+		_qa_drain_poll = false
+		_drain(true)
+		print("QA belfry: drained")
+
 func _process(_delta: float) -> void:
 	_update_seal(_delta)
+	if _qa_drain_poll:
+		_poll_qa_drain(_delta)
 	if reveal_t >= 0.0:
 		_reveal_step(_delta)
 	if beat_t >= 0.0:
@@ -1274,7 +1292,9 @@ func update_nave_fade(delta: float, cam_pos = null) -> void:
 		if gi == null or not gi.is_inside_tree() or not is_ancestor_of(gi):
 			continue
 		var goal := 0.0
-		if top and cp is Vector3:
+		if top and str(gi.name).begins_with("SouthWall"):
+			goal = 1.0 # art16 P4f (QA15-06): fixed top-down rooms never draw the near wall (colliders stay)
+		elif top and cp is Vector3:
 			var grown: AABB = (gi.global_transform * gi.get_aabb()).grow(0.3)
 			for h in [1.2, 0.4]:
 				if grown.intersects_segment(cp, player.global_position + Vector3(0, h, 0)) != null:

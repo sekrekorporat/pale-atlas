@@ -161,11 +161,24 @@ func _ready() -> void:
 	await frames(3)
 	var dl := get_tree().get_first_node_in_group("dialogue_box") as CanvasLayer
 	check("P1h: pause card up -> the dialogue box layer is hidden", hud.is_menu_open() and dl != null and not dl.visible)
+	await secs(0.25)
+	check("art16 P4a: pause card up -> HP / ember bars and the boss bar faded out within 0.15 s (a %.2f)" % hud.bars_a, hud.bars_a == 0.0 and not hud._bars_box.visible and hud.boss_bar.self_modulate.a == 0.0)
 	hud.resume()
 	await frames(3)
 	check("P1h: card closed -> the dialogue box is back as it was", dl != null and dl.visible and bh.panel.visible)
+	await secs(0.25)
+	check("art16 P4a: card closed -> the bars are back", hud.bars_a == 1.0 and hud._bars_box.visible and hud._bars_box.modulate.a == 1.0)
+	# art16 P4b (QA15-07): an area card that comes up while a box is open sits above it, and goes back down after
+	var cardl := AreaCard.show(self, "The Drowned Belfry")
+	await secs(0.9)
+	var cband := cardl.get_node("Root/Band") as Control
+	var box_top := bh.panel.position.y
+	check("art16 P4b: area card band ends above the dialogue box (band bottom %.0f, box top %.0f)" % [cband.global_position.y + cband.size.y, box_top], bh.panel.visible and cband.global_position.y + cband.size.y <= box_top - 3.0)
 	bh.queue.clear()
 	bh._next()
+	await secs(2.0) # this test's viewport is 1280 high, so the card had to climb ~600 px (in play ~50 px)
+	check("art16 P4b: box closed -> the card slides back to its place (y %.0f)" % (cardl.get_node("Root") as Control).position.y, absf((cardl.get_node("Root") as Control).position.y) < 1.0)
+	cardl.queue_free()
 	await secs(0.4)
 	hud.toast_queue.clear()
 	hud.toast_t = -1.0
