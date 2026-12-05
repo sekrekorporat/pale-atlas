@@ -76,11 +76,13 @@ const TEO_KEY_ENERGY := 2.0 # art14 P3a = QA13-05 (was 1.3: body 0.16–0.19 on 
 ## x2.5 in the boss fight only (a copy of the material, the original comes back after). QA's native frames: jacket x2 +
 ## key 2.0 = body 0.207–0.234 on a 0.33–0.35 deck ring; x2.5 aims at 0.22–0.25 (separation >= 0.10).
 ## art16 P3: Teo's rim in the boss fight = an omni on his sky side (BelfrySet.boss_sky_dir(): the tear of light) that
-## lights ONLY render layer TEO_RIM_LAYER, which his meshes join for the fight (the deck never sees it).
+## lights ONLY render layer TEO_RIM_LAYER, which his meshes join for the fight (the deck never sees it). Energy 3.0 /
+## range 2.8 left the jacket 0.238 on a 0.244-0.273 deck (native stage16 frame at 9.2 s); 6.0 / 3.2 = jacket 0.281,
+## B-R +0.036, deck moved <= 0.010 (iter_16 dev.md P3).
 const TEO_RIM_LAYER := 20
-const TEO_RIM_ENERGY := 3.0
+const TEO_RIM_ENERGY := 6.0
 const TEO_RIM_DIST := 1.5
-const TEO_RIM_RANGE := 2.8
+const TEO_RIM_RANGE := 3.2
 const TEO_RIM_COLOR := Color(0.80, 0.88, 1.0)
 var _teo_rim: OmniLight3D
 var _rim_meshes: Array = [] # [MeshInstance3D, old layers]
