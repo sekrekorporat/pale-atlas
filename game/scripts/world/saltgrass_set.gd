@@ -609,7 +609,7 @@ const NEAR_H := Vector2(0.25, 0.45)
 const NEAR_BLADES := 12
 const NEAR_WIDE := 0.62
 const NEAR_THICK := 1.6         # blade width x the long tufts' (0.036 m -> 0.058 m at the root)
-const NEAR_LIFT := 1.16
+const NEAR_LIFT := 1.17         # x (0.94-1.06) per tuft = value x 1.10-1.24 of the cover tint (spec 1.10-1.25)
 const NEAR_MAX := 9000
 const NEAR_CHUNK := 20.0
 const NEAR_RANGE := 40.0
