@@ -32,7 +32,7 @@ const DRY_Y := -0.35
 ## art21 P1.5: BelfrySet.surface("floor")'s macro / moss, and the factor on both once the nave has drained.
 const FLOOR_MACRO := 0.75
 const FLOOR_MOSS := 0.3
-static var FLOOR_DRY_K := 0.5
+static var FLOOR_DRY_K := 0.2 # art22 P3.3 (spec 22 lever): 0.5 -> 0.2, the drained floor keeps 20 % of its macro tone and moss (round 21: 0.5 still read as blotches)
 static var POOL_LO_DRY := 1.3 # look 18:36: wedge_ref 0.172 -> 0.219 (with POOL_WZ_DRY), centre / wall S 1.81 M 2.31 N 1.94; art19a A2a: drained factor on POOL_LO (the floor at the walls and the end-wall corners, where MAIN's wedge_ref box lies)
 static var POOL_WZ_DRY := 0.3 # = 0.75 m drained (2.5 x 0.3; the same frame as 1.5 x 0.5, top2 d110wz25 == d110lo13wz5): the door corners keep their light; art19a A2a: drained factor on POOL_WZ (the end walls' fall length)
 static var AMBIENT_DRY := 1.0 # art19a A2a: drained factor on AMBIENT_TOP (the shadow bands and the door corners are lit by the sky alone)

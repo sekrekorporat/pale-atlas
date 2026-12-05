@@ -40,7 +40,9 @@ func _process(delta: float) -> void:
 	log_t += delta
 
 func note(s: String) -> void:
-	print("[demo %5.1f] %s" % [log_t, s])
+	# art22: + the frame count (Movie Maker writes one frame per drawn frame at the fixed fps, so frame / 30 = the time
+	# in the clip even under a slowed time scale, where log_t runs slow); the clip cutters read "f<N>"
+	print("[demo %5.1f f%d] %s" % [log_t, Engine.get_frames_drawn(), s])
 
 # ---------------------------------------------------------------- helpers
 func wait(s: float) -> void:
@@ -394,23 +396,55 @@ func _packs() -> void:
 	if arena:
 		arena.set("wake_distance", -1.0)
 		arena.set("autostart", false)
-	cam_to(-0.71, 1.2, -0.3)
-	await wait(4.6) # past FieldPacks.ARRIVAL_CALM
 	var c := Vector3(20, 0, -16)
+	if is_instance_valid(player):
+		var dv := c - player.global_position
+		cam_to(atan2(-dv.x, -dv.z), 1.2, -0.3) # the camera looks the way he will walk (the pack ahead)
+		note("Teo at %s" % str(player.global_position.snapped(Vector3.ONE * 0.1)))
+	await wait(4.6) # past FieldPacks.ARRIVAL_CALM
+	var fp := get_tree().current_scene.get_node_or_null("FieldPacks")
 	note("walk to pack e1")
-	await walk_to(c + Vector3(-7, 0, 6), 1.0, 9.0)
+	var t := 0.0
+	var woke := false
+	while t < 9.0 and is_instance_valid(player):
+		var d := c + Vector3(-7, 0, 6) - player.global_position
+		d.y = 0.0
+		if fp and not woke and fp.state["e1"]["woken"]:
+			woke = true
+			note("pack e1 woke, Teo %.1f m from its centre" % Vector2(player.global_position.x - c.x, player.global_position.z - c.z).length())
+		if d.length() < 1.0:
+			break
+		steer(d)
+		await get_tree().physics_frame
+		t += 1.0 / 60.0
+	stop()
 	note("fight pack e1")
 	leash_center = c
 	leash_r = 10.0
-	await fight(24.0)
-	var fp := get_tree().current_scene.get_node_or_null("FieldPacks")
-	if fp:
-		var left := 0
-		for e in fp.alive_members():
-			if (e as Node).get_meta("pack", "") == "e1":
-				left += 1
-		note("pack e1 alive %d" % left)
+	var left := _pack_left(fp, "e1")
+	t = 0.0
+	while t < 24.0:
+		fight_step(1.0 / 60.0)
+		await get_tree().physics_frame
+		t += 1.0 / 60.0
+		var n := _pack_left(fp, "e1")
+		if n < left:
+			note("kill, pack e1 left %d" % n)
+			left = n
+		if n == 0 and t > 20.0:
+			break
+	stop()
+	note("pack e1 alive %d" % left)
 	await wait(1.0)
+
+func _pack_left(fp: Node, id: String) -> int:
+	if fp == null:
+		return -1
+	var n := 0
+	for e in fp.alive_members():
+		if (e as Node).get_meta("pack", "") == id:
+			n += 1
+	return n
 
 func _belfry() -> void:
 	await find_player()

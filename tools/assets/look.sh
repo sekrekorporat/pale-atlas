@@ -20,6 +20,7 @@ scene=look; pre=ig
 [ "$2" = "enemies" ] && { scene=look_enemies; pre=en; }
 [ "$2" = "world" ] && { scene=look_world; pre=wd; }
 [ "$2" = "field" ] && { scene=look_field; pre=fd; }
+[ "$2" = "packs" ] && { scene=look_packs; pre=pk; }   # art22 P1: the field packs waiting / woken + perf (dev/look_packs.gd)
 [ "$2" = "belfry" ] && { scene=look_belfry; pre=bf; }
 [ "$2" = "fade" ] && { scene=look_fade; pre=fp; }
 [ "$2" = "stage" ] && { scene=look_stage; pre=st; }   # art16a: deck stage + nave water, before/after (dev/look_stage.gd)
