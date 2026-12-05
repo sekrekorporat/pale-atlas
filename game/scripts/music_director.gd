@@ -3,7 +3,8 @@
 ## Every cue (game/audio/music/<cue>.json) has three sample-aligned stems that are complete mixes:
 ##   quiet = exploring, full = combat / danger, voice = story beats (choir carries the theme).
 ## All three stems of the current cue play together from the same sample; only their volumes change.
-## Layer changes and cue changes wait for the next bar line of the cue that is playing, then crossfade.
+## Layer changes and cue changes wait for the next bar line of the cue that is playing, then crossfade; the one
+## exception (art23a A2, MEVAL 22): a change TO the "full" layer (a fight starts) waits only for the next BEAT line.
 ##
 ## API (scenes may call it; it also follows the game on its own while `auto` is true):
 ##   Music.play("field")          start / switch cue (bar-synced crossfade; first cue starts at once)
@@ -32,7 +33,9 @@ const DUCK_FADE := 1.8
 const FADE := 1.6            # seconds for a layer crossfade
 const CUE_FADE := 2.4        # seconds for a cue crossfade
 const COMBAT_RADIUS := 22.0
-const HOLD_SECONDS := 4.0
+## art23a A2 (MEVAL 22 sound package, round 23): 4 -> 8 s, so the fight music stays up between the Downs packs
+## (gaps 3-8 s: 0 % dips in layersim.py 8 0.625; at 4 s it fell to quiet for a bar between packs).
+const HOLD_SECONDS := 8.0
 ## The stems are NOT in the main pack of exported builds (first-load budget): they ship as their own resource pack
 ## next to it and are fetched after the engine has started (art loop iteration 6). The cue .json files stay in the
 ## main pack, so bar lengths are known at once; the music simply starts when the pack has arrived.
@@ -302,6 +305,22 @@ func bar_seconds(c: String = "") -> float:
 	return 60.0 / float(m.get("bpm", 60)) * float(m.get("beats_per_bar", 4))
 
 
+## art23a A2: one beat of `c` in seconds (= bar_seconds() / beats_per_bar; 0.625 s for the field cue at 96 bpm).
+func beat_seconds(c: String = "") -> float:
+	var m := _load_meta(c if c != "" else cue)
+	if m.is_empty():
+		return 1.0
+	return 60.0 / float(m.get("bpm", 60))
+
+
+## art23a A2: the line a pending change waits for: the next BEAT for a change to the full layer (a fight starts),
+## the next BAR for everything else (cue changes, full -> quiet, voice).
+func pending_quantum() -> float:
+	if _pending.get("kind", "") == "layer" and _pending.get("value", "") == "full":
+		return beat_seconds()
+	return bar_seconds()
+
+
 func loop_seconds(c: String = "") -> float:
 	var m := _load_meta(c if c != "" else cue)
 	return float(m.get("loop_seconds", 0.0)) if not m.is_empty() else 0.0
@@ -372,6 +391,9 @@ func set_layer(l: String) -> void:
 		layer = l # applied when the new cue starts
 		return
 	if l == layer and _pending.is_empty():
+		return
+	if l == layer and _pending.get("kind", "") == "layer":
+		_pending = {} # art23a A2: back to the layer already playing before the line came: nothing to change, no emit
 		return
 	_pending = {"kind": "layer", "value": l}
 
@@ -539,8 +561,8 @@ func _process(delta: float) -> void:
 			if web_loops:
 				_restart_set()
 		if not _pending.is_empty():
-			var bar := bar_seconds()
-			if wrapped or floor(_clock / bar) != floor(prev / bar) or _clock < prev:
+			var q := pending_quantum() # art23a A2: a beat for "-> full", a bar for the rest
+			if wrapped or floor(_clock / q) != floor(prev / q) or _clock < prev:
 				_apply_pending()
 	if auto:
 		_poll -= delta
