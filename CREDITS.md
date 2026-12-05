@@ -72,6 +72,14 @@
   the wading steps in the flooded Belfry, `game/audio/sfx/step_wade_1/2/3/4.ogg` (round 17): four cuts, high-passed, levelled,
   limited (`music/gen/build_steps.py wade`). Round 19: those wading steps layered into the landings `land_wade_1/2.ogg`
   (`build_steps.py land`: take A + take B 22 ms later + take A at varispeed 0.8, levelled, limited).
+- The hub's life layer `game/audio/amb/amb_hub_life_1.ogg` (round 20, `music/gen/build_hub_life.py`: a 36 s loop played
+  12 dB under the Thistlecombe bed) is made from two field recordings on Wikimedia Commons:
+  - **"Restaurant ambience"** by **stephan** (PDSounds no. 274), **public domain**,
+    https://commons.wikimedia.org/wiki/File:Restaurant_ambience.ogg — 38 s of the crowd, band-passed 150–750 Hz until no
+    word can be made out, level-ridden, crossfaded into a loop.
+  - **"Hammer and nails (Antti Luode)"** by **Antti Luode**, licence **CC BY 3.0**
+    (https://creativecommons.org/licenses/by/3.0/), https://commons.wikimedia.org/wiki/File:Hammer_and_nails_(Antti_Luode).mp3 —
+    three short groups of knocks, band-passed 200–1800 Hz with a short room tail (a hammer somewhere down the street).
 - Shot sounds `orb_fire_1/2/3.ogg` (a Smudge's volley) and `orb_pop_1/2/3/4.ogg` (the sword cutting a shot): synthesised for this
   game by `music/gen/stage_sfx.py` (our own code, no samples; rounds 17–18).
   The short noise "dust" layer in the hits and hurts is our own (band-passed noise, `build_hits.py`).

@@ -4,6 +4,8 @@
 ##    caches no null for a bed and pushes no error.
 ## 3. After ProjectSettings.load_resource_pack() of a pack built here (PCKPacker, the same two files per bed that
 ##    dev/pack_music.gd writes into amb.pck), mount_pack() starts the waiting hub bed: two layers, on bus Ambience.
+## 4. (A1.3) The hub's life layer: a third loop beside the two bed layers, at LIFE_DB, ducks with the bed, fades out
+##    and is freed on an area change and on stop().
 extends Node
 
 var fails := 0
@@ -112,6 +114,31 @@ func _ready() -> void:
 	A.dir = keep
 	A._streams.clear()
 	A.pack_state = "local"
+
+	# 4. art20a A1.3: the hub's life layer (a third loop kept apart from the bed: players() stays 2)
+	check(A.LIFE.has("hub") and ResourceLoader.exists(A.dir + str(A.LIFE["hub"])), "hub life file is here (%s)" % str(A.LIFE.get("hub", "")))
+	check(str(A.LIFE["hub"]).begins_with("amb_"), "the life file is an amb_*.ogg, so it rides in amb.pck (excluded above)")
+	A.set_area("hub")
+	var lp: AudioStreamPlayer = A.life_player()
+	check(A.players().size() == 2 and lp != null, "hub: 2 bed layers + a life layer")
+	check(lp != null and lp.bus == &"Ambience" and lp.stream is AudioStreamOggVorbis, "life layer: Ogg stream on bus Ambience")
+	await frames(int(A.FADE * 60) + 20)
+	var want := db_to_linear(A.LIFE_DB)
+	check(lp != null and absf(lp.volume_linear - want) < 0.01, "life layer fades in to LIFE_DB %+.0f dB (%.3f)" % [A.LIFE_DB, lp.volume_linear if lp else -1.0])
+	A._on_song_started("test")
+	await frames(int(A.DUCK_FADE * 60) + 20)
+	check(lp != null and absf(lp.volume_linear - want * db_to_linear(A.DUCK_DB)) < 0.01, "life layer ducks with the bed under a song")
+	A._on_song_finished("test")
+	await frames(int((A.DUCK_FADE + 0.8) * 60) + 20)
+	check(lp != null and absf(lp.volume_linear - want) < 0.01, "life layer back after the song")
+	A.set_area("downs")
+	check(A.life_player() == null and A.players().size() == 2, "downs: no life layer, its 2 bed layers")
+	await frames(int(A.FADE * 60) + 20)
+	check(not is_instance_valid(lp), "the hub life layer faded out and was freed")
+	A.set_area("hub")
+	A.stop(0.0)
+	await frames(2)
+	check(A.life_player() == null and not is_instance_valid(lp), "stop(): no life layer left")
 	A.auto = true
 	_done()
 

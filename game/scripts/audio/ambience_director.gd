@@ -37,6 +37,14 @@ const BEDS := {
 # reflections, darker, quieter; music/gen/make_belfry.py), -30 LUFS-I. Fixed bed gate: gate_amb13.py belfry.
 ## Layer levels inside a bed (each file is mastered to the same loudness; layer b is the quieter second layer).
 const LAYER_DB := {"a": 0.0, "b": -6.0}
+## Life layer (art20a, spec 20 A1.3): a third loop under a bed, kept apart from BEDS so a bed stays two layers
+## (players() / the web tests count 2). Hub: far-off crowd murmur band-passed until no word survives (0.7 % of the
+## energy above 1 kHz) and a distant hammer knocking three times per 36 s loop (music/gen/build_hub_life.py; public-domain
+## and CC BY 3.0 field recordings, CREDITS.md). As played (mono on both sides) -27.1 LUFS-I; at LIFE_DB it sits
+## 12.1 LU under the hub bed (a + b at -6: -27.0 LUFS-I); the hub cue's p99 headroom moves +0.07 / -0.02 dB
+## (iter_20/side_a_work/hub_life_check.py). Ducks with the bed; ships in amb.pck with the beds.
+const LIFE := {"hub": "amb_hub_life_1.ogg"}
+const LIFE_DB := -12.0
 ## Playback type of the beds (art14 P1): DEFAULT = streams natively, SAMPLES on the web (see Music.PLAYBACK: QA 13 v3
 ## proved web samples follow the fades once the bus layout is a file; streams crackle on a busy main thread).
 ## Stingers are samples on the web too.
@@ -63,6 +71,7 @@ var duck := 1.0                # linear, 1 or db_to_linear(DUCK_DB)
 var _streams := {}             # file -> AudioStream (or null when missing)
 var _set := {}                 # current bed: layer -> AudioStreamPlayer
 var _old: Array = []           # fading-out players of the previous bed
+var _life: AudioStreamPlayer = null  # the current bed's life layer (LIFE), or null
 var _stingers: Array = []      # sounding one-shots
 var _scene: Node = null
 var _poll := 0.0
@@ -250,6 +259,7 @@ func set_area(a: String) -> void:
 		_old.append(p)
 		_fade(p, 0.0, FADE, true)
 	_set = {}
+	_end_life(FADE)
 	area = a
 	if BEDS.has(a):
 		var first := true
@@ -287,7 +297,44 @@ func set_area(a: String) -> void:
 	for l in _set:
 		files.append(str(BEDS[a][l]).get_file()) # the file name from the table (a web loop-off copy has no path)
 	print("Ambience: %s (%s)" % [a if a != "" else "none", ", ".join(files) if files.size() > 0 else "no bed"])
+	_start_life(a)
 	bed_changed.emit(a)
+
+
+## art20a A1.3: the area's life layer, only over a bed that really started (no bed, no life).
+func _start_life(a: String) -> void:
+	if _set.is_empty() or not LIFE.has(a):
+		return
+	var s := stream(LIFE[a])
+	if s == null:
+		return
+	var p := AudioStreamPlayer.new()
+	p.name = "%s_life" % a
+	p.stream = s
+	p.bus = BUS
+	p.playback_type = BED_PLAYBACK
+	p.volume_linear = 0.0
+	add_child(p)
+	if _audio:
+		p.play(0.0)
+	p.set_meta("t0_us", Time.get_ticks_usec())
+	_life = p
+	_fade(p, _life_target(), FADE, false)
+	print("Ambience: %s life layer (%s, %+.0f dB)" % [a, str(LIFE[a]), LIFE_DB])
+
+
+func _end_life(t: float) -> void:
+	if _life != null and is_instance_valid(_life):
+		_fade(_life, 0.0, t, true)
+	_life = null
+
+
+func _life_target() -> float:
+	return db_to_linear(LIFE_DB) * duck
+
+
+func life_player() -> AudioStreamPlayer:
+	return _life if _life != null and is_instance_valid(_life) else null
 
 
 func stop(fade: float = FADE) -> void:
@@ -295,6 +342,7 @@ func stop(fade: float = FADE) -> void:
 		_old.append(p)
 	_set = {}
 	area = ""
+	_end_life(fade)
 	for p in _old.duplicate():
 		_fade(p, 0.0, fade, true) # replaces any running fade, so no stale tween calls back into a freed player
 	bed_changed.emit("")
@@ -345,12 +393,16 @@ func _on_song_started(_id: String) -> void:
 	duck = db_to_linear(DUCK_DB)
 	for l in _set:
 		_fade(_set[l], _target(l), DUCK_FADE, false)
+	if life_player() != null:
+		_fade(_life, _life_target(), DUCK_FADE, false)
 
 
 func _on_song_finished(_id: String) -> void:
 	duck = 1.0
 	for l in _set:
 		_fade(_set[l], _target(l), DUCK_FADE + 0.8, false)
+	if life_player() != null:
+		_fade(_life, _life_target(), DUCK_FADE + 0.8, false)
 
 
 func _fade(p: AudioStreamPlayer, to: float, t: float, free_after: bool) -> void:
@@ -405,8 +457,11 @@ func _process(delta: float) -> void:
 ## Web: a bed layer whose length has passed (wall time since its start) plays again from the top, in this frame.
 func _restart_beds() -> void:
 	var now := Time.get_ticks_usec()
-	for l in _set:
-		var p: AudioStreamPlayer = _set[l]
+	var layers: Array = _set.values()
+	if life_player() != null:
+		layers.append(_life)
+	for p0 in layers:
+		var p: AudioStreamPlayer = p0
 		if not is_instance_valid(p) or p.stream == null or not p.has_meta("t0_us"):
 			continue
 		var length := p.stream.get_length()
@@ -440,6 +495,6 @@ func _watch_waystones(tree: SceneTree) -> void:
 
 
 func _exit_tree() -> void:
-	for p in _set.values() + _old + _stingers:
+	for p in _set.values() + _old + _stingers + ([_life] if _life != null else []):
 		if is_instance_valid(p):
 			p.stop()
