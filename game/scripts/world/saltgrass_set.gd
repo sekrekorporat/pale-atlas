@@ -131,8 +131,14 @@ static func _ground(scene: Node3D, root: Node3D) -> void:
 	var img := Image.create(MASK_PX.x, MASK_PX.y, false, Image.FORMAT_RGB8)
 	for py in MASK_PX.y:
 		for px in MASK_PX.x:
-			var g := ground_at(MASK_RECT.position.x + (px + 0.5) * MASK_RECT.size.x / MASK_PX.x, MASK_RECT.position.y + (py + 0.5) * MASK_RECT.size.y / MASK_PX.y)
-			img.set_pixel(px, py, Color(g.x, g.y, g.z))
+			var wx := MASK_RECT.position.x + (px + 0.5) * MASK_RECT.size.x / MASK_PX.x
+			var wz := MASK_RECT.position.y + (py + 0.5) * MASK_RECT.size.y / MASK_PX.y
+			var g := ground_at(wx, wz)
+			# art22a A1 (ADDENDUM 1, QA21-02 road note): the trodden line from the south gate to the fight is 0.55 dirt
+			# at its middle, right inside the shader's blend window (0.35-0.65 with +-0.25 noise), so it broke into brown
+			# blotches; every road cell (dirt > 0.4) now shows as solid dirt (x2.7 past 0.4), the data (road_cell) is as before.
+			var gv := g.y if g.y <= 0.4 else minf(1.0, 0.4 + (g.y - 0.4) * 2.7)
+			img.set_pixel(px, py, Color(g.x, gv, gap_shade(wx, wz, g)))
 	var m := ShaderMaterial.new()
 	m.shader = TERRAIN
 	m.set_shader_parameter("mask_tex", ImageTexture.create_from_image(img))
@@ -476,7 +482,7 @@ static func _tuft_mesh(planes := 2, width := 1.0, tall := 0.55) -> ArrayMesh:
 ## leaning outward 8-28 deg and curving (the middle row is pushed out by 35 % of the tip's offset). Same footprint as
 ## `_tuft_mesh()` at scale 1 (<= 1.0 m wide, 0.55 m tall), so the instance transforms stay as they are. 3 tris a blade.
 ## COLOR.a = height fraction (0 root, 1 tip) for the sway; UV.y 1 at the root -> 0 at the tip (root_dark uses it).
-static func _blade_tuft_mesh(blades := 20, width := 1.0, tall := 0.55) -> ArrayMesh:
+static func _blade_tuft_mesh(blades := 20, width := 1.0, tall := 0.55, thick := 1.0) -> ArrayMesh:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 4242
 	var st := SurfaceTool.new()
@@ -494,10 +500,10 @@ static func _blade_tuft_mesh(blades := 20, width := 1.0, tall := 0.55) -> ArrayM
 		var mid := root + dir * (out * (0.55 + 0.35)) + Vector3(0, h * 0.55, 0) # bowed: pushed out by 35 % of the tip's offset
 		var tw := deg_to_rad(rng.randf_range(-30.0, 30.0))
 		var tan_ := Vector3(-dir.z, 0, dir.x).rotated(Vector3.UP, tw)
-		var r_l := root - tan_ * 0.018 # art11: thinner (0.030 / 0.021 in art10), 20 blades a tuft
-		var r_r := root + tan_ * 0.018
-		var m_l := mid - tan_ * 0.013
-		var m_r := mid + tan_ * 0.013
+		var r_l := root - tan_ * 0.018 * thick # art11: thinner (0.030 / 0.021 in art10), 20 blades a tuft
+		var r_r := root + tan_ * 0.018 * thick
+		var m_l := mid - tan_ * 0.013 * thick
+		var m_r := mid + tan_ * 0.013 * thick
 		var vs := [r_l, r_r, m_r, r_l, m_r, m_l, m_l, m_r, tip]
 		var fy := [0.0, 0.0, 0.55, 0.0, 0.55, 0.55, 0.55, 0.55, 1.0]
 		var fx := [0.0, 1.0, 1.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.5]
@@ -575,8 +581,45 @@ const PARTNER_OFF := 0.25      # was 0.38 m
 ## LONG_KEEP m of the fighting ground (readability, as before). _blade_tuft_mesh() stands 0.55 m at y scale 1.
 const LONG_PATCH := 0.3
 const LONG_H := Vector2(0.45, 0.75)
-const LONG_KEEP := 7.0
+## art22a A1 (ADDENDUM 1, QA21-05: hares spawned inside long saltgrass; arena spawn ring 5.5-11 m): 7 -> 12 m. Applied as
+## a filter AFTER the placement loop, which still rejects at LONG_KEEP_LOOP: the random stream stays the same, so every
+## long tuft outside 12 m (and all turf) stands exactly where it stood in round 21 (MAIN's pack spots are checked
+## against cover_layout()["tf"]).
+const LONG_KEEP := 12.0
+const LONG_KEEP_LOOP := 7.0
 const BLADE_TALL := 0.55
+## art22a A1 (spec 22 PARALLEL A1, gap 4.2, third round): NEAR blades, a new cover layer (cover_layout()["near"]) of
+## knee-high blade tufts on the ground the chase camera looks at: path_dist() <= NEAR_BAND, the walled pasture west of
+## NEAR_WEST_X (downs_west's ruler boxes are 61 % beyond the band) and within NEAR_STONE_R of the stone (the first view
+## after the kindle). Never on a road cell, never within NEAR_ARENA_KEEP m of the fighting ground (it keeps its grazed
+## turf), never within NEAR_STONE_KEEP m of the stone, never within PACK_CLEAR m of a field pack's indicative spot (the
+## Pale graze it short: packs stand on short ground, BRIEF note 5). Jittered grid at NEAR_DENSITY per m2, top of a tuft
+## NEAR_H m (never above 0.45: the hares stand 0.9 m), LIGHT blades (value x NEAR_LIFT of the cover tint) with dark
+## roots, over the dark gaps of the ground (GAP_NEAR below). Split into NEAR_CHUNK-m bands along z, each drawn only within
+## NEAR_RANGE m (visibility_range_end).
+const NEAR_BAND := 12.0
+const NEAR_WEST_X := -14.0
+const NEAR_STONE_R := 22.0
+const NEAR_ARENA_KEEP := 8.0
+const NEAR_STONE_KEEP := 2.5
+const PACK_CLEAR := 3.5
+const PACK_CLEARINGS := [Vector2(-18, -12), Vector2(20, -16), Vector2(-12, 17), Vector2(0, 38)] # spec 22 P1 indicative spots
+const NEAR_DENSITY := 2.2
+const NEAR_H := Vector2(0.25, 0.45)
+const NEAR_BLADES := 12
+const NEAR_WIDE := 0.62
+const NEAR_THICK := 1.6         # blade width x the long tufts' (0.036 m -> 0.058 m at the root)
+const NEAR_LIFT := 1.16
+const NEAR_MAX := 9000
+const NEAR_CHUNK := 20.0
+const NEAR_RANGE := 40.0
+const NEAR_TURF_DROP := 0.35    # share of the short turf dropped under the near blades (it adds nothing there; prims)
+## Dark gaps (spec 22 A1.2): the terrain mask's B ("shade") channel, col *= 1 - B * 0.55 in world_terrain.gdshader. On
+## grass inside the near zone the ground value goes x GAP_NEAR, elsewhere on the pasture's grass x GAP_FAR (linear
+## albedo); roads (paving / trodden dirt) keep their value. A slow mask (0.6 m a pixel, linear filter): no ground noise.
+const GAP_NEAR := 0.72
+const GAP_FAR := 0.85
+const ARENA_TURF_LIFT := 1.15   # the fighting ground's grazed turf, lighter over its darker ground
 
 ## A road cell: paving or trodden dirt (the turf's own rule since art05).
 static func road_cell(x: float, z: float) -> bool:
@@ -654,7 +697,7 @@ static func cover_layout() -> Dictionary:
 		var lh := rng.randf_range(LONG_H.x, LONG_H.y) * (0.9 + patch * 0.2)
 		lh = clampf(lh, LONG_H.x, LONG_H.y)
 		var qg := ground_at(q.x, q.z)
-		if qg.x > 0.2 or qg.y > 0.32 or Vector2(q.x, q.z).distance_to(ARENA) < LONG_KEEP:
+		if qg.x > 0.2 or qg.y > 0.32 or Vector2(q.x, q.z).distance_to(ARENA) < LONG_KEEP_LOOP:
 			continue
 		tf.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s2, lh / BLADE_TALL, s2)), q))
 		var c2 := cover_tint(q.x, q.z, rng)
@@ -679,7 +722,102 @@ static func cover_layout() -> Dictionary:
 		turf.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s * 1.6, s, s * 1.6)), p))
 		tcols.append(cover_tint(p.x, p.z, rng))
 		ring += 1
-	return {"tf": tf, "cols": cols, "turf": turf, "tcols": tcols, "ros": ros, "rcols": rcols, "fl": fl, "fcols": fcols}
+	# art22a A1: everything below only filters / recolours what the loops above placed (same random stream as round 21).
+	# (a) LONG_KEEP 12 m round the fighting ground (QA21-05), the flowers of those drifts with them.
+	var tf2: Array[Transform3D] = []
+	var cols2: Array[Color] = []
+	for i in tf.size():
+		if Vector2(tf[i].origin.x, tf[i].origin.z).distance_to(ARENA) >= LONG_KEEP:
+			tf2.append(tf[i])
+			cols2.append(cols[i])
+	var fl2: Array[Transform3D] = []
+	var fcols2: Array[Color] = []
+	for i in fl.size():
+		if Vector2(fl[i].origin.x, fl[i].origin.z).distance_to(ARENA) >= LONG_KEEP - 0.5:
+			fl2.append(fl[i])
+			fcols2.append(fcols[i])
+	# (b) the short turf under the near blades thinned (NEAR_TURF_DROP; never the fighting ground's ring), (c) the ring
+	# lighter over its darker ground.
+	var turf2: Array[Transform3D] = []
+	var tcols2: Array[Color] = []
+	var ring0 := turf.size() - ring
+	for i in turf.size():
+		var o := turf[i].origin
+		if i < ring0:
+			if near_zone(o.x, o.z) and _hash2(o.x, o.z) < NEAR_TURF_DROP:
+				continue
+			turf2.append(turf[i])
+			tcols2.append(tcols[i])
+		else:
+			var c := tcols[i]
+			turf2.append(turf[i])
+			tcols2.append(Color(c.r * ARENA_TURF_LIFT, c.g * ARENA_TURF_LIFT, c.b * ARENA_TURF_LIFT, 1.0))
+	var nl := near_layout()
+	return {"tf": tf2, "cols": cols2, "turf": turf2, "tcols": tcols2, "ros": ros, "rcols": rcols, "fl": fl2, "fcols": fcols2,
+		"near": nl["near"], "ncols": nl["ncols"]}
+
+## art22a A1: a cheap deterministic 0..1 hash of a spot (thinning without touching any random stream).
+static func _hash2(x: float, z: float) -> float:
+	var h := sin(x * 12.9898 + z * 78.233) * 43758.5453
+	return h - floorf(h)
+
+## art22a A1: true where the near blades grow (before the keep-outs): path_dist() <= NEAR_BAND, the west pasture strip,
+## or within NEAR_STONE_R of the stone; only on ground the turf may take (outside() <= 7: the lane banks too).
+static func near_zone(x: float, z: float) -> bool:
+	if outside(x, z) > 7.0:
+		return false
+	if path_dist(x, z) <= NEAR_BAND or Vector2(x, z).distance_to(STONE_POS) <= NEAR_STONE_R:
+		return true
+	return x < NEAR_WEST_X and outside(x, z) <= 0.0
+
+## art22a A1: the near-blade placement (own seed: no other layer moves). Jittered grid, NEAR_DENSITY per m2.
+static func near_layout() -> Dictionary:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 2207
+	var out: Array[Transform3D] = []
+	var cols: Array[Color] = []
+	var step := sqrt(1.0 / NEAR_DENSITY)
+	var z := -66.0
+	while z < 66.0:
+		var x := -30.0
+		while x < 26.0:
+			var px := x + rng.randf() * step
+			var pz := z + rng.randf() * step
+			var rot := rng.randf() * TAU
+			var hs := rng.randf()
+			var ws := rng.randf_range(0.8, 1.15)
+			var tv := rng.randf()
+			x += step
+			if not near_zone(px, pz) or road_cell(px, pz):
+				continue
+			var p2 := Vector2(px, pz)
+			if p2.distance_to(ARENA) < NEAR_ARENA_KEEP or p2.distance_to(STONE_POS) < NEAR_STONE_KEEP:
+				continue
+			var clear := false
+			for c in PACK_CLEARINGS:
+				if p2.distance_to(c) < PACK_CLEAR:
+					clear = true
+					break
+			if clear or out.size() >= NEAR_MAX:
+				continue
+			var top := lerpf(NEAR_H.x, NEAR_H.y, hs)
+			var ys := top / NEAR_H.y
+			out.append(Transform3D(Basis(Vector3.UP, rot).scaled(Vector3(ws, ys, ws)), Vector3(px, height(px, pz) - 0.02, pz)))
+			var ct := cover_tint(px, pz, rng)
+			var v := NEAR_LIFT * (0.94 + tv * 0.12)
+			cols.append(Color(ct.r * v, ct.g * v, ct.b * v, 1.0))
+		z += step
+	return {"near": out, "ncols": cols}
+
+## art22a A1.2: the dark-gap factor of the terrain mask's B channel at a spot (0 = untouched; col *= 1 - B * 0.55).
+static func gap_shade(x: float, z: float, g: Vector3) -> float:
+	var grass := 1.0 - clampf(maxf(g.x / 0.25, g.y / 0.4), 0.0, 1.0)
+	if grass <= 0.0 or outside(x, z) > 7.0:
+		return 0.0
+	var k := GAP_FAR
+	if near_zone(x, z):
+		k = GAP_NEAR
+	return (1.0 - k) / 0.55 * grass
 
 static func _grass(root: Node3D) -> void:
 	var lay := cover_layout()
@@ -697,6 +835,7 @@ static func _grass(root: Node3D) -> void:
 	var grass := _cover(root, "Grass", _blade_tuft_mesh(20, 1.0, BLADE_TALL), tf, cols, blade, box)
 	_cover(root, "Turf", _tuft_mesh(3, 0.62, 0.5), turf, tcols, low, box)
 	_cover(root, "Rosettes", _rosette_mesh(), ros, rcols, low, box)
+	_near_chunks(root, lay["near"], lay["ncols"])
 	var quad := SurfaceTool.new()
 	quad.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var qc := [Vector3(-0.09, 0, 0), Vector3(0.09, 0, 0), Vector3(0.09, 0.52, 0), Vector3(-0.09, 0.52, 0)]
@@ -723,6 +862,39 @@ static func _grass(root: Node3D) -> void:
 	flowers.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	flowers.custom_aabb = grass.custom_aabb
 	root.add_child(flowers)
+
+## art22a A1: the near blades, one MultiMesh per NEAR_CHUNK-m band along z ("Near0".."NearN"), each with its own AABB
+## and visibility_range_end NEAR_RANGE, so the far bands cost nothing. Light blades, dark roots (root_dark 0.55).
+static func _near_chunks(root: Node3D, near: Array[Transform3D], ncols: Array[Color]) -> void:
+	var mat := WorldKit.foliage("grass_card", Color(0.72, 0.75, 0.54), 0.08, {"root_dark": 0.55, "solid": 1.0})
+	var mesh := _blade_tuft_mesh(NEAR_BLADES, NEAR_WIDE, NEAR_H.y, NEAR_THICK)
+	var bands := {}
+	for i in near.size():
+		var b := int(floorf((near[i].origin.z + 66.0) / NEAR_CHUNK))
+		if not bands.has(b):
+			bands[b] = []
+		bands[b].append(i)
+	var keys := bands.keys()
+	keys.sort()
+	for b in keys:
+		var idx: Array = bands[b]
+		var lo := Vector3(INF, INF, INF)
+		var hi := -lo
+		for i in idx:
+			lo = lo.min(near[i].origin)
+			hi = hi.max(near[i].origin)
+		var c := (lo + hi) * 0.5
+		c.y = 0.0
+		var tl: Array[Transform3D] = []
+		var cl: Array[Color] = []
+		for i in idx:
+			tl.append(Transform3D(near[i].basis, near[i].origin - c))
+			cl.append(ncols[i])
+		var aabb := AABB(lo - c - Vector3(0.5, 0.5, 0.5), hi - lo + Vector3(1.0, 1.5, 1.0))
+		var inst := _cover(root, "Near%d" % int(b), mesh, tl, cl, mat, aabb)
+		inst.position = c
+		inst.visibility_range_end = NEAR_RANGE
+		inst.visibility_range_end_margin = 4.0
 
 # ---------------------------------------------------------------- sky, haze, grade
 ## A high thin overcast, the sun a pale disc behind it; long soft haze so the downs fade out in layers.

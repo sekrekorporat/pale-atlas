@@ -2,6 +2,11 @@
 ## scene and checks the instance data: Turf >= 30000 (the extra only within TURF_NEAR m of a road), the long saltgrass
 ## stands 0.45-0.75 m on average (knee to mid-thigh on Teo), no long tuft within 7 m of the fighting ground, no turf or
 ## long tuft on a road cell (paving / trodden dirt), and the ground takes the blade detail (<= 0.25, spec cap).
+## art22a A1 (spec 22 PARALLEL A1 + ADDENDUM 1 QA21-05): no long tuft within LONG_KEEP = 12 m of the fighting ground (the
+## hares' spawn ring is 5.5-11 m); the near blades ("near"): <= NEAR_MAX tufts, tops 0.25-0.45 m, none on a road cell,
+## within 8 m of the fighting ground, within 2.5 m of the stone or within PACK_CLEAR m of a pack clearing; the Near*
+## chunk MultiMeshes hold exactly the layout and are range-culled (<= 40 m); the ground mask carries the dark gaps (B)
+## on grass only and solid dirt on the trodden line (QA21-02 road note).
 extends Node
 
 var fails: Array[String] = []
@@ -41,13 +46,13 @@ func _ready() -> void:
 		hmin = minf(hmin, h)
 		hmax = maxf(hmax, h)
 		var p := t.origin
-		if Vector2(p.x, p.z).distance_to(SaltgrassSet.ARENA) < 7.0:
+		if Vector2(p.x, p.z).distance_to(SaltgrassSet.ARENA) < SaltgrassSet.LONG_KEEP:
 			near_arena += 1
 		if SaltgrassSet.road_cell(p.x, p.z):
 			on_road += 1
 	var mean := hsum / maxf(gl.size(), 1)
 	check("long saltgrass: %d tufts, mean height %.3f m (0.45-0.75), range %.2f-%.2f" % [gl.size(), mean, hmin, hmax], gl.size() > 3000 and mean >= 0.45 and mean <= 0.75 and hmin >= 0.449 and hmax <= 0.751)
-	check("no long tuft within 7 m of the fighting ground (%d)" % near_arena, near_arena == 0)
+	check("no long tuft within %.0f m of the fighting ground (%d)" % [SaltgrassSet.LONG_KEEP, near_arena], near_arena == 0 and SaltgrassSet.LONG_KEEP >= 12.0)
 	check("no long tuft on a road cell (%d)" % on_road, on_road == 0)
 	var t_road := 0
 	var t_far := 0
@@ -59,6 +64,46 @@ func _ready() -> void:
 			t_far += 1
 	check("no turf on a road cell (%d of %d)" % [t_road, tl.size()], t_road == 0)
 	check("turf past the old cap lies within %.0f m of a road or the fighting ground (%d outside)" % [SaltgrassSet.TURF_NEAR, t_far], t_far == 0)
+	# art22a A1: the near blades.
+	var nl: Array[Transform3D] = lay["near"]
+	var ncl: Array[Color] = lay["ncols"]
+	var n_sum := 0
+	var n_chunks := 0
+	var n_cull := true
+	for c in root.get_children():
+		if c is MultiMeshInstance3D and String(c.name).begins_with("Near"):
+			n_chunks += 1
+			n_sum += (c as MultiMeshInstance3D).multimesh.instance_count
+			n_cull = n_cull and c.visibility_range_end > 0.0 and c.visibility_range_end <= 40.0
+	check("Near chunks hold the near layout (%d chunks, %d of %d)" % [n_chunks, n_sum, nl.size()], n_chunks >= 1 and n_chunks <= 8 and n_sum == nl.size() and ncl.size() == nl.size())
+	check("Near chunks range-culled within 40 m", n_cull)
+	check("near blades: 3000 <= %d < NEAR_MAX %d (no cut-off by the cap)" % [nl.size(), SaltgrassSet.NEAR_MAX], nl.size() >= 3000 and nl.size() < SaltgrassSet.NEAR_MAX)
+	var nmin := 99.0
+	var nmax := 0.0
+	var n_road := 0
+	var n_ar := 0
+	var n_st := 0
+	var n_pk := 0
+	for t in nl:
+		var h := t.basis.y.length() * SaltgrassSet.NEAR_H.y
+		nmin = minf(nmin, h)
+		nmax = maxf(nmax, h)
+		var q := Vector2(t.origin.x, t.origin.z)
+		if SaltgrassSet.road_cell(q.x, q.y):
+			n_road += 1
+		if q.distance_to(SaltgrassSet.ARENA) < 8.0:
+			n_ar += 1
+		if q.distance_to(SaltgrassSet.STONE_POS) < 2.5:
+			n_st += 1
+		for c in SaltgrassSet.PACK_CLEARINGS:
+			if q.distance_to(c) < SaltgrassSet.PACK_CLEAR:
+				n_pk += 1
+	check("near blade tops %.3f-%.3f m (0.25-0.45)" % [nmin, nmax], nmin >= 0.249 and nmax <= 0.451)
+	check("no near blade on a road cell (%d), within 8 m of the fighting ground (%d), within 2.5 m of the stone (%d), in a pack clearing (%d)" % [n_road, n_ar, n_st, n_pk], n_road == 0 and n_ar == 0 and n_st == 0 and n_pk == 0)
+	# the ground mask: dark gaps on grass only, solid dirt on the trodden line
+	var gq := SaltgrassSet.gap_shade(-8.0, 0.0, SaltgrassSet.ground_at(-8.0, 0.0))
+	var gr := SaltgrassSet.gap_shade(0.0, -3.0, SaltgrassSet.ground_at(0.0, -3.0))
+	check("dark gaps: near grass B %.2f (1 - B*0.55 = %.2f), trodden line B %.2f" % [gq, 1.0 - gq * 0.55, gr], absf((1.0 - gq * 0.55) - SaltgrassSet.GAP_NEAR) < 0.02 and gr < 0.05)
 	var ter := root.get_node_or_null("Terrain") as MeshInstance3D
 	var bd: float = (ter.material_override as ShaderMaterial).get_shader_parameter("blade_detail") if ter else -1.0
 	check("ground blade detail on, within the spec cap (%.2f)" % bd, bd > 0.0 and bd <= 0.25)
