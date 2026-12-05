@@ -99,6 +99,12 @@ func _ready() -> void:
 			c.position = Vector3(0, 1.3, 0)
 	cooldown = randf_range(1.5, 2.5)
 
+## art22 P1: waiting in a field pack, the knot breathes and its strokes turn slowly (no pattern, no aim).
+func _idle(delta: float) -> void:
+	bob += delta
+	for i in strokes.size():
+		strokes[i].rotation.y += delta * (0.5 + i * 0.1)
+
 func _think(delta: float) -> void:
 	var p := find_player()
 	bob += delta

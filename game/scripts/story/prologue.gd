@@ -22,6 +22,8 @@ const LINES := {
 	],
 	"wave_3": [
 		["Mirela", "That's three. Even the blank gets bored eventually."],
+		# art22 P1 step 6: the field packs (FieldPacks) wait out in the open from now on
+		["Mirela", "More of them graze out in the open. Twos and threes. Don't let them get behind you."],
 		["Mirela", "I'll ink the hill in. The old belfry stands north of you, courier, and it is drowning. Go and look, or go home and sleep."],
 	],
 }
@@ -31,6 +33,8 @@ var player: Player
 var arena: Arena
 ## The human Mirela at the waystone (null with the greybox fallback).
 var mirela: Npc
+## art22 P1: the small fights out in the open (scripts/world/field_packs.gd).
+var field_packs: FieldPacks
 
 const NORTH_ROAD_ARRIVAL := Vector3(0, 1, -53) # art19 P1h
 
@@ -43,6 +47,8 @@ func _ready() -> void:
 	if arena:
 		arena.wave_cleared.connect(func(w: int): beat("wave_%d" % w))
 	SaltgrassSet.build(get_parent() as Node3D) # World B set: terrain, walls, ruin, grass, sky (before the wash-out copies the sky)
+	field_packs = FieldPacks.new() # art22 P1: after the set (its spots read SaltgrassSet), before the kindle check below
+	get_parent().add_child(field_packs)
 	_place_mirela()
 	_dim_waystone()
 	_wash_out()
@@ -99,6 +105,10 @@ func _dialogue_busy() -> bool:
 	var box := get_tree().get_first_node_in_group("dialogue_box") as DialogueBox
 	return box != null and box.is_busy()
 
+## art22 P1 (spec 22 step 3): the arena's waves count wherever they are; any other living, woken Pale (a field pack)
+## counts within REST_ENEMY_R m of Teo. A pack still waiting in its idle pose is not in group "enemies" and never counts.
+const REST_ENEMY_R := 20.0
+
 func _enemies_up() -> bool:
 	if arena and arena.alive_count() > 0:
 		return true
@@ -106,7 +116,8 @@ func _enemies_up() -> bool:
 		if is_instance_valid(e) and not (e as Node).is_queued_for_deletion():
 			var h = e.get("health")
 			if h == null or not h.is_dead():
-				return true
+				if player == null or not (e is Node3D) or (e as Node3D).global_position.distance_to(player.global_position) <= REST_ENEMY_R:
+					return true
 	return false
 
 func can_rest() -> bool:
@@ -120,6 +131,8 @@ func can_rest() -> bool:
 
 func rest() -> void:
 	rests += 1
+	if field_packs: # art22 P1: the waystone is the "respawn" point: cleared packs come back where they stood
+		field_packs.reset_cleared()
 	Save.write()
 	if player and player.health:
 		player.health.heal(player.health.max_hp)

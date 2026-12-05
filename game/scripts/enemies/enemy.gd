@@ -5,6 +5,8 @@ extends CharacterBody3D
 
 signal defeated(enemy: Enemy)
 signal telegraphed(seconds: float) # art21a A1: the tell rises from 0 (Sfx plays the wind-up sound)
+## art22 P1: a field-pack Pale waiting in the open (FieldPacks) wakes on its pack's call or when it is hit.
+signal woke(enemy: Enemy)
 
 @export var max_hp := 30.0
 @export var move_speed := 3.0
@@ -30,9 +32,13 @@ const DISSOLVE_TIME := 0.55
 var _tell := 0.0
 var _punch: Tween
 const TELL_COLOR := Color(1.0, 0.42, 0.55)
+## art22 P1 (spec 22 MAIN P1): a Pale of a field pack waits in its idle pose (no AI, no chase) until its pack wakes it
+## (Teo within the wake radius) or a hit lands on it. While dormant it is in group "pale_waiting", NOT "enemies", so
+## nothing treats it as a fight yet (music combat layer, HUD fight lock, lock-on, rest prompt, minimap dots).
+var dormant := false
 
 func _ready() -> void:
-	add_to_group("enemies")
+	add_to_group("pale_waiting" if dormant else "enemies")
 	collision_layer = Layers.bit(Layers.ENEMY_BODY)
 	collision_mask = Layers.mask([Layers.WORLD, Layers.ENEMY_BODY, Layers.PLAYER_BODY])
 	health = Health.new()
@@ -157,6 +163,12 @@ func _physics_process(delta: float) -> void:
 	for m in _mats:
 		m.set_shader_parameter("tell", tl)
 		m.set_shader_parameter("flash", fl)
+	if dormant:
+		velocity.x = 0.0
+		velocity.z = 0.0
+		_idle(delta)
+		move_and_slide()
+		return
 	if stagger > 0.0:
 		stagger -= delta
 		velocity.x = knock.x
@@ -166,11 +178,27 @@ func _physics_process(delta: float) -> void:
 		_think(delta)
 	move_and_slide()
 
+## art22 P1: the waiting pose's own motion (hares: the idle head / ear sway of their pose code; smudges override).
+func _idle(_delta: float) -> void:
+	pass
+
+## art22 P1: leave the waiting pose and fight as in the arena. Returns true if it was asleep.
+func wake() -> bool:
+	if not dormant or health == null or health.is_dead():
+		return false
+	dormant = false
+	if is_in_group("pale_waiting"):
+		remove_from_group("pale_waiting")
+	add_to_group("enemies")
+	woke.emit(self)
+	return true
+
 func telegraph(seconds: float) -> void:
 	if _tell <= 0.0 and seconds > 0.0: telegraphed.emit(seconds)
 	_tell = maxf(_tell, seconds)
 
 func _on_hit(amount: float, kb: Vector3, _source: Node) -> void:
+	wake() # art22 P1: a hit wakes a waiting field-pack Pale (and FieldPacks wakes its pack)
 	_flash = 0.25
 	knock = Vector3(kb.x, 0, kb.z)
 	stagger = maxf(stagger, 0.18 + kb.length() * 0.02)

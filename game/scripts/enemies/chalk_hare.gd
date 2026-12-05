@@ -129,6 +129,14 @@ func _update_lane() -> void:
 		lane.position = Vector3(lunge_dir.x, 0, lunge_dir.z) * (LANE_LEN * 0.5 + 0.2) + Vector3(0, 0.04, 0)
 		_lane_mat.set_shader_parameter("alpha", lerpf(0.4, 1.0, clampf(1.0 - t / 0.45, 0.0, 1.0)))
 
+## art22 P1: a field-pack hare comes straight at Teo when its pack wakes (no wandering first).
+func wake() -> bool:
+	if not super():
+		return false
+	state = CHASE
+	t = 0.0
+	return true
+
 func _think(delta: float) -> void:
 	var p := find_player()
 	t -= delta
