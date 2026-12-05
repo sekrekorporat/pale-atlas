@@ -75,7 +75,7 @@ func _ready() -> void:
 			n_chunks += 1
 			n_sum += (c as MultiMeshInstance3D).multimesh.instance_count
 			n_cull = n_cull and c.visibility_range_end > 0.0 and c.visibility_range_end <= 40.0
-	check("Near chunks hold the near layout (%d chunks, %d of %d)" % [n_chunks, n_sum, nl.size()], n_chunks >= 1 and n_chunks <= 8 and n_sum == nl.size() and ncl.size() == nl.size())
+	check("Near chunks hold the near layout (%d chunks, %d of %d)" % [n_chunks, n_sum, nl.size()], n_chunks >= 1 and n_chunks <= 16 and n_sum == nl.size() and ncl.size() == nl.size())
 	check("Near chunks range-culled within 40 m", n_cull)
 	check("near blades: 3000 <= %d < NEAR_MAX %d (no cut-off by the cap)" % [nl.size(), SaltgrassSet.NEAR_MAX], nl.size() >= 3000 and nl.size() < SaltgrassSet.NEAR_MAX)
 	var nmin := 99.0

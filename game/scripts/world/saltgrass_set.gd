@@ -612,8 +612,9 @@ const NEAR_THICK := 1.6         # blade width x the long tufts' (0.036 m -> 0.05
 const NEAR_LIFT := 1.17         # x (0.94-1.06) per tuft = value x 1.10-1.24 of the cover tint (spec 1.10-1.25)
 const NEAR_MAX := 9000
 const NEAR_CHUNK := 20.0
-const NEAR_RANGE := 40.0
-const NEAR_TURF_DROP := 0.35    # share of the short turf dropped under the near blades (it adds nothing there; prims)
+const NEAR_RANGE := 36.0
+const NEAR_SPLIT_X := -2.0     # chunks: NEAR_CHUNK-m bands along z, each split in two at this x (a view along x culls the far half)
+const NEAR_TURF_DROP := 0.55    # share of the short turf dropped under the near blades (it adds nothing there; prims)
 ## Dark gaps (spec 22 A1.2): the terrain mask's B ("shade") channel, col *= 1 - B * 0.55 in world_terrain.gdshader. On
 ## grass inside the near zone the ground value goes x GAP_NEAR, elsewhere on the pasture's grass x GAP_FAR (linear
 ## albedo); roads (paving / trodden dirt) keep their value. A slow mask (0.6 m a pixel, linear filter): no ground noise.
@@ -871,14 +872,14 @@ static func _grass(root: Node3D) -> void:
 	flowers.custom_aabb = grass.custom_aabb
 	root.add_child(flowers)
 
-## art22a A1: the near blades, one MultiMesh per NEAR_CHUNK-m band along z ("Near0".."NearN"), each with its own AABB
+## art22a A1: the near blades, one MultiMesh per NEAR_CHUNK-m band along z and side of NEAR_SPLIT_X ("Near<2 band + side>"), each with its own AABB
 ## and visibility_range_end NEAR_RANGE, so the far bands cost nothing. Light blades, dark roots (root_dark 0.55).
 static func _near_chunks(root: Node3D, near: Array[Transform3D], ncols: Array[Color]) -> void:
 	var mat := WorldKit.foliage("grass_card", Color(0.72, 0.75, 0.54), 0.08, {"root_dark": 0.55, "solid": 1.0})
 	var mesh := _blade_tuft_mesh(NEAR_BLADES, NEAR_WIDE, NEAR_H.y, NEAR_THICK)
 	var bands := {}
 	for i in near.size():
-		var b := int(floorf((near[i].origin.z + 66.0) / NEAR_CHUNK))
+		var b := int(floorf((near[i].origin.z + 66.0) / NEAR_CHUNK)) * 2 + (0 if near[i].origin.x < NEAR_SPLIT_X else 1)
 		if not bands.has(b):
 			bands[b] = []
 		bands[b].append(i)
