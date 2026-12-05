@@ -144,6 +144,7 @@ func _think(delta: float) -> void:
 			spiral_angle = randf() * TAU
 	pattern += 1
 	cooldown = 2.4
+	_cancelled_once = false
 
 func _make_ring() -> void:
 	_ring_mat = StandardMaterial3D.new()
@@ -186,3 +187,28 @@ func _fire(dir: Vector3, kind: int, speed: float) -> void:
 func live_shots() -> int:
 	_live = _live.filter(func(x): return is_instance_valid(x) and x.is_inside_tree())
 	return _live.size()
+
+## art18b, shipped art19b B3: the same rule as the hare. A landed hit during the 0.45 s ring tell cancels the
+## pattern (the tell and ring go out, the countdown restarts at 0.8 s, the same pattern comes again); a strong hit
+## (|kb| >= 9) also cuts a spiral short. Plus the two-camera flinch.
+## QA18-05 guard: only Teo's own blows cancel (an ember or a returned glyph shot never does), and at most once per
+## pattern (`_cancelled_once`, cleared when the pattern fires), so neither embers nor a melee chain can mute it.
+const TELL_RESTART := 0.8
+var _cancelled_once := false
+
+func _on_hit(amount: float, kb: Vector3, source: Node) -> void:
+	var telling := cooldown > 0.0 and cooldown < 0.45 and spiral_time <= 0.0
+	var melee := is_instance_valid(source) and source.is_in_group("player") # Teo himself, not his embers
+	super(amount, kb, source)
+	if health.is_dead():
+		return
+	if telling and melee and not _cancelled_once:
+		_cancelled_once = true
+		cooldown = TELL_RESTART
+		cancel_tell()
+		if warn_ring:
+			warn_ring.visible = false
+	elif melee and spiral_time > 0.0 and kb.length() >= 9.0:
+		spiral_time = 0.0
+		cooldown = 1.2
+	flinch(kb, clampf(0.1 + kb.length() * 0.015, 0.13, 0.3))

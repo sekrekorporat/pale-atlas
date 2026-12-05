@@ -54,7 +54,7 @@ func _drive_to(h: ChalkHare, dist: float, want: int, limit := 90) -> bool:
 			return true
 	return false
 
-func _hit(h: ChalkHare, damage: float, kb_len: float) -> bool:
+func _hit(h: Enemy, damage: float, kb_len: float) -> bool:
 	var kb := h.global_position - teo.global_position
 	kb.y = 0.0
 	kb = kb.normalized() * kb_len
@@ -161,6 +161,66 @@ func _ready() -> void:
 	_hit(hare, 10.0, 3.0)
 	await _wait(3)
 	check("killing hit: dissolve runs", is_instance_valid(hare) and hare.dissolve > 0.0)
+
+	# ---- 7. Smudge: a hit inside its 0.45 s ring tell cancels the pattern (no volley), the tell restarts
+	var sm := Smudge.new()
+	add_child(sm)
+	sm.global_position = Vector3(6, 0.1, 0)
+	await _wait(3)
+	teo.global_position = sm.global_position + Vector3(0, 0.8, 4.0)
+	sm.cooldown = 0.3
+	await _wait(2)
+	check("smudge is telling", sm.tell_amount() > 0.0)
+	var pat := sm.pattern
+	check("hit on the telling smudge lands", _hit(sm, 10.0, 3.0))
+	check("smudge: tell off, countdown restarted (cooldown %.2f)" % sm.cooldown, sm.tell_amount() == 0.0 and absf(sm.cooldown - Smudge.TELL_RESTART) < 0.02)
+	await _wait(20)
+	check("smudge: no volley fired by the cut tell (pattern %d -> %d)" % [pat, sm.pattern], sm.pattern == pat)
+	# QA18-05 guard: one cancel per pattern, so a second blow in the restarted tell does not mute it again
+	var w7 := 0
+	while sm.cooldown >= 0.40 and w7 < 60:
+		await _wait(1)
+		w7 += 1
+	check("smudge: telling again after the restart", sm.tell_amount() > 0.0)
+	_hit(sm, 10.0, 3.0)
+	check("smudge: second blow in the same pattern does not cancel (cooldown %.2f)" % sm.cooldown, sm.cooldown < 0.45)
+	await _wait(40)
+	check("smudge: the pattern fires after the second blow (pattern %d -> %d)" % [pat, sm.pattern], sm.pattern == pat + 1)
+	sm.queue_free()
+
+	# ---- 8. QA18-05: an ember every 0.55 s from 8 m never cancels the tell; the Smudge still fires within 2.5 s
+	var sm2 := Smudge.new()
+	add_child(sm2)
+	sm2.global_position = Vector3(-6, 0.1, -6)
+	await _wait(3)
+	sm2.health.max_hp = 1000.0
+	sm2.health.hp = 1000.0
+	teo.global_position = sm2.global_position + Vector3(0, 0.0, 8.0)
+	sm2.cooldown = 1.2
+	var pat2 := sm2.pattern
+	var fired_at := -1
+	var tell_hits := 0
+	var hits := 0
+	var e_hp0 := sm2.health.hp
+	for f in 150: # 2.5 s at 60 fps
+		if f % 33 == 0: # an ember every 0.55 s
+			EmberShot.spawn(self, teo.global_position + Vector3(0, 0.9, 0), sm2.global_position - teo.global_position, sm2)
+		var telling := sm2.cooldown > 0.0 and sm2.cooldown < 0.45 and sm2.spiral_time <= 0.0
+		await _wait(1)
+		if not is_instance_valid(sm2):
+			break
+		if sm2.health.hp < e_hp0:
+			hits += 1
+			if telling:
+				tell_hits += 1
+			e_hp0 = sm2.health.hp
+		if fired_at < 0 and sm2.pattern != pat2:
+			fired_at = f + 1
+	print("SMUDGE EMBERS hits %d (in the tell %d), fired at %.2f s" % [hits, tell_hits, fired_at / 60.0])
+	check("embers land on the smudge (%d hits, %d inside the tell)" % [hits, tell_hits], hits >= 3 and tell_hits >= 1)
+	check("an ember every 0.55 s from 8 m: the Smudge still fires within 2.5 s (%.2f s)" % (fired_at / 60.0), fired_at > 0 and fired_at <= 150)
+	if is_instance_valid(sm2):
+		sm2.queue_free()
 
 	if fails.is_empty():
 		print("PASS hare_hit_test")
