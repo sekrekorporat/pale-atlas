@@ -7,6 +7,7 @@
 ##   - Health.damaged on an Enemy's Health   -> "hit_pale"      (sword or ember on a Pale-born)
 ##   - Health.damaged on the Player's Health  -> "hurt_teo"
 ##   - Enemy.defeated                         -> "burn_away"     (the Pale-born burns out like paper)
+##   - Enemy.telegraphed (the pink tell rises) -> "tell"         (art21a: the wind-up you can hear; see TELL)
 ##   - the Player (group "player") is polled every physics frame:
 ##       a swing entering its active window    -> "swing_light" (light 1-2; light 3 a little lower) / "swing_heavy"
 ##       state DODGE begins                     -> "roll_cloth"
@@ -62,6 +63,9 @@ const SOUNDS := {
 	# max, heard not loud), orb_pop when the sword cuts a shot (-22); glyph_shot.gd calls them guarded with has_sound
 	"orb_fire": ["orb_fire_1.ogg", "orb_fire_2.ogg", "orb_fire_3.ogg"],
 	"orb_pop": ["orb_pop_1.ogg", "orb_pop_2.ogg", "orb_pop_3.ogg", "orb_pop_4.ogg"], # art18b: 3-4 crack 2.5-7 kHz, ping 1.5 / 2.1 kHz
+	# art21a (spec 21 A1 = MEVAL 20 §5): an enemy's wind-up, a soft rising chalk-and-glass inhale 0.32-0.39 s, band
+	# 1.5-6 kHz, 85-110 ms rise (music/gen/build_tell.py, our own synthesis; -15.5 LUFS momentary max, <= -4.5 dBTP)
+	"tell": ["tell_1.ogg", "tell_2.ogg", "tell_3.ogg"],
 }
 ## Per-id trim in dB on top of the file's own level (files are mastered: swings -26, steps -30 (art15b), hits/hurt/
 ## flare/burn -20 LUFS short-term max; art15b hits/hurt -12 LUFS momentary max at <= -2 dBTP; art16b stone steps
@@ -97,6 +101,16 @@ var _land_frame := -2            # art19b: last Player.landed_frame seen (-2 = n
 const LAND_SOFT := 4.0          # m/s: a landing slower than this plays 3 dB down
 var _last_hit_real := -1.0      # art19b B2.1: _clock of the last REAL hit sound (one blow = one hit sound)
 const HIT_GAP := 0.04           # a second enemy damaged by the same blow (< 0.04 s later) stays silent
+## art21a A1: the wind-up ("tell") sound. Enemy.telegraphed fires only when the pink tell rises from 0 (a telegraph()
+## while it is lit, e.g. smudge.gd refreshing it every frame of its last 0.45 s, stays silent). Pitch + trim by class
+## (class -> [pitch, dB]); at most one tell per enemy per TELL_GAP s and at most TELL_VOICES tells sounding at once
+## (a pack of hares winding up in one frame is two voices, not a stack). Unknown Enemy classes: pitch 1, 0 dB.
+const TELL := {"hare": [1.12, 0.0], "smudge": [0.92, 0.0], "cantor": [0.80, 2.0]}
+const TELL_GAP := 0.6
+const TELL_VOICES := 2
+var _tell_last := {}            # enemy instance id -> _clock of its last tell sound
+var _tell_until: Array[float] = []  # _clock when each sounding tell ends
+var last_tell := {}             # {"cls", "pitch", "db"} of the last tell played (tests)
 
 
 func _ready() -> void:
@@ -219,6 +233,7 @@ func _hook_enemy(e: Enemy) -> void:
 		return
 	_hooked[e.get_instance_id()] = true
 	e.defeated.connect(_on_enemy_defeated)
+	e.telegraphed.connect(_on_enemy_telegraphed.bind(e))
 
 
 func _on_enemy_damaged(amount: float, _source: Node) -> void:
@@ -242,8 +257,45 @@ func _on_player_damaged(_amount: float, _source: Node) -> void:
 	play("hurt_teo")
 
 
-func _on_enemy_defeated(_e: Enemy) -> void:
+func _on_enemy_defeated(e: Enemy) -> void:
 	play("burn_away")
+	if is_instance_valid(e):
+		_tell_last.erase(e.get_instance_id())
+
+
+func tell_class(e: Node) -> String:
+	if e is ChalkHare:
+		return "hare"
+	if e is Smudge:
+		return "smudge"
+	if e is ChoirMoth:
+		return "cantor"
+	return ""
+
+
+## art21a A1: the rising edge of an enemy's tell (Enemy.telegraphed, bound to the enemy in _hook_enemy).
+func _on_enemy_telegraphed(_seconds: float, e: Enemy) -> void:
+	if not is_instance_valid(e):
+		return
+	var iid := e.get_instance_id()
+	if _tell_last.has(iid) and _clock - float(_tell_last[iid]) < TELL_GAP:
+		return
+	var live: Array[float] = []
+	for u in _tell_until:
+		if u > _clock:
+			live.append(u)
+	_tell_until = live
+	if _tell_until.size() >= TELL_VOICES:
+		return
+	var cls := tell_class(e)
+	var pd: Array = TELL.get(cls, [1.0, 0.0])
+	if not play("tell", float(pd[0]), float(pd[1])):
+		return
+	_tell_last[iid] = _clock
+	var files := available("tell")
+	var s: AudioStream = stream(files[int(_last_variant.get("tell", 0)) % files.size()])
+	_tell_until.append(_clock + (s.get_length() if s != null else 0.4) / maxf(0.1, float(pd[0])))
+	last_tell = {"cls": cls, "pitch": float(pd[0]), "db": float(pd[1])}
 
 
 func _physics_process(delta: float) -> void:

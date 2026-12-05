@@ -10,6 +10,9 @@
 ##      footsteps never come closer than STEP_MIN_GAP and not while standing still.
 ##   (art19b B2.2) Teo dropped from 1.6 m -> one land_<surface> request
 ##   (art19b B2.1) two enemies damaged by one blow (same frame) -> ONE hit_pale; a second blow 0.1 s later -> one more
+##   (art21a A1) an enemy's tell rising from 0 -> one "tell" request in the same call (pitch by class); a second
+##   telegraph() while lit -> none; 3 hares telegraphing in one frame -> 2 requests (TELL_VOICES); the same enemy again
+##   inside TELL_GAP -> none, after it -> one
 ## Ids whose files did not ship get a stand-in stream for part 3 and 6, so the wiring is tested either way.
 extends Node
 
@@ -243,6 +246,7 @@ func run() -> void:
 	for ek in pair:
 		ek.queue_free()
 	await wait(0.3)
+	await tells(sfx, main, player)
 	# art19b B2.2: Teo dropped from 1.6 m: air -> ground gives ONE land_* request (the surface of step_id())
 	heard.clear()
 	var lf0: int = player.landed_frame
@@ -275,3 +279,64 @@ func run() -> void:
 	check(times.size() < 2 or min_gap >= sfx.STEP_MIN_GAP - 0.001, "footsteps >= %.2f s apart (min %.3f)" % [sfx.STEP_MIN_GAP, min_gap])
 	check(sfx.play_calls == 0, "headless after the game part: play() still never called (%d requests)" % sfx.requests)
 	var _unused := t0
+
+
+## art21a A1 (spec 21 A1 = MEVAL 20 §5): the wind-up sound.
+func tells(sfx: Node, main: Node, player: Node3D) -> void:
+	check(sfx.available("tell").size() == 3, "tell: 3 takes ship (%s)" % [sfx.available("tell")])
+	var hares: Array[Enemy] = []
+	for k in 3:
+		var hk: Enemy = ChalkHare.new()
+		hk.max_hp = 100.0
+		main.add_child(hk)
+		hk.global_position = player.global_position + Vector3(-6.0 - 1.5 * k, 0.2, -3.0)
+		hk.set_physics_process(false) # the tell stays lit (no decay) until cancel_tell()
+		hares.append(hk)
+	await wait(0.8)
+	var edges := [0]
+	hares[0].telegraphed.connect(func(_s: float): edges[0] += 1)
+	heard.clear()
+	var rq0: int = sfx.requests
+	hares[0].telegraph(0.45)
+	check(sfx.requests == rq0 + 1 and sfx.last_id == "tell", "telegraph() from 0 -> one tell request in the same call (requests +%d, last %s)" % [sfx.requests - rq0, sfx.last_id])
+	check(edges[0] == 1, "Enemy.telegraphed fired once on the rising edge (%d)" % edges[0])
+	check(str(sfx.last_tell.get("cls", "")) == "hare" and is_equal_approx(float(sfx.last_tell.get("pitch", 0.0)), 1.12)
+		and is_equal_approx(float(sfx.last_tell.get("db", 9.0)), 0.0), "hare tell: pitch 1.12, 0 dB (%s)" % [sfx.last_tell])
+	await wait(0.05)
+	hares[0].telegraph(0.3)
+	hares[0].telegraph(0.45)
+	await wait(0.05)
+	check(heard.count("tell") == 1 and edges[0] == 1, "telegraph() while the tell is lit -> no new tell (%d tells, %d edges)" % [heard.count("tell"), edges[0]])
+	# 3 hares in one frame -> TELL_VOICES (2) requests
+	for h in hares:
+		h.cancel_tell()
+	await wait(0.8)
+	heard.clear()
+	for h in hares:
+		h.telegraph(0.45)
+	await wait(0.05)
+	check(heard.count("tell") == sfx.TELL_VOICES and sfx.TELL_VOICES == 2, "3 hares telegraphing in one frame -> 2 tell requests (%d)" % heard.count("tell"))
+	# the same enemy again 0.45 s later (voices free, inside TELL_GAP) -> none; 0.75 s later -> one
+	await wait(0.4)
+	heard.clear()
+	hares[0].cancel_tell()
+	hares[0].telegraph(0.45)
+	await wait(0.02)
+	check(heard.count("tell") == 0, "same enemy inside TELL_GAP %.1f s -> no tell (%d)" % [sfx.TELL_GAP, heard.count("tell")])
+	await wait(0.3)
+	hares[0].cancel_tell()
+	hares[0].telegraph(0.45)
+	await wait(0.02)
+	check(heard.count("tell") == 1, "same enemy after TELL_GAP -> one tell (%d)" % heard.count("tell"))
+	# pitch/trim table by class (the instances are not added to the tree)
+	var sm := Smudge.new()
+	var cm := ChoirMoth.new()
+	check(sfx.tell_class(sm) == "smudge" and sfx.tell_class(cm) == "cantor" and sfx.tell_class(hares[1]) == "hare",
+		"tell classes: smudge / cantor / hare")
+	check(sfx.TELL["smudge"] == [0.92, 0.0] and sfx.TELL["cantor"] == [0.80, 2.0] and sfx.TELL["hare"] == [1.12, 0.0],
+		"tell table: hare 1.12, smudge 0.92, Cantor 0.80 +2 dB")
+	sm.free()
+	cm.free()
+	for h in hares:
+		h.queue_free()
+	await wait(0.2)

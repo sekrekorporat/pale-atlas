@@ -4,6 +4,7 @@ class_name Enemy
 extends CharacterBody3D
 
 signal defeated(enemy: Enemy)
+signal telegraphed(seconds: float) # art21a A1: the tell rises from 0 (Sfx plays the wind-up sound)
 
 @export var max_hp := 30.0
 @export var move_speed := 3.0
@@ -166,6 +167,7 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 
 func telegraph(seconds: float) -> void:
+	if _tell <= 0.0 and seconds > 0.0: telegraphed.emit(seconds)
 	_tell = maxf(_tell, seconds)
 
 func _on_hit(amount: float, kb: Vector3, _source: Node) -> void:

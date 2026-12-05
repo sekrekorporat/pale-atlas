@@ -75,7 +75,7 @@ Thistlecombe crowd: "Restaurant ambience" — stephan (PDSounds, public domain)
 Thistlecombe hammer: "Hammer and nails" — Antti Luode (CC BY 3.0)
 (both from commons.wikimedia.org)
 Sword swings, the dodge roll, the burn-away and the stage sounds: synthesised for this game
-Shot sounds: synthesised for this game · swish layer of the swings: Gravity Sound
+Shot sounds and the enemies' wind-up sounds: synthesised for this game · swish layer of the swings: Gravity Sound
 
 Full list with links: CREDITS.md in the project repository."""
 
