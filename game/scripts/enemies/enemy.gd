@@ -182,6 +182,43 @@ func _on_hit(amount: float, kb: Vector3, _source: Node) -> void:
 		_punch.tween_property(body_root, "scale", Vector3(1.0 + squash, 1.0 - squash, 1.0 + squash), 0.04)
 		_punch.tween_property(body_root, "scale", Vector3.ONE, 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
+## art18b B1: switch the pink tell off at once (an attack was cancelled), on every material this frame.
+func cancel_tell() -> void:
+	_tell = 0.0
+	for m in _mats:
+		m.set_shader_parameter("tell", 0.0)
+
+## art18b B1: a flinch that reads from the chase camera AND from straight above (a squash in y is invisible from
+## the top-down camera): y squash, an XZ punch of at least FLINCH_XZ and a lean of FLINCH_LEAN rad away from the
+## blade, all back to rest in FLINCH_TIME. Replaces the plain squash tween of _on_hit for enemies that call it.
+const FLINCH_XZ := 1.15
+const FLINCH_LEAN := 0.25
+const FLINCH_TIME := 0.12
+
+func flinch(kb: Vector3, squash: float) -> void:
+	if health.is_dead():
+		return
+	if _punch and _punch.is_valid():
+		_punch.kill()
+	var xz := maxf(1.0 + squash, FLINCH_XZ)
+	var d := Vector3(kb.x, 0.0, kb.z)
+	d = d.normalized().rotated(Vector3.UP, -body_root.rotation.y) if d.length() > 0.001 else Vector3.ZERO
+	# Euler YXZ: x and z act in the yawed frame; top of the body moves along d (the push), i.e. away from the hit
+	var rx := FLINCH_LEAN * d.z
+	var rz := -FLINCH_LEAN * d.x
+	# in 0.03 s, held 0.025 s (so the full pose is on at least one rendered frame at 60 fps), out 0.065 s
+	var t_in := FLINCH_TIME * 0.25
+	var t_hold := FLINCH_TIME * 0.2
+	var t_out := FLINCH_TIME - t_in - t_hold
+	_punch = create_tween()
+	_punch.tween_property(body_root, "scale", Vector3(xz, 1.0 - squash, xz), t_in)
+	_punch.parallel().tween_property(body_root, "rotation:x", rx, t_in)
+	_punch.parallel().tween_property(body_root, "rotation:z", rz, t_in)
+	_punch.tween_interval(t_hold)
+	_punch.tween_property(body_root, "scale", Vector3.ONE, t_out).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_punch.parallel().tween_property(body_root, "rotation:x", 0.0, t_out)
+	_punch.parallel().tween_property(body_root, "rotation:z", 0.0, t_out)
+
 func _on_died() -> void:
 	if _punch and _punch.is_valid():
 		_punch.kill()

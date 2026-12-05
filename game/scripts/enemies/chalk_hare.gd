@@ -182,14 +182,38 @@ func _think(delta: float) -> void:
 			if t <= 0.0:
 				state = CHASE
 
-## A strong hit (light finisher or heavy, knockback >= 9) breaks a wind-up: the lunge is cancelled.
+## art18b B1 (QA17-02): ANY landed hit stops a small enemy. During a chase, a wind-up or a lunge that has not
+## connected yet the hare drops into RECOVER (0.35 s, 0.6 s for |kb| >= 9), its pink tell and lane go out on the
+## hit frame, and it flinches in a way both cameras read: squash in y for the chase view, an XZ punch and a lean
+## away from the blade for the top-down rooms (Enemy.flinch). "break" only for a strong hit on a wind-up.
+## Real game: small enemies are interrupted by every landed hit (Automata LgRIzMbgv38 @ 0:10:00, Replicant
+## KHq3bFyyPtw @ 0:08:00; iter_17/qa.md (b)).
+const RECOVER_LIGHT := 0.35
+const RECOVER_STRONG := 0.6
+
 func _on_hit(amount: float, kb: Vector3, source: Node) -> void:
+	var was := state
+	var interrupt := was == WINDUP or was == CHASE or (was == LUNGE and not _hit_done)
+	if interrupt:
+		body_root.scale = Vector3.ONE # before the squash starts, so the wind-up pose does not eat it
 	super(amount, kb, source)
-	if state == WINDUP and kb.length() >= 9.0:
+	if health.is_dead():
+		return
+	var strong := kb.length() >= 9.0
+	if interrupt:
 		state = RECOVER
-		t = 0.6
-		body_root.scale = Vector3.ONE
-		Fx.text(get_parent(), global_position + Vector3(0, 1.1, 0), "break", Color(1.0, 0.8, 0.6))
+		t = RECOVER_STRONG if strong else RECOVER_LIGHT
+		velocity.x = knock.x
+		velocity.z = knock.z
+		cancel_tell()
+		if lane:
+			lane.visible = false
+		if was == WINDUP and strong:
+			Fx.text(get_parent(), global_position + Vector3(0, 1.1, 0), "break", Color(1.0, 0.8, 0.6))
+	elif was == RECOVER:
+		# a combo keeps it down: each hit tops the recovery up again
+		t = maxf(t, RECOVER_STRONG if strong else RECOVER_LIGHT)
+	flinch(kb, clampf(0.1 + kb.length() * 0.015, 0.13, 0.3))
 
 func _physics_process(delta: float) -> void:
 	super(delta)
