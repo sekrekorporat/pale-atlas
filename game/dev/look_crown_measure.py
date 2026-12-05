@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # art15a (round 15 A1): crown numbers on the look_world crown close-ups.
 # usage: python3 game/dev/look_crown_measure.py <look.sh world out_dir>  [OVDIR=<dir> also writes ov_<name>.jpg mask overlays]
-usage: measure_crown.py <dir>  (reads <dir>/wd_crowns.json + wd_crown_*.png)
-Per crown: box = projected crown AABB. Reports, on the box crop:
+"""Reads <dir>/wd_crowns.json + wd_crown_*.png. Per crown: box = the leaf-pixel component nearest the frame centre
+(central 60 % of its columns, rows down to where it is >= 25 % of its widest). Reports, on the box crop:
   all   : thirds luma (top/mid/bot), top/bot ratio, sd
   crown : same over leaf pixels only (pixels away from the sky colour)
   edges : straight edges >= 40 px (Canny + probabilistic Hough) inside the leaf mask's outline
