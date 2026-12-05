@@ -13,6 +13,14 @@ unravel (2.5 s)  paper and thread pulling apart, rising, for the Cantor's end: a
                  soft tearing hiss under it, and thread snaps (short Karplus-Strong plucks, pitch rising
                  300 -> 1400 Hz); low-passed at 9 kHz, limiter to a momentary-max target, 0.25 s fade, Vorbis q2
                  at 22.05 kHz (44.1 kHz q3 was 27 KB, q1 23 KB; the budget is 20 KB).
+rumble v2 (art loop 17, side b; spec 17 B3 step 2 = MUSIC EVALUATOR 16 package, prototype eval16/rumble_try.py row
+                 debris 0 / trim 0): the synthesised rumble above, levelled as before, plus a DEBRIS layer at +0.05 s,
+                 0 dB: "Dropping rocks on ground (Gravity Sound).wav", CC BY 4.0, Wikimedia Commons
+                 (https://commons.wikimedia.org/wiki/File:Dropping_rocks_on_ground_(Gravity_Sound).wav, copy outside git in
+                 /work/pale-atlas-assets-src/sfx_gravity), cut 0.12-0.82 s, high-passed 300 Hz (4th order), 3 ms in /
+                 150 ms out, peak -3.5 dBFS. The round-16 rumble was 83 % sub-250 Hz and lost -9.1 LU on laptop speakers
+                 under boss_full; the debris layer carries it there. File ceiling for rumble: decoded peak <= -2 dBFS.
+  python3 -I stage_sfx.py <out_dir> rumble   -> only that file (names: area, rumble, unravel)
 Each file is Vorbis mono (44.1 kHz; unravel 22.05 kHz); the script trims until the decoded true peak is <= -3.2 dBTP.
 """
 import json
@@ -167,6 +175,31 @@ def make_unravel(seed=11):
     return fade(y, 0.01, 0.25)
 
 
+DEBRIS_SRC = '/work/pale-atlas-assets-src/sfx_gravity/Dropping_rocks_on_ground.wav'
+
+
+def debris_layer():
+    raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', DEBRIS_SRC, '-ac', '1', '-ar', str(SR), '-f', 'f32le', '-'],
+                         capture_output=True, check=True).stdout
+    x = np.frombuffer(raw, np.float32).astype(np.float64)
+    d = highp(x[int(0.12 * SR):int(0.82 * SR)], 300, order=4)
+    f = np.ones(len(d))
+    n, m = int(0.003 * SR), int(0.15 * SR)
+    f[:n] = np.linspace(0, 1, n)
+    f[-m:] = np.linspace(1, 0, m)
+    d = d * f
+    return d / (np.max(np.abs(d)) + 1e-12) * 10 ** (-3.5 / 20)
+
+
+def add_debris(y, gain_db=0.0, at_s=0.05):
+    d = debris_layer() * 10 ** (gain_db / 20)
+    o = int(at_s * SR)
+    z = np.zeros(max(len(y), o + len(d)))
+    z[:len(y)] += y
+    z[o:o + len(d)] += d
+    return z
+
+
 def enc(y, out, q, sr=SR):
     with tempfile.TemporaryDirectory() as td:
         w = f'{td}/x.wav'
@@ -175,14 +208,15 @@ def enc(y, out, q, sr=SR):
                         '-q:a', str(q), out], check=True)
 
 
-def finish(y, out, q, peak_max=None, sr=SR):
+def finish(y, out, q, peak_max=None, sr=SR, tp_max=None):
     """Encode, then trim until the decoded true peak (and sample peak, if asked) are under their ceilings."""
+    tp_max = TP_MAX if tp_max is None else tp_max
     for _ in range(4):
         enc(y, out, q, sr)
         d = bh.decode(out)
         tp = bh.true_peak_db(d)
         pk = 20 * np.log10(np.max(np.abs(d)) + 1e-12)
-        over = max(tp - TP_MAX, (pk - peak_max) if peak_max is not None else -99)
+        over = max(tp - tp_max, (pk - peak_max) if peak_max is not None else -99)
         if over <= 0:
             break
         y = y * 10 ** (-(over + 0.15) / 20)
@@ -196,14 +230,23 @@ def main():
     a = make_area()
     a = a / (np.max(np.abs(a)) + 1e-12) * 10 ** (-10.0 / 20)
     jobs = [('area', a, None, 4, -9.5, SR),
-            ('rumble', make_rumble(), -14.0, 4, None, SR),
+            ('rumble', make_rumble(), -14.0, 4, -2.0, SR),
             ('unravel', make_unravel(), -18.0, 2, None, 22050)]
+    only = set(sys.argv[2:])
     for name, y, target, q, pmax, sr in jobs:
+        if only and name not in only:
+            continue
         gr = 0.0
         if target is not None:
             y, _, gr = bh.level(y, target, 1.2)
+        tpm = None
+        if name == 'rumble':
+            # round 16 encoded the levelled synthesis at TP <= -3.2 (decoded peak -3.37): keep that, then add the debris
+            y = y * 10 ** ((-3.37 - 20 * np.log10(np.max(np.abs(y)) + 1e-12)) / 20) if 20 * np.log10(np.max(np.abs(y)) + 1e-12) > -3.37 else y
+            y = add_debris(y)
+            tpm = -1.5  # the file ceiling here is the sample peak (-2 dBFS, spec 17 B3.2); TP may sit 0.5 dB above it
         out = f'{od}/{name}.ogg'
-        d, tp, pk = finish(y, out, q, pmax, sr)
+        d, tp, pk = finish(y, out, q, pmax, sr, tpm)
         print(json.dumps({'file': out, 'dur_s': round(len(d) / SR, 3), 'bytes': os.path.getsize(out),
                           'm_max': round(bh.mom_max(d), 2), 'limiter_gr_db': gr, 'tp_db': round(tp, 2),
                           'peak_dbfs': round(pk, 2)}))

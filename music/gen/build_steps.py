@@ -224,18 +224,96 @@ def _m_max(path, af=''):
     return max(mv)
 
 
+WADE_SRC = '/work/pale-atlas-assets-src/sfx_water'
+# art17b (spec 17 B3 step 1 = MUSIC EVALUATOR 16 package, music_eval 16 6, prototype eval16/wade_v2.py): four cuts of
+# "Water Step Splashes (Yo Frankie!)", Blender Foundation, CC-BY 3.0,
+# https://opengameart.org/content/water-step-splashes-yo-frankie (copies outside git in WADE_SRC).
+# id -> (file, start_s, end_s)
+WADE_CUTS = {
+    'step_wade_1': ('sfx_step_water_l.flac', 0.00, 0.40),
+    'step_wade_2': ('sfx_step_water_r.flac', 0.00, 0.40),
+    'step_wade_3': ('sfx_step_water_l.flac', 0.46, 0.79),
+    'step_wade_4': ('sfx_step_water_r.flac', 0.54, 0.797),
+}
+WADE_SR = 48000
+WADE_TARGET = -24.5   # momentary max, LUFS (K-weighted 400 ms window, as the prototype)
+WADE_PEAK = -3.0      # dBFS sample-peak ceiling after levelling (wade_4 reads -1.0 before it)
+
+
+def _kw48(x):
+    """ITU-R BS.1770 K-weighting at 48 kHz (same coefficients as the prototype's bounce14.kw)."""
+    b1 = [1.53512485958697, -2.69169618940638, 1.19839281085285]
+    a1 = [1.0, -1.69065929318241, 0.73248077421585]
+    b2 = [1.0, -2.0, 1.0]
+    a2 = [1.0, -1.99004745483398, 0.99007225036621]
+    return signal.lfilter(b2, a2, signal.lfilter(b1, a1, x))
+
+
+def _mom_max48(y, weighted=True):
+    """Max 400 ms mean-square level, LUFS-style. weighted=False = the prototype's levelling ruler: eval16/wade_v2.py calls
+    bounce14.mom_max (which expects a K-weighted input) on the raw cut, so its "-24.5" is unweighted; copied exactly."""
+    w, h = int(0.4 * WADE_SR), int(0.1 * WADE_SR)
+    z = np.concatenate([y, np.zeros(max(0, w - len(y)))])
+    z = _kw48(z) if weighted else z
+    v = [np.mean(z[i:i + w] ** 2) for i in range(0, len(z) - w + 1, h)]
+    return -0.691 + 10 * np.log10(max(v) + 1e-20)
+
+
+def _hp48(x, fc):
+    """2nd-order RBJ high-pass applied twice (= the prototype's bounce14.hp)."""
+    w0 = 2 * np.pi * fc / WADE_SR
+    q = 0.7071
+    al, c = np.sin(w0) / (2 * q), np.cos(w0)
+    b = np.array([(1 + c) / 2, -(1 + c), (1 + c) / 2]) / (1 + al)
+    a = np.array([1, -2 * c / (1 + al), (1 - al) / (1 + al)])
+    return signal.lfilter(b, a, signal.lfilter(b, a, x))
+
+
 def build_wade(sfx_dir):
-    """art16b (spec 16 B4, QA15-11): wading steps for the flooded Belfry nave = the four grass steps low-passed at
-    1.2 kHz (two 2-pole passes), each set 4 dB under its own grass step's momentary max (the low-pass alone took
-    10-16 dB away, which would leave them inaudible under the belfry bed), Vorbis q4 mono: step_wade_1..4.ogg."""
+    """Wading v2: hp 80 Hz, 3 ms in / 60 ms out, each cut to momentary max -24.5 LUFS, then a look-ahead peak limiter
+    at -3 dBFS (only wade_4 needs it), Vorbis q4 mono 48 kHz -> sfx_dir/step_wade_1..4.ogg + one JSON line per file.
+    Replaces the round-16 recipe (grass steps low-passed at 1.2 kHz: a muffled thud, music_eval 16 2c)."""
     import json as _json
-    lp = 'lowpass=f=1200,lowpass=f=1200'
-    for k in (1, 2, 3, 4):
-        src, out = f'{sfx_dir}/step_grass_{k}.ogg', f'{sfx_dir}/step_wade_{k}.ogg'
-        g = (_m_max(src) - 4.0) - _m_max(src, lp)
-        subprocess.run(['ffmpeg', '-loglevel', 'error', '-y', '-i', src, '-af', f'{lp},volume={g:.2f}dB', '-ac', '1',
-                        '-c:a', 'libvorbis', '-q:a', '4', out], check=True)
-        print(_json.dumps({'file': out, 'gain_db': round(g, 2), 'bytes': os.path.getsize(out)}))
+    from build_hits import limit as _limit, true_peak_db as _tp
+    import build_hits as _bh
+    for sid, (fn, a, b) in WADE_CUTS.items():
+        raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', f'{WADE_SRC}/{fn}', '-ac', '1', '-ar', str(WADE_SR), '-f',
+                              'f32le', '-'], capture_output=True, check=True).stdout
+        x = np.frombuffer(raw, np.float32).astype(np.float64)
+        y = _hp48(x[int(a * WADE_SR):int(b * WADE_SR)], 80.0)
+        f = np.ones(len(y))
+        n, m = int(0.003 * WADE_SR), int(0.06 * WADE_SR)
+        f[:n] = np.linspace(0, 1, n)
+        f[-m:] = np.linspace(1, 0, m)
+        y = y * f
+        y = y * 10 ** ((WADE_TARGET - _mom_max48(y, weighted=False)) / 20)
+        pk0 = 20 * np.log10(np.max(np.abs(y)) + 1e-12)
+        gr = 0.0
+        if pk0 > WADE_PEAK:
+            sr0 = _bh.SR
+            _bh.SR = WADE_SR  # the limiter's look-ahead/release are in samples of build_hits.SR
+            try:
+                y, gr = _limit(y, ceil_db=WADE_PEAK - 0.3)
+            finally:
+                _bh.SR = sr0
+        out = f'{sfx_dir}/{sid}.ogg'
+        with tempfile.TemporaryDirectory() as td:
+            w = f'{td}/w.wav'
+            sf.write(w, np.clip(y, -1, 1), WADE_SR, subtype='PCM_24')
+            subprocess.run(['ffmpeg', '-loglevel', 'error', '-y', '-i', w, '-ac', '1', '-c:a', 'libvorbis', '-q:a', '4',
+                            out], check=True)
+        raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', out, '-ac', '1', '-ar', str(WADE_SR), '-f', 'f32le', '-'],
+                             capture_output=True, check=True).stdout
+        z = np.frombuffer(raw, np.float32).astype(np.float64)
+        X = np.abs(np.fft.rfft(z)) ** 2
+        fr = np.fft.rfftfreq(len(z), 1 / WADE_SR)
+        t = X.sum()
+        print(_json.dumps({'id': sid, 'src': fn, 'cut_s': [a, b], 'peak_before_dbfs': round(float(pk0), 1),
+                           'limiter_gr_db': round(gr, 1), 'mom_max_kw': round(float(_mom_max48(z)), 1),
+                           'peak_dbfs': round(float(20 * np.log10(np.max(np.abs(z)) + 1e-12)), 2),
+                           'tp_dbtp': round(float(_tp(z)), 2), 'low250': round(float(X[fr < 250].sum() / t), 3),
+                           'hi4k': round(float(X[fr > 4000].sum() / t), 3), 'centroid': int((fr * X).sum() / t),
+                           'bytes': os.path.getsize(out)}), flush=True)
 
 
 def main():

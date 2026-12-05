@@ -50,20 +50,28 @@
   - "Hit 2 (Gravity Sound).wav", https://commons.wikimedia.org/wiki/File:Hit_2_(Gravity_Sound).wav — trimmed and layered into `hurt_teo_1/2/3.ogg`.
   - "Punch Flesh (Gravity Sound).mp3", https://commons.wikimedia.org/wiki/File:Punch_Flesh_(Gravity_Sound).mp3 — trimmed and layered into `hurt_teo_1/2/3.ogg`.
   - "Walking on grass (Gravity Sound).wav", https://commons.wikimedia.org/wiki/File:Walking_on_grass_(Gravity_Sound).wav — three single steps cut,
-    high-passed and levelled: `step_grass_2/3/4.ogg`; since round 16 also low-passed at 1.2 kHz into the wading steps
-    `step_wade_2/3/4.ogg` (`step_wade_1.ogg` is `step_grass_1.ogg`, the Stability AI take above, low-passed the same way).
+    high-passed and levelled: `step_grass_2/3/4.ogg`. (Round 16 also low-passed them into the wading steps; since round 17 the
+    wading steps come from the Yo Frankie! recording below.)
   - "Step Indoors (Gravity Sound).mp3", https://commons.wikimedia.org/wiki/File:Step_Indoors_(Gravity_Sound).mp3 — cut three ways, high-passed,
     high shelf +4…+9 dB at 2 kHz, levelled (round 15); since round 16 the body layer under the stone steps
     (`step_stone_1..4.ogg`, at -9 / -10 dB under the "Walking in sandals" click).
   - "Walking in sandals (Gravity Sound).wav", https://commons.wikimedia.org/wiki/File:Walking_in_sandals_(Gravity_Sound).wav —
     four single steps cut, high-passed, limited, layered over the Step Indoors body: `step_stone_1/2/3/4.ogg` (round 16).
+  - "Dropping rocks on ground (Gravity Sound).wav", https://commons.wikimedia.org/wiki/File:Dropping_rocks_on_ground_(Gravity_Sound).wav —
+    rumble: debris layer from Dropping rocks on ground (cut 0.12–0.82 s, high-passed 300 Hz, faded, levelled) added on top of
+    the synthesised deck-collapse rumble in `rumble.ogg` by `music/gen/stage_sfx.py` (round 17).
+- **"Water Step Splashes (Yo Frankie!)"** by the **Blender Foundation** (Yo Frankie! open game project), licence
+  **CC BY 3.0** (https://creativecommons.org/licenses/by/3.0/), https://opengameart.org/content/water-step-splashes-yo-frankie —
+  the wading steps in the flooded Belfry, `game/audio/sfx/step_wade_1/2/3/4.ogg` (round 17): four cuts, high-passed, levelled,
+  limited (`music/gen/build_steps.py wade`).
   The short noise "dust" layer in the hits and hurts is our own (band-passed noise, `build_hits.py`).
 - Sword swings and the dodge roll (art loop 14, `game/audio/sfx/swing_light_1.ogg`, `swing_light_2.ogg`, `swing_heavy.ogg`,
   `roll_cloth.ogg`): our own,
   synthesised from filtered noise by `music/gen/whoosh.py` (no samples, no model). The burn-away of a defeated
   Pale-born (art loop 15, `game/audio/sfx/burn_away.ogg`): our own, filtered noise and crackle by `music/gen/burn_away.py`.
   The stage sounds (art loop 16, `game/audio/sfx/area.ogg`, `rumble.ogg`, `unravel.ogg`: area-card chime, deck collapse,
-  the Cantor's end): synthesised for this game by `music/gen/stage_sfx.py` (additive bells, filtered noise, plucked threads; no samples, no model).
+  the Cantor's end): synthesised for this game by `music/gen/stage_sfx.py` (additive bells, filtered noise, plucked threads; no samples, no model;
+  since round 17 the rumble also carries the Gravity Sound debris layer listed above).
 - External assets (add each one here: what, author, URL, licence; CC0, CC-BY or our own; each one also goes into the in-game credits, `game/scripts/ui/title_screen.gd` CREDITS_TEXT):
   - **Universal Base Characters [Standard]** by Quaternius, https://quaternius.com/packs/universalbasecharacters.html
     (download: https://quaternius.itch.io/universal-base-characters), licence **CC0 1.0**. Used: male and female base bodies
