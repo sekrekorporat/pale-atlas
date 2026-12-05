@@ -14,6 +14,11 @@ uniform sampler2D cobble_n : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform vec3 grass_tint : source_color = vec3(1.0);
 uniform vec3 grass_tint2 : source_color = vec3(1.0); // second grass colour, in drifts a few metres across
 uniform float mottle = 0.0; // 0 = one grass colour (the hub); > 0 = drifts of grass_tint2 and darker damp hollows
+// art21 P2.1 (the Downs: the ground between tufts read as smooth soil): fine dark streaks of blades in the grass, 2-4 cm
+// across and ~0.3 m long along one wind direction, world space. 0 = off (the hub's default: the hub looks as before).
+// Anti-aliased by its own screen-space size: where a streak gets smaller than a pixel it fades to its mean darkening, and
+// a coarser streak (12 cm x 1 m) carries the middle distance the same way. No texture, no draw call.
+uniform float blade_detail = 0.0;
 uniform vec3 dirt_tint : source_color = vec3(1.0);
 uniform vec3 cobble_tint : source_color = vec3(1.0);
 uniform float cobble_scale = 0.46; // repeats per metre
@@ -31,6 +36,18 @@ float vnoise(vec2 p) {
 	vec2 f = fract(p);
 	f = f * f * (3.0 - 2.0 * f);
 	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+
+float streaks(vec2 p) {
+	vec2 wd = normalize(vec2(0.82, 0.57)); // the wind's direction over the Downs
+	vec2 q = vec2(dot(p, vec2(-wd.y, wd.x)), dot(p, wd));
+	vec2 f1 = q * vec2(1.0 / 0.03, 1.0 / 0.3);
+	vec2 f2 = q * vec2(1.0 / 0.12, 1.0 / 1.0) + 17.0;
+	float a1 = 1.0 - smoothstep(0.35, 1.2, length(fwidth(f1)));
+	float a2 = 1.0 - smoothstep(0.35, 1.2, length(fwidth(f2)));
+	float s1 = mix(0.5, smoothstep(0.25, 0.85, vnoise(f1)), a1);
+	float s2 = mix(0.5, smoothstep(0.25, 0.85, vnoise(f2)), a2);
+	return s1 * 0.6 + s2 * 0.4;
 }
 
 void vertex() {
@@ -52,6 +69,9 @@ void fragment() {
 	float drift = smoothstep(0.38, 0.7, vnoise(p * 0.23 + 3.1) * 0.7 + n1 * 0.3);
 	float hollow = smoothstep(0.55, 0.85, vnoise(p * 0.085 - 11.0));
 	g.rgb *= mix(grass_tint, grass_tint2, drift * mottle) * (0.78 + 0.44 * n2) * (1.0 - hollow * mottle * 0.22);
+	if (blade_detail > 0.0) {
+		g.rgb *= 1.0 - blade_detail * streaks(p);
+	}
 	d.rgb *= dirt_tint * (0.85 + 0.3 * n2);
 	c.rgb *= cobble_tint * (0.88 + 0.24 * n2);
 	float wd = smoothstep(0.35, 0.65, mk.g + (n1 - 0.5) * 0.5);

@@ -127,15 +127,36 @@ static func _drum(st: SurfaceTool, t: Transform3D, radius: float, h: float) -> v
 	cm.rings = 1
 	st.append_from(cm, 0, t)
 
+## art21 P1.2: one piece of fallen stone, never a clean cube. `base` = the old box size, `tilt` = the old (x, yaw, z)
+## angles: x/z tilt scaled to +-25 deg, each side 0.6-1.4 of its base, sunk 5-15 cm into the ground, and a smaller
+## block (or a chipped corner) on its top face.
+const RUBBLE_MOSS := 0.12
+static func rubble_piece(st: SurfaceTool, r: RandomNumberGenerator, at: Vector3, base: Vector3, tilt: Vector3) -> void:
+	var size := Vector3(base.x * r.randf_range(0.6, 1.4), base.y * r.randf_range(0.6, 1.4), base.z * r.randf_range(0.6, 1.4))
+	var b := Basis.from_euler(Vector3(tilt.x * deg_to_rad(25.0) / 0.3, tilt.y, tilt.z * deg_to_rad(25.0) / 0.3))
+	var pos := Vector3(at.x, size.y * 0.5 - r.randf_range(0.05, 0.15), at.z)
+	var xf := Transform3D(b, pos)
+	SaltgrassSet.add_box(st, xf, size)
+	# the cap: a smaller block resting off-centre on the top face, turned against the piece
+	var cap := Vector3(size.x * r.randf_range(0.4, 0.7), size.y * r.randf_range(0.25, 0.45), size.z * r.randf_range(0.4, 0.7))
+	var off := Vector3(r.randf_range(-0.2, 0.2) * size.x, size.y * 0.5 + cap.y * 0.5 - 0.03, r.randf_range(-0.2, 0.2) * size.z)
+	SaltgrassSet.add_box(st, xf * Transform3D(Basis(Vector3.UP, r.randf_range(-0.6, 0.6)).rotated(Vector3.RIGHT, r.randf_range(-0.25, 0.25)), off), cap)
+
 static func dress(belfry: Node3D) -> void:
 	WorldKit.pale_x = -100000.0
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 6061
+	# art21 P1.2: the rubble's new shape draws from its own generator, so `rng` makes the same calls as before and every
+	# later layout (candles, tower, shaft) stays where it was
+	var rng2 := RandomNumberGenerator.new()
+	rng2.seed = 2121
 	var root := Node3D.new()
 	root.name = "BelfrySet"
 	belfry.add_child(root)
 	var wall := surface("wall")
-	var mossy := WorldKit.surface("stone", 0.8, Color(0.6, 0.62, 0.64), {"grime": 0.3, "grime_height": 1.5, "moss": 0.7})
+	# art21 P1.2 (owner msg 37892: the rubble round the south door read as green-grey cubes, hue 74-79, sat 0.09-0.10):
+	# stone that is dirtier, not greener (moss 0.7 -> RUBBLE_MOSS, grime 0.3 -> 0.45)
+	var mossy := WorldKit.surface("stone", 0.8, Color(0.6, 0.62, 0.64), {"grime": 0.45, "grime_height": 1.5, "moss": RUBBLE_MOSS})
 	var wood := surface("wood")
 	var st := SurfaceTool.new()   # masonry
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -198,7 +219,10 @@ static func dress(belfry: Node3D) -> void:
 		for k in 5:
 			var w: float = r[1] * rng.randf_range(0.35, 0.9)
 			var q: Vector3 = r[0] + Vector3(rng.randf_range(-0.8, 0.8), w * 0.3, rng.randf_range(-0.8, 0.8))
-			SaltgrassSet.add_box(rb if k % 2 == 0 else st, Transform3D(Basis.from_euler(Vector3(rng.randf_range(-0.3, 0.3), rng.randf() * 6.0, rng.randf_range(-0.3, 0.3))), q), Vector3(w * 1.5, w * 0.7, w))
+			var ax := rng.randf_range(-0.3, 0.3)
+			var ay := rng.randf() * 6.0
+			var az := rng.randf_range(-0.3, 0.3)
+			rubble_piece(rb if k % 2 == 0 else st, rng2, q, Vector3(w * 1.5, w * 0.7, w), Vector3(ax, ay, az))
 	# --- fallen roof timbers lying across the east side, and one propped on the west wall.
 	# art17a A3: gone from the open floor (two lay across the east side, one leaned on the west wall over the water).
 	if not r16:
@@ -705,7 +729,9 @@ static func _shaft(belfry: Node3D, root: Node3D, rng: RandomNumberGenerator) -> 
 	wd.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for x in [-13.0, -9.0, -3.0, 3.0, 9.0, 13.0]:
 		SaltgrassSet.add_box(st, SaltgrassSet.xf(lane + Vector3(x, 3.0, -1.85)), Vector3(0.9, 8.0, 0.34))
-	SaltgrassSet.add_box(st, SaltgrassSet.xf(lane + Vector3(0, 3.4, -1.9)), Vector3(30.0, 0.3, 0.26))
+	# art21 P1.4: the string course ran at lane + 3.4 (y -10.6), straight across the doorway (sill -12.8, head -9.8):
+	# raised to lane + 4.95, its underside 0.6 m above the door head
+	SaltgrassSet.add_box(st, SaltgrassSet.xf(lane + Vector3(0, 4.95, -1.9)), Vector3(30.0, 0.3, 0.26))
 	SaltgrassSet.add_box(st, SaltgrassSet.xf(lane + Vector3(0, 0.25, -1.8)), Vector3(30.0, 0.5, 0.4))
 	for k in 16:
 		var w := rng.randf_range(0.25, 0.6)

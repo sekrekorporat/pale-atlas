@@ -192,7 +192,19 @@ func _ready() -> void:
 	print("     death beat: time scale 1.0 again at %.2f s real, lines %d, longest input lock %.2f s" % [back_at, bel._beat_lines, max_lock])
 	check("time scale back to 1.0 within 3.0 s real (%.2f)" % back_at, back_at > 0.0 and back_at <= 3.0)
 	check("input never locked > 4.5 s in a row (%.2f)" % max_lock, max_lock <= 4.5)
-	check("48 drawn lines left him (%d)" % bel._beat_lines, bel._beat_lines == 48)
+	check("%d drawn lines left him (%d)" % [bel.BEAT_LINES, bel._beat_lines], bel._beat_lines == bel.BEAT_LINES)
+	# art21 P1.3 (owner msg 37892): fine lines that drift up and fade, not sticks thrown 30 m up and 14 m sideways
+	var fine := true
+	var side_max := 0.0
+	var up_max := 0.0
+	for l in get_tree().get_nodes_in_group("beat_lines"):
+		var bm := (l as MeshInstance3D).mesh as BoxMesh
+		fine = fine and bm != null and bm.size.y <= 0.0121 and bm.size.z <= 0.0121 and bm.size.x <= 0.71
+		var d: Vector3 = (l as Node3D).global_position - bel._beat_at
+		side_max = maxf(side_max, Vector2(d.x, d.z).length())
+		up_max = maxf(up_max, d.y)
+	check("P1.3 lines are fine (<= 0.012 m thick, <= 0.7 m long)", fine)
+	check("P1.3 lines drift <= 2.0 m (+0.7 start spread) sideways and <= 17 m up (%.2f, %.2f)" % [side_max, up_max], side_max <= 2.0 * 1.415 + 0.95 and up_max <= 14.0 + 3.1)
 	check("he is gone, flags set", not is_instance_valid(moth) and Save.flag("belfry_moth_down"))
 	check("the 'down' lines follow and the way is open (art19 P1)", bel._dialogue_busy() and bel.way_open)
 	# art17 P2b (QA16-03, QA probe case E): 6 s after the beat the stage camera is off, and Teo walking 10 s stays in frame

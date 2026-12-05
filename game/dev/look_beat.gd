@@ -76,7 +76,7 @@ func _ready() -> void:
 	moth.health.hurt(50.0, null)
 	await _wait(1)
 	print("LOOKBEAT beat on %s" % bel._beat_on)
-	var marks := [1.0, 2.0, 2.8, 3.0, 4.0, 7.0]
+	var marks := [1.0, 2.0, 2.5, 2.8, 3.0, 4.0, 7.0] # art21: 1.0 + 2.5 are also saved as wo_death_1/2.png (spec 21 P1 step 0)
 	var rt := 0.0
 	var mi := 0
 	while mi < marks.size():
@@ -86,15 +86,23 @@ func _ready() -> void:
 			var cam := get_viewport().get_camera_3d()
 			var sz := get_viewport().get_visible_rect().size
 			var n := 0
-			for c in bel.get_children():
-				if c is MeshInstance3D and (c as MeshInstance3D).mesh is BoxMesh and absf(((c as MeshInstance3D).mesh as BoxMesh).size.y - 0.03) < 0.001:
-					var p: Vector3 = (c as Node3D).global_position
-					if cam and not cam.is_position_behind(p) and Rect2(Vector2.ZERO, sz).has_point(cam.unproject_position(p)):
-						n += 1
+			var wmax := 0.0 # art21 P1.3: the widest line on screen, px at 1280x720 (thickness / depth x focal length)
+			var sc := 720.0 / maxf(sz.y, 1.0)
+			for c in get_tree().get_nodes_in_group("beat_lines"):
+				var p: Vector3 = (c as Node3D).global_position
+				if cam and not cam.is_position_behind(p) and Rect2(Vector2.ZERO, sz).has_point(cam.unproject_position(p)):
+					n += 1
+					var th: float = ((c as MeshInstance3D).mesh as BoxMesh).size.y
+					var depth := maxf(-(cam.global_transform.affine_inverse() * p).z, 0.05)
+					var px := th / depth * (sz.y * 0.5) / tan(deg_to_rad(cam.fov) * 0.5) * sc
+					wmax = maxf(wmax, px)
 			var tag := ("%.1f" % marks[mi]).replace(".", "_")
 			var img := get_viewport().get_texture().get_image()
 			if img:
 				img.save_png("%s/lb_%s.png" % [out_dir, tag])
+				if is_equal_approx(marks[mi], 1.0) or is_equal_approx(marks[mi], 2.5):
+					img.save_png("%s/wo_death_%d.png" % [out_dir, 1 if marks[mi] < 2.0 else 2])
+			print("LOOKBEAT t %.1f widest_line_px %.2f" % [marks[mi], wmax])
 			print("LOOKBEAT t %.1f lines_in_frame %d stage_on %s input_locked %s cam %s teo %s" % [marks[mi], n, player.stage_cam_on(), player.input_locked, str(cam.global_position.snapped(Vector3.ONE * 0.1)) if cam else "-", str(player.global_position.snapped(Vector3.ONE * 0.1))])
 			mi += 1
 	var last := get_viewport().get_texture().get_image()

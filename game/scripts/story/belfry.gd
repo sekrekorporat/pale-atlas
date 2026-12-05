@@ -1127,7 +1127,7 @@ func _on_moth_down(_e: Enemy) -> void:
 # ---------- art16 P2d: the death beat (board D) ----------
 ## 0.0 s hit stop 0.12 s, then time scale 0.35 for 1.6 s of real time, easing back to 1.0 by 2.8 s; the camera
 ## pushes in on him (he fills ~52 % of the frame height); the boss cue stops in 0.4 s, the last toll at 0.5 s,
-## Sfx "unravel"; 0.3–2.8 s he unravels (dissolve 0 -> 1 over 2.5 s) and 48 drawn lines leave him over the same time,
+## Sfx "unravel"; 0.3–2.8 s he unravels (dissolve 0 -> 1 over 2.5 s) and BEAT_LINES (72) fine drawn lines leave him over the same time,
 ## drifting up and north; 2.8 s time scale 1.0, the "end" cue, Teo's "down" lines, then the chapter card as before.
 ## All beat times are REAL seconds (the clock below divides by the time scale). Real game: a fight ends on a staged
 ## beat, then a quiet stretch (replicant GUIDE §9 @ 1:32:30; automata GUIDE §11).
@@ -1138,7 +1138,7 @@ const BEAT_END := 2.8
 const BEAT_UNRAVEL_AT := 0.3
 const BEAT_UNRAVEL := 2.5
 const BEAT_TOLL_AT := 0.5
-const BEAT_LINES := 48
+const BEAT_LINES := 72      # art21 P1.3: x1.5 (was 48) now that each line is fine, so he still reads as unravelling
 const BEAT_FILL := 0.52       # his figure's share of the frame height in the push-in
 const CANTOR_H := 3.0         # hem to hood (m) for the framing
 ## art17 P2b (spec 17 ADDENDUM 2, QA16-04 + QA16-03): the push-in holds BEAT_TILT_AT s, then until BEAT_END the StageCam
@@ -1274,20 +1274,39 @@ func _end_beat() -> void:
 	_open_way() # art19 P1b-d: the doorway's light fades in, the goal + quest line appear; no card by itself any more
 
 ## One drawn line leaving him: `k` 0..1 = how far the unravelling is (hem first: low lines early, high ones late).
+## art21 P1.3 (owner msg 37892: the round-19 beat threw 0.4-1.4 m white sticks 30 m up and 14 m sideways): a FINE line
+## (BEAT_LINE_LEN x BEAT_LINE_W m), drifting up BEAT_RISE m and at most BEAT_SIDE m sideways, fast start and slow end,
+## fading 0.9 -> 0 over the last BEAT_FADE of its flight, a small spin; freed only when it is invisible.
+const BEAT_LINE_LEN := Vector2(0.25, 0.7)
+const BEAT_LINE_W := 0.012
+const BEAT_RISE := Vector2(8.0, 14.0)
+const BEAT_SIDE := 2.0
+const BEAT_FLIGHT := 6.0
+const BEAT_FADE := 0.45
+const BEAT_SPIN := 1.5
 func _beat_line(k: float) -> void:
 	var m := MeshInstance3D.new()
+	m.name = "BeatLine"
 	var bm := BoxMesh.new()
-	bm.size = Vector3(randf_range(0.4, 1.4), 0.03, 0.05)
+	bm.size = Vector3(randf_range(BEAT_LINE_LEN.x, BEAT_LINE_LEN.y), BEAT_LINE_W, BEAT_LINE_W)
 	m.mesh = bm
-	m.material_override = Fx.unshaded(Color(0.97, 0.96, 0.92, 0.9), 0.8)
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(0.97, 0.96, 0.92, 0.9)
+	mat.disable_receive_shadows = true
+	m.material_override = mat
 	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	m.add_to_group("beat_lines")
 	add_child(m)
 	m.global_position = _beat_at + Vector3(randf_range(-0.7, 0.7), lerpf(0.2, 2.8, k) + randf_range(-0.3, 0.3), randf_range(-0.6, 0.6))
 	m.rotation = Vector3(randf() * TAU, randf() * TAU, 0)
+	var to := m.global_position + Vector3(randf_range(-BEAT_SIDE, BEAT_SIDE), randf_range(BEAT_RISE.x, BEAT_RISE.y), randf_range(-BEAT_SIDE, BEAT_SIDE))
 	var tw := m.create_tween()
 	tw.set_parallel(true)
-	tw.tween_property(m, "global_position", m.global_position + Vector3(randf_range(-5, 5), 30, randf_range(-14, -4)), 6.0).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_SINE)
-	tw.tween_property(m, "rotation:y", m.rotation.y + 3.0, 6.0)
+	tw.tween_property(m, "global_position", to, BEAT_FLIGHT).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	tw.tween_property(m, "rotation:y", m.rotation.y + randf_range(-BEAT_SPIN, BEAT_SPIN), BEAT_FLIGHT)
+	tw.tween_property(mat, "albedo_color:a", 0.0, BEAT_FLIGHT * BEAT_FADE).set_delay(BEAT_FLIGHT * (1.0 - BEAT_FADE))
 	tw.chain().tween_callback(m.queue_free)
 
 ## The drawn lines don't vanish: they drift up and away, like seeds. (Kept for callers; the death beat uses _beat_line.)
@@ -1450,6 +1469,7 @@ func _process(_delta: float) -> void:
 	if player == null:
 		return
 	_wayout_step(_delta)
+	_update_outside_day()
 	update_pier_fade(_delta)
 	update_nave_fade(_delta)
 	_qa_top_lines()
@@ -1580,7 +1600,7 @@ const DOOR_LIGHT_POS := Vector3(6.0, -11.6, -34.0)
 ## art20 P6 (eval 19: light on the step 1.25x the lane floor, want >= 1.4x): a spot straight down on the east step in
 ## front of the doorway, faded in with the door; it reaches neither the lane floor at x 0 nor the wall 3 m west.
 const STEP_LIGHT_POS := Vector3(6.0, -10.3, -33.4)
-const STEP_LIGHT_ENERGY := 4.0   # 1.6 read 1.27x on look_wayout (20:55): the pool was too small and too faint
+const STEP_LIGHT_ENERGY := 7.0   # art21 P1.4: 4.0 read 1.27x the lane floor (MAIN 20, 20:55; want >= 1.4x); 1.6 before that
 ## art20 P6 (eval 19: the floor in the south door's corners read 0.219, want 0.25-0.50): daylight from the door itself.
 const DOOR_DAY_LIGHT_POS := Vector3(0.0, 1.3, 1.8)
 const DOOR_DAY_LIGHT_ENERGY := 0.9
@@ -1638,6 +1658,52 @@ void fragment() {
 	ALBEDO = mix(col, core, c) * gain * k;
 }
 """
+## art21 P1.1 (owner msg 37892: on the chapter card Teo stood on a glowing white slab, luma 0.92-0.96 over 36 % of the
+## lower frame): OutsideDay draws with this. `a` 1 = the old white ground (gain DAY_GAIN, hard edges), seen from inside
+## over the low south wall; `a` OUT_POOL_ALPHA = a soft cream pool on the paving (gain 1.0, edges and the far end fade),
+## the paving's texture showing through. _update_outside_day() drives it from Teo's z (and the camera's): no pop.
+const OUT_SHADER := """
+shader_type spatial;
+render_mode unshaded, fog_disabled, shadows_disabled, cull_back, blend_mix, depth_draw_never;
+uniform vec3 col : source_color = vec3(0.97, 0.95, 0.88);
+uniform vec3 core : source_color = vec3(1.0, 1.0, 0.97);
+uniform float gain = 1.5;
+uniform vec2 core_at = vec2(0.5, 0.8);
+uniform float a = 1.0;
+uniform float soft = 0.0;
+void fragment() {
+	float c = 1.0 - smoothstep(0.0, 0.8, distance(UV, core_at));
+	ALBEDO = mix(col, core, c) * gain;
+	// PlaneMesh UV.y runs -z -> +z: 0 = the door end, 1 = the far (south) end; the pool is strongest at the door
+	float edge = smoothstep(0.0, 0.3, min(UV.x, 1.0 - UV.x)) * (1.0 - smoothstep(0.05, 1.0, UV.y));
+	ALPHA = a * mix(1.0, edge, soft);
+}
+"""
+const OUT_POOL_ALPHA := 0.24
+const OUT_FADE_Z := Vector2(1.0, 3.0)   # Teo's z: white up to the threshold, a soft pool from one step outside
+var _out_mat: ShaderMaterial
+var _out_k := -1.0
+
+func _update_outside_day() -> void:
+	if _out_mat == null or player == null:
+		return
+	var z := player.global_position.z
+	var cam := get_viewport().get_camera_3d()
+	if cam:
+		z = maxf(z, cam.global_position.z - 1.0) # a camera that has gone out of the door sees the pool too
+	var k := smoothstep(OUT_FADE_Z.x, OUT_FADE_Z.y, z)
+	if end_card != null:
+		k = 1.0
+	if absf(k - _out_k) < 0.005:
+		return
+	_out_k = k
+	_out_mat.set_shader_parameter("a", lerpf(1.0, OUT_POOL_ALPHA, k))
+	_out_mat.set_shader_parameter("soft", k)
+	_out_mat.set_shader_parameter("gain", lerpf(DAY_GAIN, 1.0, k))
+
+func outside_day_info() -> Dictionary:
+	return {"k": _out_k, "a": float(_out_mat.get_shader_parameter("a")) if _out_mat else -1.0}
+
 ## The daylight wedge on the nave floor: a trapezoid (WEDGE_W at the door -> narrower to the north), additive, its
 ## alpha WEDGE_ALPHA at the door falling to 0 at the far end. PlaneMesh UV.y runs -z -> +z (north -> door).
 const WEDGE_SHADER := """
@@ -1942,7 +2008,14 @@ func _build_daylight() -> void:
 	om.size = Vector2(4.6, 5.0)
 	out.mesh = om
 	out.position = Vector3(0, 0.035, 5.1)
-	out.material_override = dm
+	# art21 P1.1: its own material (OUT_SHADER): full white while Teo is inside (the TOP camera sees it over the low
+	# south wall), a soft cream pool on the paving once he walks out (_update_outside_day)
+	_out_mat = _shader_mat(OUT_SHADER)
+	_out_mat.set_shader_parameter("col", DAY_CREAM)
+	_out_mat.set_shader_parameter("core", Color(1, 1, 0.97))
+	_out_mat.set_shader_parameter("core_at", Vector2(0.5, 0.8))
+	_out_k = -1.0
+	out.material_override = _out_mat
 	out.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_daylight.add_child(out)
 	var w := MeshInstance3D.new()

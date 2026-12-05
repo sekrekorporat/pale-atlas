@@ -141,9 +141,13 @@ static func _ground(scene: Node3D, root: Node3D) -> void:
 		m.set_shader_parameter(s + "_tex", WorldKit.tex(s + "_ar"))
 		m.set_shader_parameter(s + "_n", WorldKit.tex(s + "_n"))
 	# Salt-bleached: grey-green grass, pale chalky earth, old grey paving.
-	m.set_shader_parameter("grass_tint", Vector3(0.43, 0.5, 0.33))
+	# art21 P2.1 (spec 21, gap 4.2: the ground between the tufts read as olive soil): the grass ground takes the turf's own
+	# mean colour, read from the field look frames (GROUND_TINT), and a fine blade streak (BLADE_DETAIL), so tuft and
+	# ground read as one cover; mottle 0.5 -> 0.35. Was grass_tint (0.43, 0.5, 0.33).
+	m.set_shader_parameter("grass_tint", GROUND_TINT)
 	m.set_shader_parameter("grass_tint2", Vector3(0.56, 0.54, 0.37)) # straw drifts in the turf
-	m.set_shader_parameter("mottle", 0.5) # art09 (arena_notes 2-3): 0.8 left dark blotches on the fighting ground
+	m.set_shader_parameter("mottle", 0.35) # art09 (arena_notes 2-3): 0.8 left dark blotches on the fighting ground
+	m.set_shader_parameter("blade_detail", BLADE_DETAIL)
 	m.set_shader_parameter("dirt_tint", Vector3(0.8, 0.76, 0.68))
 	m.set_shader_parameter("cobble_tint", Vector3(0.74, 0.75, 0.76))
 	m.set_shader_parameter("pale_x", -100000.0)
@@ -552,7 +556,39 @@ static func cover_tint(x: float, z: float, rng: RandomNumberGenerator) -> Color:
 	var v := rng.randf_range(0.86, 1.1)
 	return Color(c.r * v, c.g * v, c.b * v, 1.0)
 
-static func _grass(root: Node3D) -> void:
+## art21 P2 (spec 21 MAIN P2, gap 4.2; BRIEF notes 1-3). Ground: GROUND_TINT, BLADE_DETAIL (spec cap 0.25).
+const GROUND_TINT := Vector3(0.43, 0.5, 0.33)
+const BLADE_DETAIL := 0.2
+## Turf: the first TURF_BASE tufts are placed over the whole pasture as before; the extra up to TURF_MAX only within
+## TURF_NEAR m of the roads, the lanes and the fighting ground's edge, where the chase camera looks.
+const TURF_BASE := 24000
+const TURF_MAX := 40000
+const TURF_NEAR := 18.0
+const PARTNER_CHANCE := 0.7    # was 0.45: clumps that touch
+const PARTNER_OFF := 0.25      # was 0.38 m
+## Long saltgrass: a drift wherever the patch noise is >= LONG_PATCH (was 0.4: ~ +30 % area); each tuft's top stands
+## LONG_H m (knee to mid-thigh on Teo, 1.7 m; was ~0.3-0.45 m beside him), never on a road cell, never within
+## LONG_KEEP m of the fighting ground (readability, as before). _blade_tuft_mesh() stands 0.55 m at y scale 1.
+const LONG_PATCH := 0.3
+const LONG_H := Vector2(0.45, 0.75)
+const LONG_KEEP := 7.0
+const BLADE_TALL := 0.55
+
+## A road cell: paving or trodden dirt (the turf's own rule since art05).
+static func road_cell(x: float, z: float) -> bool:
+	var g := ground_at(x, z)
+	return g.x > 0.25 or g.y > 0.4
+
+## Distance to the nearest road / lane / the fighting ground's edge, for TURF_NEAR (cheap: the lanes run along x = 0,
+## the trodden line from the south gate to the fight too; the fighting ground is a disc of ~10 m round ARENA).
+static func path_dist(x: float, z: float) -> float:
+	var d := absf(x) - 2.4
+	var ar := absf(Vector2(x, z).distance_to(ARENA) - 10.0)
+	return maxf(minf(d, ar), 0.0)
+
+## art21: the placement of every cover instance, as data (the Downs' MultiMeshes are built from it; tests read it here,
+## since a headless run keeps no MultiMesh buffers). Deterministic: the same seeds every call.
+static func cover_layout() -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 311
 	var tf: Array[Transform3D] = []
@@ -567,9 +603,17 @@ static func _grass(root: Node3D) -> void:
 	var tries := 0
 	# (1) Turf: short, dense, everywhere the ground is grass. (2) Rosettes: flat clumps that break the ground up.
 	# (3) Saltgrass: the long pale tufts, now in drifts instead of evenly spread.
-	while turf.size() < 24000 and tries < 110000:
+	var near_rng := RandomNumberGenerator.new()
+	near_rng.seed = 2104
+	while turf.size() < TURF_MAX and tries < 190000:
 		tries += 1
 		var p := Vector3(rng.randf_range(-34, 68), 0, rng.randf_range(-66, 66))
+		var near_phase := turf.size() >= TURF_BASE
+		if near_phase:
+			# art21 P2.2: past the old cap, only where the camera looks (near the roads and the fighting ground); turf only
+			p = Vector3(near_rng.randf_range(-24, 24), 0, near_rng.randf_range(-66, 66))
+			if path_dist(p.x, p.z) > TURF_NEAR:
+				continue
 		if outside(p.x, p.z) > 7.0:
 			continue
 		var g := ground_at(p.x, p.z)
@@ -591,18 +635,24 @@ static func _grass(root: Node3D) -> void:
 			var s := rng.randf_range(0.55, 0.95) * (1.0 - worn * 0.4) * (0.8 + patch * 0.4)
 			turf.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(0.8, 1.25), s)), p))
 			tcols.append(cover_tint(p.x, p.z, rng))
-			if rng.randf() < 0.45: # a smaller one against it: clumps, not a grid of single tufts
-				var o := p + Vector3(rng.randf_range(-0.38, 0.38), 0, rng.randf_range(-0.38, 0.38))
+			if rng.randf() < PARTNER_CHANCE: # a smaller one against it: clumps that touch, not a grid of single tufts
+				var o := p + Vector3(rng.randf_range(-PARTNER_OFF, PARTNER_OFF), 0, rng.randf_range(-PARTNER_OFF, PARTNER_OFF))
 				o.y = height(o.x, o.z) - 0.02
 				var s3 := s * rng.randf_range(0.55, 0.85)
-				turf.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s3, s3, s3)), o))
-				tcols.append(cover_tint(o.x, o.z, rng))
-		if g.x > 0.2 or g.y > 0.32 or patch < 0.4 or rng.randf() > (patch - 0.4) * 2.6:
+				if not road_cell(o.x, o.z):
+					turf.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s3, s3, s3)), o))
+					tcols.append(cover_tint(o.x, o.z, rng))
+		if near_phase or g.x > 0.2 or g.y > 0.32 or patch < LONG_PATCH or rng.randf() > (patch - LONG_PATCH) * 2.6:
 			continue
 		var q := p + Vector3(rng.randf_range(-0.5, 0.5), 0, rng.randf_range(-0.5, 0.5))
 		q.y = height(q.x, q.z) - 0.02
 		var s2 := rng.randf_range(0.6, 1.2) * (0.7 + patch * 0.6)
-		tf.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s2, s2 * rng.randf_range(0.9, 1.5), s2)), q))
+		var lh := rng.randf_range(LONG_H.x, LONG_H.y) * (0.9 + patch * 0.2)
+		lh = clampf(lh, LONG_H.x, LONG_H.y)
+		var qg := ground_at(q.x, q.z)
+		if qg.x > 0.2 or qg.y > 0.32 or Vector2(q.x, q.z).distance_to(ARENA) < LONG_KEEP:
+			continue
+		tf.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s2, lh / BLADE_TALL, s2)), q))
 		var c2 := cover_tint(q.x, q.z, rng)
 		cols.append(Color(c2.r * (1.0 + patch * 0.14), c2.g, c2.b * (0.94 + patch * 0.08), 1.0))
 		if patch > 0.6 and rng.randf() < 0.14 and fl.size() < 420:
@@ -625,10 +675,22 @@ static func _grass(root: Node3D) -> void:
 		turf.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s * 1.6, s, s * 1.6)), p))
 		tcols.append(cover_tint(p.x, p.z, rng))
 		ring += 1
+	return {"tf": tf, "cols": cols, "turf": turf, "tcols": tcols, "ros": ros, "rcols": rcols, "fl": fl, "fcols": fcols}
+
+static func _grass(root: Node3D) -> void:
+	var lay := cover_layout()
+	var tf: Array[Transform3D] = lay["tf"]
+	var cols: Array[Color] = lay["cols"]
+	var turf: Array[Transform3D] = lay["turf"]
+	var tcols: Array[Color] = lay["tcols"]
+	var ros: Array[Transform3D] = lay["ros"]
+	var rcols: Array[Color] = lay["rcols"]
+	var fl: Array[Transform3D] = lay["fl"]
+	var fcols: Array[Color] = lay["fcols"]
 	var box := AABB(Vector3(-50, -2, -80), Vector3(130, 14, 160))
 	var blade := WorldKit.foliage("grass_card", Color(0.7, 0.72, 0.52), 0.1, {"root_dark": 0.0, "solid": 1.0})
 	var low := WorldKit.foliage("grass_card", Color(0.68, 0.72, 0.53), 0.05, {"root_dark": 0.3, "cutoff": 0.32}) # close to the ground's own green: one cover, not lime dots
-	var grass := _cover(root, "Grass", _blade_tuft_mesh(), tf, cols, blade, box)
+	var grass := _cover(root, "Grass", _blade_tuft_mesh(20, 1.0, BLADE_TALL), tf, cols, blade, box)
 	_cover(root, "Turf", _tuft_mesh(3, 0.62, 0.5), turf, tcols, low, box)
 	_cover(root, "Rosettes", _rosette_mesh(), ros, rcols, low, box)
 	var quad := SurfaceTool.new()
