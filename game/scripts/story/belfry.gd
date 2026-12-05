@@ -111,6 +111,10 @@ func _ready() -> void:
 		player.spawn_point = ENTRANCE
 	if Save.flag("belfry_water_low"):
 		_drain(true)
+	if Save.flag("belfry_moth_down") and not Save.flag("chapter1_done"):
+		# art17 = QA16-05 (QA 16 v5, tested diff): a save made between the Cantor's death and the card (2.8 s beat + ~21 s of lines) used to load into a
+		# Belfry with no boss and no way to end the chapter; close it on load instead.
+		chapter_end.call_deferred()
 	if (Arena._qa_flag("moth") or Arena._qa_flag("boss")) and player: # ?qa=boss (art09) = old ?qa=moth
 		_drain(true)
 		player.global_position = Vector3(0, 1, -22)

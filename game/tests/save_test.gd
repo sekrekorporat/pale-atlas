@@ -75,6 +75,32 @@ func _ready() -> void:
 	check("title: Continue disabled for a broken save", title.cont_btn.disabled)
 	title.queue_free()
 	await get_tree().process_frame
+	# art17 = QA16-05: a save made between the Cantor's death and the chapter card ends the chapter on load; a save made
+	# before the fight still starts it
+	for mid in [true, false]:
+		Save.data = Save._fresh()
+		Save.set_flag("belfry_water_low")
+		if mid:
+			Save.set_flag("belfry_moth_down")
+			Save.set_flag("mirela_joined")
+		var bscene: Node = load("res://scenes/belfry.tscn").instantiate()
+		var bel = bscene.get_node("Belfry")
+		bel.spawn_enemies = false
+		bel.travel_enabled = false
+		add_child(bscene)
+		for i in 10:
+			await get_tree().physics_frame
+		if mid:
+			check("QA16-05: moth down without chapter1_done -> the chapter ends on load (card %s, chapter1_done %s)" % [bel.end_card != null, Save.flag("chapter1_done")], bel.end_card != null and Save.flag("chapter1_done"))
+		else:
+			(bscene.get_node("Player") as Node3D).global_position = Vector3(0, 1, -26)
+			for i in 10:
+				await get_tree().physics_frame
+			check("QA16-05: a save from before the fight still starts it (boss %s)" % bel.boss_started, bel.boss_started and bel.end_card == null)
+		bscene.queue_free()
+		for i in 3:
+			await get_tree().process_frame
+	Engine.time_scale = 1.0
 	_clean()
 	Save.path = "user://pale_atlas_save.json"
 	if fails.is_empty():
