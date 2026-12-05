@@ -118,7 +118,6 @@ const JUMP_START_FROM := 0.3
 const LAND_TIME := 0.34
 var slash_arc: MeshInstance3D
 var _slash_mat: StandardMaterial3D
-var lock_marker: MeshInstance3D
 # P2 camera modes (CameraZone). view_cam is the camera that renders; it blends between the orbit rig's camera
 # (the SpringArm one) and the fixed transform of the current zone.
 const CAM_BLEND_TIME := 0.6
@@ -154,7 +153,6 @@ func _ready() -> void:
 	hurtbox.hit_taken.connect(_on_hit)
 	_build_sword()
 	_build_model()
-	_build_lock_marker()
 	view_cam = Camera3D.new()
 	view_cam.name = "ViewCam"
 	view_cam.top_level = true
@@ -271,22 +269,6 @@ static func arc_mesh(arc_deg: float, r_in: float, r_out: float) -> ArrayMesh:
 	var m := st.commit()
 	_arc_cache[key] = m
 	return m
-
-func _build_lock_marker() -> void:
-	lock_marker = MeshInstance3D.new()
-	var m := TorusMesh.new()
-	m.inner_radius = 0.28
-	m.outer_radius = 0.36
-	m.rings = 16
-	m.ring_segments = 4
-	m.material = Fx.unshaded(Color(1, 0.7, 0.35), 2.0)
-	lock_marker.mesh = m
-	lock_marker.rotation_degrees = Vector3(90, 0, 0)
-	lock_marker.visible = false
-	lock_marker.top_level = true
-	add_child(lock_marker)
-
-# ---------------------------------------------------------------- input
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
@@ -708,6 +690,7 @@ func _apply_hits() -> void:
 	var fwd := _facing()
 	var origin := global_position
 	var landed := false
+	var killed := false
 	for hb in get_tree().get_nodes_in_group("hurtbox"):
 		var h := hb as Hurtbox
 		if h == null or h.team == 1 or not h.monitorable:
@@ -723,13 +706,26 @@ func _apply_hits() -> void:
 		kb = kb.normalized() * float(attack[5])
 		if h.take_hit(float(attack[0]), kb, self, 1):
 			landed = true
+			# art18 P1a: the spark sits on the enemy's near side at chest height, so it never hides the body
+			var dir := owner3d.global_position - origin
+			dir.y = 0.0
+			dir = dir.normalized() if dir.length() > 0.01 else fwd
+			var big := attack_kind == "heavy" or combo_step >= LIGHT.size()
+			Fx.spark(get_parent(), owner3d.global_position + Vector3(0, 0.7, 0) - dir * 0.35, dir, 1 if big else 0)
+			if h.health != null and h.health.is_dead():
+				killed = true
 	for s in get_tree().get_nodes_in_group("glyph_shots"):
 		var shot := s as GlyphShot
 		if shot and _in_arc(shot.global_position, origin, fwd, reach + 0.3, half_arc):
 			shot.cut()
 	if landed:
 		shake = 0.18 if attack_kind == "light" else 0.35
-		Fx.hit_stop(get_tree(), 55 if attack_kind == "light" else 90)
+		Fx.hit_stop(get_tree(), hit_stop_ms(attack_kind, combo_step, killed))
+
+## art18 P1d: the hit-stop says how big the hit was: light 55 ms, combo finisher 80, heavy 100, +35 on a kill.
+static func hit_stop_ms(kind: String, step: int, kill: bool) -> int:
+	var ms := 100 if kind == "heavy" else (80 if step >= LIGHT.size() else 55)
+	return ms + (35 if kill else 0)
 
 func _in_arc(p: Vector3, origin: Vector3, fwd: Vector3, reach: float, half_arc: float) -> bool:
 	var d := p - origin
@@ -1069,10 +1065,7 @@ func _update_lock() -> void:
 			if c.size() > 0 and dead:
 				lock_target = c[0]
 			lock_changed.emit(lock_target)
-	lock_marker.visible = is_instance_valid(lock_target)
-	if lock_marker.visible:
-		lock_marker.global_position = lock_target.global_position + Vector3(0, 2.0, 0)
-		lock_marker.rotation.y += 0.05
+	# art18 P1c: the amber ring over the target is gone; CombatMarks draws four corner brackets instead
 
 ## Lock-on pitch (art05, eval 04 MUST 2): the usual look-down, but never so low that a target above Teo (the Choir
 ## Moth flies at 3.2 m) leaves the top of the frame. Measured from where the camera really is, so it also holds

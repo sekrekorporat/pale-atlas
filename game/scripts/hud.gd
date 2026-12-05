@@ -48,6 +48,8 @@ var _was_captured := false
 var intro: Label
 var wayfinder: Wayfinder
 var boss_bar: BossBar
+## art18 P1b/P1c: numbers beside the target, lock brackets, enemy mini bar (scripts/ui/combat_marks.gd)
+var combat_marks: CombatMarks
 ## Toasts: plate + "›" + text; state machine in _process_toast (in 0.25 s, hold 4.0 s, out 0.6 s).
 var toast_plate: PanelContainer
 var toast_label: Label
@@ -150,6 +152,8 @@ func _ready() -> void:
 	info.visible = _debug
 	_build_toast()
 	_build_prompt()
+	combat_marks = CombatMarks.new()
+	add_child(combat_marks)
 	boss_bar = BossBar.new()
 	add_child(boss_bar)
 	wayfinder = Wayfinder.new()
