@@ -1,10 +1,14 @@
-## check-frames: 4000
+## check-frames: 5600
 ## art16 P2 (spec 16 MAIN P2, boss_staging_board.png): the Cantor's fight is staged.
 ## a) reveal 4.2 +- 0.3 s then moth.hold == false; Teo held, the stage camera in and back; eyes shut then open; the
 ##    name band; F from 1.0 s ends it within 0.5 s; one reveal per visit (a respawn only holds him 1 s).
 ## b) phase 2: lock-on arm 7.5 +- 0.2 m and pitch -38 +- 3 deg, kept through phase 2; Teo in frame >= 40 px.
 ## d) death beat: time scale back to 1.0 within 3.0 s of REAL time, input never locked > 4.5 s in a row, 48 lines,
 ##    he dissolves and is freed, the "down" lines and the chapter card follow.
+## e) art17 P2: Teo at the stair head (in the passage), the reveal runs out, 10 s of lock-on with a back / side dodge
+##    every 3 s; every 0.25 s Teo's head and feet project inside the view with a 40 px margin, the camera stands in
+##    the passage, over the deck or over the nave (never beside the passage), and the line camera -> Teo's chest
+##    crosses no visible mesh (triangle test, meshes without colliders included).
 extends Node
 
 var fails: Array[String] = []
@@ -30,7 +34,58 @@ func press_interact() -> void:
 	r.pressed = false
 	Input.parse_input_event(r)
 
-func make() -> Array:
+var _tm_cache := {}
+
+## art17 P2: the first visible mesh the segment a -> b crosses (triangles, so meshes without a collider count too).
+## Skips Teo, the Cantor, glyph shots, anything the view camera does not draw and anything CamFade has faded >= 0.4.
+func vis_block(root: Node, player: Player, moth: Node, a: Vector3, b: Vector3) -> String:
+	var cam := player.view_cam
+	for n in root.find_children("*", "MeshInstance3D", true, false):
+		var g := n as MeshInstance3D
+		if g.mesh == null or not g.is_visible_in_tree() or player.is_ancestor_of(g):
+			continue
+		if is_instance_valid(moth) and (g == moth or moth.is_ancestor_of(g)):
+			continue
+		if (g.layers & cam.cull_mask) == 0 or CamFade.current(g) >= 0.4:
+			continue
+		var skip := false
+		var up: Node = g
+		while up != null and up != root:
+			if up.is_in_group("glyph_shots"):
+				skip = true
+				break
+			up = up.get_parent()
+		if skip:
+			continue
+		var bb: AABB = g.global_transform * g.get_aabb()
+		if bb.intersects_segment(a, b) == null and not bb.has_point(a):
+			continue
+		if not _tm_cache.has(g.mesh):
+			_tm_cache[g.mesh] = g.mesh.generate_triangle_mesh()
+		var tm: TriangleMesh = _tm_cache[g.mesh]
+		if tm == null:
+			continue
+		var inv := g.global_transform.affine_inverse()
+		var r: Dictionary = tm.intersect_segment(inv * a, inv * b)
+		if not r.is_empty():
+			return "%s at %s" % [g.name, str((g.global_transform * (r.position as Vector3)).snapped(Vector3.ONE * 0.01))]
+	return ""
+
+## passage = between the stair-side walls; deck = inside the CameraWalls box (|x| <= 13, -45 <= z <= -21: the same
+## bounds as belfry_test's parapet cases); nave = south of the stair gate. With Teo at the stair head
+## (Belfry.PASSAGE_GUARD_RECT) a camera beside the side walls (|x| > 1.5, -24.3 < z < -19.9) is NOT allowed.
+func cam_region(c: Vector3, teo: Vector3, guard: Rect2) -> String:
+	if absf(c.x) <= 1.5 and c.z >= -24.6 and c.z <= -19.9:
+		return "passage"
+	if absf(c.x) > 1.5 and c.z > -24.3 and c.z < -19.9 and guard.has_point(Vector2(teo.x, teo.z)):
+		return ""
+	if absf(c.x) <= 13.0 and c.z <= -21.0 and c.z >= -45.0:
+		return "deck"
+	if absf(c.x) <= 7.6 and c.z > -19.9:
+		return "nave"
+	return ""
+
+func make(start := Vector3(0, 1, -26)) -> Array:
 	Save.path = "user://stage_test_save.json"
 	Save.delete()
 	Save.data = Save._fresh()
@@ -48,7 +103,7 @@ func make() -> Array:
 		box.queue.clear()
 		box._next()
 	await frames(30)
-	player.global_position = Vector3(0, 1, -26)
+	player.global_position = start
 	await frames(2)
 	return [scene, bel, player]
 
@@ -162,6 +217,81 @@ func _ready() -> void:
 	check("F after 1.0 s ends the reveal within 0.5 s (%.2f s)" % ts, ts <= 0.55 and absf(moth.global_position.y - ChoirMoth.FLY_H) < 0.05)
 	scene.queue_free()
 	await frames(3)
+	# ---------------- e) art17 P2: lock-on at the stair head never loses Teo ----------------
+	r = await make(Vector3(0, 1, -24.3))
+	scene = r[0]
+	bel = r[1]
+	player = r[2]
+	moth = bel.moth
+	check("P2: boss started with Teo in the stair passage (z %.2f)" % player.global_position.z, bel.boss_started and is_instance_valid(moth) and bel.PASSAGE_RECT.has_point(Vector2(player.global_position.x, player.global_position.z)))
+	var tw := 0.0
+	while is_instance_valid(moth) and moth.hold and tw < 8.0:
+		await frames(1)
+		tw += DT
+	await frames(40)
+	check("P2: reveal over, lock-on on the Cantor, yaw guard set", is_instance_valid(moth) and not moth.hold and player.lock_target == moth and player.lock_yaw_guard.is_valid())
+	var vsz := get_viewport().get_visible_rect().size
+	var n_s := 0
+	var bad_frame := 0
+	var bad_region := 0
+	var bad_ray := 0
+	var first_bad := ""
+	var in_passage := 0
+	var max_cx := 0.0
+	var dodges := 0
+	for step in 40:
+		var k := step + 1
+		if k % 12 == 0:
+			# a dodge every 3 s: back, left, right
+			var side := ["", "move_left", "move_right"][dodges % 3] as String
+			if side != "":
+				Input.action_press(side)
+			await frames(2)
+			player.press("dodge")
+			await frames(13)
+			if side != "":
+				Input.action_release(side)
+			dodges += 1
+		else:
+			await frames(15)
+		if not is_instance_valid(moth):
+			break
+		player.health.hp = player.health.max_hp # the fight may hit him; the camera is what is measured
+		var vc: Camera3D = player.view_cam
+		var c := vc.global_position
+		var p2_head := player.head_point()
+		var p2_feet := player.global_position - Vector3(0, 0.9, 0)
+		var chest := player.global_position + Vector3(0, 0.35, 0)
+		n_s += 1
+		if bel.PASSAGE_GUARD_RECT.has_point(Vector2(player.global_position.x, player.global_position.z)):
+			in_passage += 1
+			max_cx = maxf(max_cx, absf(c.x))
+		var okf := true
+		for q in [p2_head, p2_feet]:
+			if vc.is_position_behind(q):
+				okf = false
+				continue
+			var sp := vc.unproject_position(q)
+			if sp.x < 40.0 or sp.y < 40.0 or sp.x > vsz.x - 40.0 or sp.y > vsz.y - 40.0:
+				okf = false
+		var reg := cam_region(c, player.global_position, bel.PASSAGE_GUARD_RECT)
+		var blk := vis_block(scene, player, moth, c, chest)
+		if not okf:
+			bad_frame += 1
+		if reg == "":
+			bad_region += 1
+		if blk != "":
+			bad_ray += 1
+		if (not okf or reg == "" or blk != "") and first_bad == "":
+			first_bad = "t %.2f teo %s cam %s p2_head %s p2_feet %s region '%s' block '%s'" % [k * 0.25, str(player.global_position.snapped(Vector3.ONE * 0.01)), str(c.snapped(Vector3.ONE * 0.01)), str(vc.unproject_position(p2_head).round()), str(vc.unproject_position(p2_feet).round()), reg, blk]
+	print("     P2: %d samples (%d with Teo at the stair head, camera |x| max %.2f there), %d dodges; first bad: %s" % [n_s, in_passage, max_cx, dodges, first_bad if first_bad != "" else "-"])
+	check("P2: 10 s of lock-on sampled (%d samples, %d dodges, %d at the stair head)" % [n_s, dodges, in_passage], n_s >= 40 and dodges >= 3 and in_passage >= 10)
+	check("P2: Teo's head and feet >= 40 px inside the view in every sample (%d bad)" % bad_frame, bad_frame == 0)
+	check("P2: camera in the passage / over the deck / over the nave in every sample (%d bad)" % bad_region, bad_region == 0)
+	check("P2: line camera -> Teo's chest crosses no visible mesh in any sample (%d bad)" % bad_ray, bad_ray == 0)
+	scene.queue_free()
+	await frames(3)
+	Engine.time_scale = 1.0
 	if fails.is_empty():
 		print("PASS")
 	else:

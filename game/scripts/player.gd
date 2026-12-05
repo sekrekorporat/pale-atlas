@@ -36,6 +36,9 @@ const COMBO_RESET := 0.45
 @export var ember_cooldown := 0.55
 
 @onready var cam_yaw: Node3D = $CamYaw
+## art17 P2 (spec 17, QA 16 v3): a scene may limit the lock-on camera's yaw: lock_yaw_guard(teo_pos, want_yaw) returns
+## the yaw to use (Belfry: the camera stays inside the stair passage while Teo stands in it). Empty = no limit.
+var lock_yaw_guard := Callable()
 @onready var cam_pitch: Node3D = $CamYaw/CamPitch
 @onready var arm: SpringArm3D = $CamYaw/CamPitch/SpringArm3D
 @onready var camera: Camera3D = $CamYaw/CamPitch/SpringArm3D/Camera3D
@@ -1139,6 +1142,8 @@ func _update_camera(delta: float) -> void:
 		to.y = 0.0
 		if to.length() > 0.5:
 			var want_yaw := atan2(-to.x, -to.z)
+			if lock_yaw_guard.is_valid():
+				want_yaw = float(lock_yaw_guard.call(global_position, want_yaw))
 			cam_yaw.rotation.y = lerp_angle(cam_yaw.rotation.y, want_yaw, clampf(6.0 * delta, 0.0, 1.0))
 		cam_pitch.rotation.x = lerpf(cam_pitch.rotation.x, lock_pitch(), clampf(3.0 * delta, 0.0, 1.0))
 		# Squeezed against a wall (stairwell, corridor): the camera would sit on Teo's back and he would hide the
