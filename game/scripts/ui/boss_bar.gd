@@ -34,6 +34,8 @@ var guarded := false
 ## true while the bar is wanted (tests read it)
 var active := false
 var _freed := false
+## art22 P2 (QA21-04): set by the HUD during the death beat: the bar is not drawn at all (no fade).
+var suppressed := false
 var _dead_t := -1.0
 var _lag_hold := 0.0
 var _flash := 0.0 # art18 P1e: the fill flashes white for FLASH_TIME on a hit
@@ -119,6 +121,8 @@ func _process(delta: float) -> void:
 	modulate.a = move_toward(modulate.a, target, delta / rate)
 	# art16 P2a: the bar slides in from 40 px above as it fades in (FADE_IN 0.3 s); it fades out in place
 	position.y = -40.0 * (1.0 - modulate.a) if target > 0.0 else 0.0
+	if suppressed:
+		modulate.a = 0.0
 	visible = modulate.a > 0.001
 	if visible:
 		queue_redraw()

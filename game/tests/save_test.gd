@@ -66,6 +66,14 @@ func _ready() -> void:
 	Save.enter_area(Save.FIELD)
 	Save.data = {}
 	check("good save: has_save + read, area and flag survive, no .bad", Save.has_save() and Save.read() and Save.data["scene"] == Save.FIELD and Save.flag("has_lantern") == true and _bad() == "<none>")
+	# art22 P2 (QA20-06): a round-19 save made on the chapter card (Belfry, chapter1_done) Continues at the hub with a
+	# goal; a Belfry revisit after the hub (garrow_hello) stays in the Belfry
+	_clean()
+	_put("{\"scene\": \"%s\", \"flags\": {\"belfry_moth_down\": true, \"chapter1_done\": true, \"belfry_way_out\": true}}" % Save.BELFRY)
+	check("QA20-06 r19 card save: read() ok, scene = hub, arrive_from belfry", Save.read() and Save.data["scene"] == Save.HUB and Save.flag("arrive_from") == "belfry")
+	_clean()
+	_put("{\"scene\": \"%s\", \"flags\": {\"chapter1_done\": true, \"garrow_hello\": true}}" % Save.BELFRY)
+	check("QA20-06 a Belfry revisit after the hub stays in the Belfry", Save.read() and Save.data["scene"] == Save.BELFRY and str(Save.flag("arrive_from", "")) == "")
 	# The title (side a's file, only read here) greys Continue out for a broken save.
 	_clean()
 	_put("[1,2,3]")

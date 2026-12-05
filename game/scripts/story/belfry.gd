@@ -1175,6 +1175,7 @@ func _death_beat() -> void:
 	for s in get_tree().get_nodes_in_group("glyph_shots"):
 		(s as GlyphShot).vanish(false) # QA18-02: his last volley dies with him (shots live 7 s; Teo is locked in the beat)
 	Engine.time_scale = 0.05
+	get_tree().call_group("hud", "set_beat_quiet", true) # art22 P2 (QA21-04): no tutorial prompt, toast or boss bar over the beat
 	if is_instance_valid(_band):
 		_band.queue_free()
 	if has_node("/root/Music"):
@@ -1256,6 +1257,7 @@ func _end_beat() -> void:
 	beat_t = -1.0
 	_beat_on = false
 	Engine.time_scale = 1.0
+	get_tree().call_group("hud", "set_beat_quiet", false)
 	if is_instance_valid(moth):
 		moth.set_dissolve(1.0)
 		moth.queue_free()
@@ -1284,17 +1286,48 @@ const BEAT_SIDE := 2.0
 const BEAT_FLIGHT := 6.0
 const BEAT_FADE := 0.45
 const BEAT_SPIN := 1.5
+## art22 P3 ADDENDUM (owner: the lines read as "sticks"): each line is a tapered stroke, full width over its first two
+## thirds and narrowing to a point over its last BEAT_TAPER, like a pen stroke lifting off: one shared unit-length
+## mesh, stretched to the line's length along x (the width is not scaled).
+const BEAT_TAPER := 1.0 / 3.0
+static var _beat_stroke: ArrayMesh
+static func beat_stroke_mesh() -> ArrayMesh:
+	if _beat_stroke != null:
+		return _beat_stroke
+	var h := BEAT_LINE_W * 0.5
+	var xs := [-0.5, 0.5 - BEAT_TAPER, 0.5]
+	var ws := [h, h, 0.0]
+	var corners := [Vector2(1, 1), Vector2(-1, 1), Vector2(-1, -1), Vector2(1, -1)]
+	var v := PackedVector3Array()
+	for i in 2:
+		for c in 4:
+			var a: Vector2 = corners[c]
+			var b: Vector2 = corners[(c + 1) % 4]
+			var p0 := Vector3(xs[i], a.x * ws[i], a.y * ws[i])
+			var p1 := Vector3(xs[i], b.x * ws[i], b.y * ws[i])
+			var q0 := Vector3(xs[i + 1], a.x * ws[i + 1], a.y * ws[i + 1])
+			var q1 := Vector3(xs[i + 1], b.x * ws[i + 1], b.y * ws[i + 1])
+			v.append_array([p0, q0, q1, p0, q1, p1])
+	v.append_array([Vector3(-0.5, h, h), Vector3(-0.5, -h, -h), Vector3(-0.5, -h, h)])
+	v.append_array([Vector3(-0.5, h, h), Vector3(-0.5, h, -h), Vector3(-0.5, -h, -h)])
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = v
+	_beat_stroke = ArrayMesh.new()
+	_beat_stroke.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	return _beat_stroke
+
 func _beat_line(k: float) -> void:
 	var m := MeshInstance3D.new()
 	m.name = "BeatLine"
-	var bm := BoxMesh.new()
-	bm.size = Vector3(randf_range(BEAT_LINE_LEN.x, BEAT_LINE_LEN.y), BEAT_LINE_W, BEAT_LINE_W)
-	m.mesh = bm
+	m.mesh = beat_stroke_mesh()
+	m.scale = Vector3(randf_range(BEAT_LINE_LEN.x, BEAT_LINE_LEN.y), 1.0, 1.0)
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.albedo_color = Color(0.97, 0.96, 0.92, 0.9)
 	mat.disable_receive_shadows = true
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED # the stroke's winding is not checked; draw both faces
 	m.material_override = mat
 	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	m.add_to_group("beat_lines")

@@ -175,6 +175,17 @@ func _ready() -> void:
 	moth.pacing = false
 	moth.health.invulnerable = false
 	moth.health.hp = 1.0
+	# art22 P2 (QA21-04): a tutorial prompt and a toast on screen when he dies must not stay over the beat
+	var hud := get_tree().get_first_node_in_group("hud")
+	var hud_prompt_n := 0
+	var hud_toast_n := 0
+	var hud_bar_n := 0
+	if hud:
+		Save.set_flag("tip_qa22", false)
+		hud.tip("qa22", "White glyphs can be cut. Dark glyphs must be dodged.")
+		hud.toast("Quest updated: qa22")
+		await frames(20)
+		print("     QA21-04 setup: prompt %s toast %s boss bar %s" % [hud.prompt.visible, hud.toast_plate.visible, hud.boss_bar.visible if hud.boss_bar else false])
 	moth.health.hurt(50.0, null)
 	await frames(1)
 	check("death beat started, time slowed (%.2f)" % Engine.time_scale, bel._beat_on and Engine.time_scale < 0.5)
@@ -189,6 +200,10 @@ func _ready() -> void:
 		max_lock = maxf(max_lock, lock_run)
 		if back_at < 0.0 and not bel._beat_on and is_equal_approx(Engine.time_scale, 1.0):
 			back_at = rt
+		if hud and bel._beat_on:
+			hud_prompt_n += 1 if hud.prompt.visible else 0
+			hud_toast_n += 1 if hud.toast_plate.visible else 0
+			hud_bar_n += 1 if (hud.boss_bar and hud.boss_bar.visible) else 0
 	print("     death beat: time scale 1.0 again at %.2f s real, lines %d, longest input lock %.2f s" % [back_at, bel._beat_lines, max_lock])
 	check("time scale back to 1.0 within 3.0 s real (%.2f)" % back_at, back_at > 0.0 and back_at <= 3.0)
 	check("input never locked > 4.5 s in a row (%.2f)" % max_lock, max_lock <= 4.5)
@@ -198,12 +213,26 @@ func _ready() -> void:
 	var side_max := 0.0
 	var up_max := 0.0
 	for l in get_tree().get_nodes_in_group("beat_lines"):
-		var bm := (l as MeshInstance3D).mesh as BoxMesh
-		fine = fine and bm != null and bm.size.y <= 0.0121 and bm.size.z <= 0.0121 and bm.size.x <= 0.71
+		var lm := (l as MeshInstance3D).mesh
+		var bb: AABB = lm.get_aabb() if lm else AABB()
+		fine = fine and lm != null and bb.size.y <= 0.0121 and bb.size.z <= 0.0121 and (l as Node3D).scale.x <= 0.71
 		var d: Vector3 = (l as Node3D).global_position - bel._beat_at
 		side_max = maxf(side_max, Vector2(d.x, d.z).length())
 		up_max = maxf(up_max, d.y)
 	check("P1.3 lines are fine (<= 0.012 m thick, <= 0.7 m long)", fine)
+	# art22 P3 ADDENDUM: each line tapers to a point over its last third (a pen stroke, not a stick)
+	var tip_w := 1.0
+	var full_w := 0.0
+	var sm: ArrayMesh = bel.beat_stroke_mesh()
+	for vv in sm.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+		var vtx: Vector3 = vv
+		if vtx.x > 0.499:
+			tip_w = minf(tip_w, 0.0) if absf(vtx.y) < 0.0001 and absf(vtx.z) < 0.0001 else 1.0
+		if vtx.x < -0.499:
+			full_w = maxf(full_w, absf(vtx.y) * 2.0)
+	check("art22 the lines taper to a point (tip width %.3f, base %.3f m)" % [tip_w, full_w], tip_w == 0.0 and full_w > 0.011)
+	# art22 P2 (QA21-04): over the beat the HUD showed no tutorial prompt, toast or boss bar
+	check("art22 QA21-04 no HUD text over the beat (prompt %d, toast %d, boss bar %d frames)" % [hud_prompt_n, hud_toast_n, hud_bar_n], hud_prompt_n == 0 and hud_toast_n == 0 and hud_bar_n == 0)
 	check("P1.3 lines drift <= 2.0 m (+0.7 start spread) sideways and <= 17 m up (%.2f, %.2f)" % [side_max, up_max], side_max <= 2.0 * 1.415 + 0.95 and up_max <= 14.0 + 3.1)
 	check("he is gone, flags set", not is_instance_valid(moth) and Save.flag("belfry_moth_down"))
 	check("the 'down' lines follow and the way is open (art19 P1)", bel._dialogue_busy() and bel.way_open)

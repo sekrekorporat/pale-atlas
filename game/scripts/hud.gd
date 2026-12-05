@@ -220,6 +220,29 @@ func _build_prompt() -> void:
 	add_child(prompt)
 
 ## A short line top-left for ~4 s ("Quest updated: …", "Road saved."). Queued (max 3), never on the title.
+## art22 P2 (QA21-04): the Cantor's death beat (belfry.gd _death_beat .. _end_beat) shows no HUD text: the tutorial
+## prompt on screen goes, a toast on screen goes back to the front of the queue (it shows after the beat), the boss bar
+## goes at once, and nothing new shows until the beat ends. Real game: a boss kill cut-in is a clean frame.
+var beat_quiet := false
+
+func set_beat_quiet(on: bool) -> void:
+	beat_quiet = on
+	if boss_bar:
+		boss_bar.suppressed = on
+	if not on:
+		return
+	if prompt_t >= 0.0:
+		prompt_t = -1.0
+		prompt_id = ""
+	if prompt:
+		prompt.visible = false
+	if toast_t >= 0.0 and toast_text != "":
+		toast_queue.insert(0, toast_text)
+	toast_t = -1.0
+	toast_text = ""
+	if toast_plate:
+		toast_plate.visible = false
+
 func toast(text: String) -> void:
 	if text == "" or _on_title():
 		return
@@ -310,7 +333,7 @@ func _process_toast(delta: float) -> void:
 	if toast_t < 0.0:
 		while toast_queue.size() > 0 and _stale_toast(toast_queue[0]):
 			toast_queue.remove_at(0) # art15 P1i (QA14-12): that quest line is no longer open
-		if toast_queue.size() > 0 and not _toast_held() and not _on_title() and not get_tree().paused:
+		if toast_queue.size() > 0 and not _toast_held() and not _on_title() and not get_tree().paused and not beat_quiet:
 			toast_text = toast_queue[0]
 			toast_queue.remove_at(0)
 			toast_label.text = toast_text
@@ -333,7 +356,7 @@ func _process_toast(delta: float) -> void:
 				Save.set_flag("map_hint_seen")
 				toast("M: map")
 	toast_plate.modulate.a = toast_alpha() * bars_a
-	toast_plate.visible = toast_t >= 0.0 and not _toast_held()
+	toast_plate.visible = toast_t >= 0.0 and not _toast_held() and not beat_quiet
 
 ## art15 P1i: a queued "Quest updated: X" whose X is no longer an open line of the quest list.
 func _stale_toast(t: String) -> bool:
@@ -342,7 +365,7 @@ func _stale_toast(t: String) -> bool:
 	return not wayfinder.lines().has("· " + t.trim_prefix("Quest updated: "))
 
 func _process_prompt(delta: float) -> void:
-	var blocked := _talking() or _on_title() or get_tree().paused or (wayfinder != null and wayfinder.map_open)
+	var blocked := _talking() or _on_title() or get_tree().paused or (wayfinder != null and wayfinder.map_open) or beat_quiet
 	if prompt_t < 0.0:
 		if prompt_queue.size() > 0 and not blocked:
 			var q: Array = prompt_queue.pop_front()

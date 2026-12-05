@@ -92,7 +92,7 @@ func _ready() -> void:
 				var p: Vector3 = (c as Node3D).global_position
 				if cam and not cam.is_position_behind(p) and Rect2(Vector2.ZERO, sz).has_point(cam.unproject_position(p)):
 					n += 1
-					var th: float = ((c as MeshInstance3D).mesh as BoxMesh).size.y
+					var th: float = (c as MeshInstance3D).mesh.get_aabb().size.y
 					var depth := maxf(-(cam.global_transform.affine_inverse() * p).z, 0.05)
 					var px := th / depth * (sz.y * 0.5) / tan(deg_to_rad(cam.fov) * 0.5) * sc
 					wmax = maxf(wmax, px)
@@ -103,6 +103,10 @@ func _ready() -> void:
 				if is_equal_approx(marks[mi], 1.0) or is_equal_approx(marks[mi], 2.5):
 					img.save_png("%s/wo_death_%d.png" % [out_dir, 1 if marks[mi] < 2.0 else 2])
 			print("LOOKBEAT t %.1f widest_line_px %.2f" % [marks[mi], wmax])
+			var hud := get_tree().get_first_node_in_group("hud")
+			if hud:
+				# art22 P2 (QA21-04): no HUD text over the beat
+				print("LOOKBEAT t %.1f hud prompt %s toast %s boss_bar %s" % [marks[mi], hud.prompt.visible if hud.prompt else false, hud.toast_plate.visible if hud.toast_plate else false, hud.boss_bar.visible if hud.boss_bar else false])
 			print("LOOKBEAT t %.1f lines_in_frame %d stage_on %s input_locked %s cam %s teo %s" % [marks[mi], n, player.stage_cam_on(), player.input_locked, str(cam.global_position.snapped(Vector3.ONE * 0.1)) if cam else "-", str(player.global_position.snapped(Vector3.ONE * 0.1))])
 			mi += 1
 	var last := get_viewport().get_texture().get_image()

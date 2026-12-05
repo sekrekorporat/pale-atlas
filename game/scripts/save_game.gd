@@ -116,6 +116,13 @@ func _load_valid() -> Dictionary:
 	# reloaded the title forever; a missing or odd scene) falls back to the hub.
 	if not (sc is String) or not (sc in [HUB, FIELD, BELFRY]) or not ResourceLoader.exists(sc):
 		d["scene"] = HUB
+	# art22 P2 (QA20-06): a round-19 save written on the chapter card (chapter1_done, still in the Belfry, never back
+	# at the hub since) Continues at the hub's west gate with a goal, as a card save of round 20+ does (QA19-02).
+	# A Belfry revisit after chapter 1 went through the hub first (its gate line sets garrow_hello), so it is kept.
+	var fl: Dictionary = d["flags"]
+	if d["scene"] == BELFRY and fl.get("chapter1_done", false) == true and not fl.get("garrow_hello", false):
+		d["scene"] = HUB
+		fl["arrive_from"] = "belfry"
 	return d
 
 func _quarantine() -> void:

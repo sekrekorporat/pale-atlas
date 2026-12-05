@@ -30,7 +30,7 @@ func _ready() -> void:
 			Save.data["flags"] = {"has_lantern": true, "intro_seen": true, "saltgrass_lit": true}
 		"waystone":
 			Save.data["flags"] = {"has_lantern": true, "intro_seen": true}
-		"belfry", "moth", "shaft", "wayout", "cantor5", "dodgecam", "stage16":
+		"belfry", "moth", "shaft", "wayout", "cantor5", "dodgecam", "stage16", "packs":
 			Save.data["flags"] = {"has_lantern": true, "intro_seen": true, "saltgrass_lit": true}
 		"hudwalk":
 			Save.data["flags"] = {"has_lantern": true, "intro_seen": true, "talked_mirela": true, "talked_oona": true}
@@ -280,6 +280,8 @@ func _run() -> void:
 			await _soundtour()
 		"stage16":
 			await _stage16()
+		"packs":
+			await _packs()
 		_:
 			push_warning("unknown demo " + demo)
 	await finish()
@@ -384,6 +386,32 @@ func _waystone() -> void:
 	await walk_to(Vector3(-5, 0, -2), 0.6, 3.0)
 	await wait(1.0)
 
+## art22 P1: a field fight on the Downs (tools/record_clip.sh packs "" qa=field): from the hub arrival Teo walks
+## toward pack E1 (FieldPacks, east of the stone), it wakes at 12 m and he fights it for ~24 s; the arena is off.
+func _packs() -> void:
+	await find_player()
+	var arena := get_tree().get_first_node_in_group("arena")
+	if arena:
+		arena.set("wake_distance", -1.0)
+		arena.set("autostart", false)
+	cam_to(-0.71, 1.2, -0.3)
+	await wait(4.6) # past FieldPacks.ARRIVAL_CALM
+	var c := Vector3(20, 0, -16)
+	note("walk to pack e1")
+	await walk_to(c + Vector3(-7, 0, 6), 1.0, 9.0)
+	note("fight pack e1")
+	leash_center = c
+	leash_r = 10.0
+	await fight(24.0)
+	var fp := get_tree().current_scene.get_node_or_null("FieldPacks")
+	if fp:
+		var left := 0
+		for e in fp.alive_members():
+			if (e as Node).get_meta("pack", "") == "e1":
+				left += 1
+		note("pack e1 alive %d" % left)
+	await wait(1.0)
+
 func _belfry() -> void:
 	await find_player()
 	var bel := get_tree().current_scene.get_node_or_null("Belfry")
@@ -413,9 +441,16 @@ func _belfry() -> void:
 func _moth(to_shaft: bool) -> void:
 	await find_player()
 	var bel := get_tree().current_scene.get_node_or_null("Belfry")
+	if bel == null:
+		# art22 P2 (QA21-01): a demo started without qa=moth runs in another scene; say so and stop, no SCRIPT ERROR
+		note("no belfry")
+		return
 	await wait(0.6)
 	await walk_to(Vector3(0, 0, -27.5), 0.6)
 	await wait(0.4)
+	if not is_instance_valid(bel):
+		note("no belfry")
+		return
 	var moth: ChoirMoth = bel.moth
 	if not is_instance_valid(moth):
 		note("no moth")
