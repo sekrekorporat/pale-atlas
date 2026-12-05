@@ -800,9 +800,11 @@ static func _staff_rings(deck: Node3D, c: Vector3) -> void:
 			st.set_normal(Vector3.UP)
 			st.add_vertex(v)
 	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(0.33, 0.28, 0.19) # look 09:59: rings at deck - 0.14 with 0.25/0.21/0.14; target - 0.10
-	m.metallic = 0.55
-	m.roughness = 0.42
+	# looks 09:59 / 10:10: with metallic 0.55 the rings rendered ~0.18 whatever the albedo (deck 0.35-0.45: - 0.17..0.27);
+	# target deck - 0.10: metallic 0.15 lets the albedo through (x ~1.85 linear), a little sheen kept.
+	m.albedo_color = Color(0.32, 0.27, 0.18)
+	m.metallic = 0.15
+	m.roughness = 0.5
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var mi := MeshInstance3D.new()
 	mi.name = "StaffRings"
