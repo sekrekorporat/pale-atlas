@@ -225,7 +225,7 @@ func _draw() -> void:
 				_brackets(B)
 		for id in bars:
 			var b: Dictionary = bars[id]
-			var e: Node3D = b["node"]
+			var e = b["node"]
 			if not is_instance_valid(e) or e.is_in_group("boss"):
 				continue
 			var h = e.get("health")
