@@ -212,6 +212,10 @@ Still open: by-eye tuning on a real GPU (SwiftShader runs ~2 fps). Skeletal anim
         string course above the door, drained-nave floor blotches halved (wayout ruler 7 of 7, nave 0.56×); Downs ground
         in the turf's hue, +16000 turf by the paths, knee-high saltgrass (tests/downs_cover_test); talk camera clear of
         the cart at Dunn (QA20-05); kill-marks freed-node read (QA20-03). [ ] downs_measure 4 of 4 (still 2 of 4).
+  - [x] (art22) Small fights out in the open (iter_22): four packs of 2–4 Pale wait on the lit Downs (W1, E1 from the
+        stone, S1, S2 in the south lane), wake at 12 m (8 m in the lane) or on a hit, stay cleared until a rest at the
+        stone, block resting within 20 m (tests/field_packs_test); death beat without HUD text, tapered lines; r19 card
+        saves continue at the hub (QA20-06). [ ] cadence 15–60 s on the walk home (the road is ~105 m: see dev.md).
   - [x] (art12a) Title at dusk (`TitleBackdrop`: dusk sun/sky/haze, flame core in glass + glow, embers, muted Downs
         grass, far hills, tree clear of the lantern, heavier wordmark; credits in a rolling box, hover focuses: QA11-08/09).
   - [x] (art12b) First AI ambience: Downs + hub beds, bell + shimmer stingers (Stable Audio Open Small, CPU; autoload

@@ -1,5 +1,23 @@
 # PALE ATLAS — handoff (newest session on top)
 
+## Session art22 — ART loop iteration 22 (MAIN BUILDER, Opus, 6 Dec 02:22–~04:00; side 22a, no side b)
+Brief: `/work/pale-atlas-ops/loop/iter_22/spec.md` (LEAD 21) + ADDENDUM 1. Report: `iter_22/dev.md` ("Calls I made",
+numbers). Theme "small fights out in the open + the chapter end, clean".
+- **Field packs** (NEW world/field_packs.gd, `FieldPacks`, added by prologue.gd `_ready` after `SaltgrassSet.build`):
+  `PACKS` W1 (−25, 2), E1 (20, −16; 2 hares + 1 smudge), S1 (−16, 20), S2 (0, 42, the south lane); members laid out by
+  `layout()` (seeded, ≤ `SPREAD` 2.2 m, `spot_ok()` = the spec's constraints). Before `saltgrass_lit` no packs; at the
+  kindle each is drawn in (dissolve backwards) as the colour ring reaches it. Waiting Pale are `Enemy.dormant` (group
+  `pale_waiting`, not `enemies`: music, HUD fight lock, lock-on, minimap and the rest prompt ignore them; `_idle()` bob);
+  `wake()` at `WAKE_R` 12 m (`WAKE_R_LANE` 8 m) or on a hit, with `Fx.puff`; none in the first `ARRIVAL_CALM` 4 s.
+  Cleared = Save flag `pack_<id>` until `rest()` (`reset_cleared()`); `can_rest()` false with a living Pale within
+  `REST_ENEMY_R` 20 m (arena Pale anywhere). Mirela's wave-3 line points at them. `tests/field_packs_test`;
+  `dev/look_packs.gd` (`look.sh packs`: pk_w1_wait, pk_e1_wait, pk_s1_wake, perf); demo `packs` (record_clip.sh packs "" qa=field).
+- **Death beat** (story/belfry.gd): `hud.set_beat_quiet()` clears the tutorial prompt / holds toasts / hides the boss bar
+  (`BossBar.suppressed`) from `_death_beat()` to `_end_beat()` (QA21-04); the 72 lines are tapered strokes
+  (`beat_stroke_mesh()`: full width for 2/3, to a point over `BEAT_TAPER` 1/3). `TopRoom.FLOOR_DRY_K` 0.5 → 0.2.
+- **Save** (save_game.gd `_load_valid`): a round-19 card save (Belfry + `chapter1_done`, no `garrow_hello`) loads at
+  the hub with `arrive_from` belfry (QA20-06). demo_driver `_moth()` null-safe; demo notes print the drawn-frame count.
+
 ## Session art21 — ART loop iteration 21 (MAIN BUILDER, Opus, 5 Dec 22:43–6 Dec ~02:40; side 21a, no side b)
 Brief: `/work/pale-atlas-ops/loop/iter_21/spec.md` (LEAD 20) + ADDENDA 1–2. Report: `iter_21/dev.md` ("Calls I made",
 measured numbers, budget). Theme "the end of chapter 1 again + grass that covers the Downs".
