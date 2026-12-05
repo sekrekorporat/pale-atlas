@@ -43,6 +43,15 @@ const DOWNS_NORTH := [Vector2(0, -11), Vector2(0, -59)]
 const BELFRY_RECTS := [[-8.5, -20.0, 14.5, 2.0], [-1.8, -24.0, 1.8, -20.0], [-11.0, -43.0, 11.0, -23.0]]
 const BELFRY_BRAZIERS := [Vector3(5.5, 0, -15), Vector3(-5.5, 0, -4), Vector3(-5.5, 0, -15)] # = belfry.gd BRAZIERS
 const MARKS := ["I", "II", "III"]
+## art19a A3 (spec 19, NieR gap 4.1): enemies on the minimap in a fight. Real game: Replicant marks every enemy on its
+## minimap (white ~10 px arrows, KHq3bFyyPtw @ 1:01:05), Automata a boss as a dark ~5 px dot (LgRIzMbgv38 @ 1:21:24;
+## GUIDE §1). Ours: one rust dot (LOCKED #8a3b2a, the fight colour of the palette) per living enemy inside the square
+## (inset 6 px), r 3 px; anything also in group "boss" r 4.5 px; at most 12 (the boss first, then the nearest).
+## No arrows: a heading drawn in 6 px does not read at 640x360. Drawn after the goal, under the frame and Teo.
+const ENEMY_R := 3.0
+const BOSS_R := 4.5
+const ENEMY_INSET := 6.0
+const ENEMY_MAX := 12
 
 var wayfinder: Wayfinder
 ## Camera heading in degrees (0 = north = -Z, 90 = east = +X): the map turns by -heading.
@@ -177,6 +186,7 @@ func _draw() -> void:
 		"downs": _draw_downs(ink)
 		"belfry": _draw_belfry(ink)
 	_draw_goal()
+	_draw_enemies()
 	_rounded(r.grow(-0.75), 4.0, LOCKED if locked else INK, 1.5)
 	_draw_north()
 	_draw_teo()
@@ -253,6 +263,36 @@ func _draw_goal() -> void:
 	var tip := goal_local
 	draw_colored_polygon(PackedVector2Array([tip, tip - n * 12.0 + side * 5.0, tip - n * 12.0 - side * 5.0]), EMBER)
 	draw_polyline(PackedVector2Array([tip, tip - n * 12.0 + side * 5.0, tip - n * 12.0 - side * 5.0, tip]), RING, 1.0, true)
+
+## art19a A3: the enemy dots to draw now, as [[local point, radius], ...] (the boss first, then nearest first; tests read it).
+func enemy_marks() -> Array:
+	var out := []
+	var p := _player()
+	if p == null or not is_inside_tree():
+		return out
+	var me := Vector2(p.global_position.x, p.global_position.z)
+	var centre := Vector2(SIZE, SIZE) * 0.5
+	var found := []
+	for e in get_tree().get_nodes_in_group("enemies"):
+		var n := e as Node3D
+		if n == null or not is_instance_valid(n) or not n.is_inside_tree() or n.is_queued_for_deletion():
+			continue
+		var h = n.get("health")
+		if h is Health and (h as Health).is_dead():
+			continue
+		var off := to_map(Vector2(n.global_position.x, n.global_position.z) - me, heading, ppm())
+		if not clamp_square(off, ENEMY_INSET)[1]:
+			continue
+		var boss := n.is_in_group("boss")
+		found.append([(0.0 if boss else 1.0e6) + off.length_squared(), centre + off, BOSS_R if boss else ENEMY_R])
+	found.sort_custom(func(a, b): return a[0] < b[0])
+	for f in found.slice(0, ENEMY_MAX):
+		out.append([f[1], f[2]])
+	return out
+
+func _draw_enemies() -> void:
+	for m in enemy_marks():
+		draw_circle(m[0], m[1], LOCKED)
 
 func _draw_north() -> void:
 	var dir := Vector2(0, -1).rotated(-deg_to_rad(heading))
