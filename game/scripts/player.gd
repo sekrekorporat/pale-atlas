@@ -1102,6 +1102,7 @@ const LOCK_PITCH_MAX := 0.5
 const LOCK_AIM_H := 0.6
 const LOCK_SQUEEZE_AT := 0.6 # arm shorter than this share of its length = squeezed
 const LOCK_SHOULDER := 0.55
+const LOCK_YAW_MAX_DEG := 300.0 # QA18-07: the lock camera never swings faster than this (retarget after a kill)
 var _lock_shoulder := 0.0
 
 func lock_pitch() -> float:
@@ -1193,7 +1194,10 @@ func _update_camera(delta: float) -> void:
 			want_yaw += _lock_off
 			if lock_yaw_guard.is_valid():
 				want_yaw = float(lock_yaw_guard.call(global_position, want_yaw))
-			cam_yaw.rotation.y = lerp_angle(cam_yaw.rotation.y, want_yaw, clampf(6.0 * delta, 0.0, 1.0))
+			# QA18-07: same 6/s lerp, but the step is capped at 300 deg/s (a retarget swing after a kill takes >= 0.6 s)
+			var yaw_step := angle_difference(cam_yaw.rotation.y, want_yaw) * clampf(6.0 * delta, 0.0, 1.0)
+			var yaw_cap := deg_to_rad(LOCK_YAW_MAX_DEG) * delta
+			cam_yaw.rotation.y += clampf(yaw_step, -yaw_cap, yaw_cap)
 		cam_pitch.rotation.x = lerpf(cam_pitch.rotation.x, lock_pitch(), clampf(3.0 * delta, 0.0, 1.0))
 		# Squeezed against a wall (stairwell, corridor): the camera would sit on Teo's back and he would hide the
 		# target, so it slides over his shoulder instead.

@@ -6,7 +6,7 @@ art18 P0 (spec 18; round 17 lost the boss frames to ONE 300 s screenshot wait): 
 (SHOT_LIMIT 110 s) and the route goes on without that frame ("shot_web: NO FRAME x"); the whole run has a budget
 (--budget, default 470 s, so a chain step of 8 min ends by itself); --size 640x360 for the chain's one retry
 (the page is drawn at that size; the frames are still written under the same names)."""
-import os, sys, time
+import os, sys, time, signal, threading
 from playwright.sync_api import sync_playwright
 
 args = [a for a in sys.argv[1:]]
@@ -22,6 +22,35 @@ SHOT_LIMIT = 110.0
 T0 = time.time()
 def left():
     return budget - (time.time() - T0)
+# QA18 (P0 follow-up): the budget only guarded the waits; Playwright input/evaluate/close calls on a busy SwiftShader
+# page can block past it, and the log was printed only at the very end, so `timeout 480` killed the run with an EMPTY
+# shot.log (all five LEAD 18 chain steps ended at exactly 8:00). Now: every log line is printed as it happens, and a
+# watchdog kills chromium + the playwright driver and exits (rc 3) at budget + 3 s, after one last line.
+def _say(line):
+    print(line[:300], flush=True)
+def _kids(pid):
+    out = []
+    try:
+        with open("/proc/%d/task/%d/children" % (pid, pid)) as fh:
+            for c in fh.read().split():
+                out += [int(c)] + _kids(int(c))
+    except OSError:
+        pass
+    return out
+def _hard_stop():
+    _say("shot_web: HARD STOP at %.0f s (budget %.0f s): a Playwright call blocked past the budget" % (time.time() - T0, budget))
+    for k in reversed(_kids(os.getpid())):  # chromium + the playwright driver, deepest first (we stay in timeout's group)
+        try:
+            os.kill(k, signal.SIGKILL)
+        except OSError:
+            pass
+    os._exit(3)
+_wd = threading.Timer(budget + 3.0, _hard_stop); _wd.daemon = True; _wd.start()
+class _Log(list):
+    def append(self, l):
+        super().append(l)
+        if "error" in l.lower() or "Godot" in l or "Music:" in l or "Ambience:" in l or "QA boss" in l or "QA belfry" in l or "shot_web:" in l:
+            _say(l)
 os.makedirs(out, exist_ok=True)
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path=os.environ.get("CHROMIUM"), headless=True,
@@ -30,7 +59,7 @@ with sync_playwright() as p:
     pg = b.new_page(viewport={"width": VW, "height": VH})
     # SwiftShader needs ~25 s for the first frame after the engine starts; the default 30 s limit is too tight.
     pg.set_default_timeout(int(SHOT_LIMIT * 1000))  # art18 P0: no single call may hold the route longer than this
-    logs = []
+    logs = _Log()
     pg.on("console", lambda m: logs.append(f"{m.type}: {m.text}"))
     pg.on("pageerror", lambda e: logs.append(f"pageerror: {e}"))
     # Sync Playwright only delivers console events while one of its calls runs, so never time.sleep() here.
@@ -48,11 +77,15 @@ with sync_playwright() as p:
         except Exception as e:
             logs.append("shot_web: NO FRAME %s after %.0f s (%s)" % (name, time.time() - t, str(e).split(chr(10))[0][:80])); return False
     def ev(js):
+        if left() < 8:
+            logs.append("shot_web: evaluate skipped (budget spent)"); return None
         try:
             return pg.evaluate(js)
         except Exception as e:
             logs.append("shot_web: evaluate failed (%s)" % str(e).split(chr(10))[0][:60]); return None
     def key(k, hold=0.0):
+        if left() < 8:
+            logs.append("shot_web: key %s skipped (budget spent)" % k); return
         try:
             if hold > 0:
                 pg.keyboard.down(k); sl(hold); pg.keyboard.up(k)
@@ -146,7 +179,7 @@ with sync_playwright() as p:
     blank = ev("""() => { const c=document.querySelector('canvas'); if(!c) return 'no canvas';
       return c.width+'x'+c.height; }""")
     print("engine started:", started, "canvas:", blank, "load s:", round(time.time() - t0, 1), "size:", size, "frames:", ",".join(frames))
-    for l in logs:
-        if "error" in l.lower() or "Godot" in l or "Music:" in l or "Ambience:" in l or "QA boss" in l or "QA belfry" in l or "shot_web:" in l:
-            print(l[:300])
+    # (the log lines were already printed as they came: QA18)
+    _wd.cancel(); _wd = threading.Timer(15.0, _hard_stop); _wd.daemon = True; _wd.start()  # close() may hang too
     b.close()
+    _wd.cancel()

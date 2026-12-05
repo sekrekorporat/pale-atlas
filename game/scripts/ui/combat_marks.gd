@@ -18,7 +18,7 @@ extends Control
 
 const NUM_FONT := 20 # digits ~14.5 px tall at 1280x720
 const NUM_BIG := 1.3
-const NUM_OUTLINE := 4 # 2 px each side
+const NUM_OUTLINE := 6 # art19 P3f (was 4; QA18 render: contrast 0.28 -> 0.32 top / 0.34 chase)
 const NUM_LIFE := 0.9
 const NUM_FADE := 0.25
 const NUM_DRIFT := 8.0

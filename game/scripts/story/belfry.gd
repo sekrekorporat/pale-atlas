@@ -1164,6 +1164,8 @@ func _death_beat() -> void:
 	_beat_lines = 0
 	_beat_at = moth.global_position if is_instance_valid(moth) else Vector3.ZERO
 	Fx._stop_token += 1 # a pending swing hit-stop must not reset our time scale
+	for s in get_tree().get_nodes_in_group("glyph_shots"):
+		(s as GlyphShot).vanish(false) # QA18-02: his last volley dies with him (shots live 7 s; Teo is locked in the beat)
 	Engine.time_scale = 0.05
 	if is_instance_valid(_band):
 		_band.queue_free()
@@ -1175,6 +1177,7 @@ func _death_beat() -> void:
 	if player:
 		player.input_locked = true
 		player.velocity = Vector3(0, player.velocity.y, 0)
+		player.iframes = maxf(player.iframes, BEAT_END + 0.3) # QA18-02: nothing can touch him while he cannot move
 		_beat["push_xf"] = _push_in_transform()
 		player.set_stage_cam(_beat["push_xf"], 0.25)
 
@@ -1194,7 +1197,7 @@ func _push_in_transform() -> Transform3D:
 
 func _beat_step(delta: float) -> void:
 	var ts := maxf(Engine.time_scale, 0.001)
-	beat_t += delta / ts # real seconds
+	beat_t += minf(delta / ts, 1.0 / 30.0) # real seconds; QA18-01: the first frame's delta was taken at time scale 1.0 (÷0.05 = 0.33 s skipped the stop)
 	var t := beat_t
 	if t < BEAT_STOP:
 		Engine.time_scale = 0.05
