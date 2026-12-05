@@ -125,3 +125,22 @@ func run() -> void:
 	check(sparks > 0, "a landed light hit made a spark burst")
 	await wait(0.5)
 	check(get_tree().get_nodes_in_group(Fx.SPARK_GROUP).is_empty(), "the spark is freed after its 0.15 s")
+	# art19 P6 (QA18-06): kill a hare: the dead hare is freed after DISSOLVE_TIME 0.55 s, the kill number stays its 0.9 s
+	if is_instance_valid(hare):
+		Engine.time_scale = 1.0
+		var kp := hare.global_position + Vector3(0, 1.4, 0)
+		marks.numbers.clear()
+		Fx.number(main, kp, 999.0)
+		var tagged: bool = not marks.numbers.is_empty() and marks.numbers[0]["target"] == hare
+		hare.health.hurt(100000.0)
+		await wait(0.8)
+		var still := false
+		var drawn := false
+		for i in marks.numbers.size():
+			var n: Dictionary = marks.numbers[i]
+			if n["text"] == "999":
+				still = true
+				drawn = marks.number_rect(n, 0).size.x > 0.0
+		check(tagged and not is_instance_valid(hare) and still and drawn, "P6: kill a hare: the kill number is still drawn 0.8 s after the hit (tagged %s, hare freed %s, kept %s, drawn %s)" % [tagged, not is_instance_valid(hare), still, drawn])
+		await wait(0.2)
+		check(marks.numbers.is_empty(), "P6: and gone after its 0.9 s")

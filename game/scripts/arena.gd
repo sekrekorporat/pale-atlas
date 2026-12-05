@@ -24,6 +24,29 @@ func _ready() -> void:
 		var p := get_tree().get_first_node_in_group("player") as Node3D
 		if p:
 			p.global_position = global_position + Vector3(0, 1, 7)
+		_qa_hold = _qa_flag("arena&hold=1") or _qa_flag("arena hold=1")
+
+## art19 P3a (spec 18 P4b): ?qa=arena&hold=1 freezes the game 2 rendered frames after the first landed hit (time scale
+## 0, the burst's real-time tweens paused, the marks stop ageing), prints "QA arena: hit hold", holds 25 s of real
+## time and resumes; shot_web waits for the line and takes arena/hit.png (a 2-fps grab misses a 0.13 s burst).
+var _qa_hold := false
+var _qa_held := false
+const QA_HOLD_S := 25.0
+
+func _on_qa_hit(_amount: float, _source: Node) -> void:
+	if not _qa_hold or _qa_held:
+		return
+	_qa_held = true
+	await get_tree().process_frame
+	await get_tree().process_frame
+	Fx.freeze(get_tree(), true)
+	Fx._stop_token += 1 # a hit-stop still running must not set the time scale back to 1 during the hold
+	Engine.time_scale = 0.0
+	print("QA arena: hit hold")
+	await get_tree().create_timer(QA_HOLD_S, true, false, true).timeout
+	Fx.freeze(get_tree(), false)
+	Engine.time_scale = 1.0
+	print("QA arena: hit hold over")
 
 static func _qa_flag(name: String) -> bool:
 	var args := " ".join(OS.get_cmdline_user_args())
@@ -77,5 +100,7 @@ func spawn_wave() -> void:
 				break
 		get_parent().add_child(e)
 		e.global_position = pos + Vector3(0, 0.3, 0)
+		if _qa_hold and not _qa_held and e.health:
+			e.health.damaged.connect(_on_qa_hit)
 		Fx.puff(get_parent(), pos + Vector3(0, 0.8, 0), Color(0.95, 0.95, 0.9), 1.2, 0.4)
 		_enemies.append(e)

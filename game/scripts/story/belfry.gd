@@ -782,6 +782,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if end_card != null:
+		if _dialogue_busy():
+			return # art19 P1g: closing lines still playing over the card: F reads them first (the box takes it)
 		get_viewport().set_input_as_handled()
 		if travel_enabled and _card_ready:
 			if has_node("/root/Music"):
@@ -1304,6 +1306,9 @@ func chapter_end() -> void:
 	end_card = CanvasLayer.new()
 	end_card.layer = 9
 	add_child(end_card)
+	var box := get_tree().get_first_node_in_group("dialogue_box") as DialogueBox
+	if box != null and box.panel.visible:
+		box.layer = 10 # art19 P1g: the card can come while the 'down' lines still play: they finish over it, readable
 	var bg := ColorRect.new()
 	bg.color = Color(0.95, 0.94, 0.91, 1)
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -1605,6 +1610,7 @@ var _top_zone: CameraZone
 var _daylight: Node3D
 var _wayout_qa := false
 var _qa_wo_said := {}
+const QA_WAYOUT_WAIT := 4.6
 
 const GLOW_SHADER := """
 shader_type spatial;
@@ -1931,7 +1937,7 @@ func _build_daylight() -> void:
 
 ## ?qa=wayout (web) / -- qa=wayout (native): the drained Belfry right after _end_beat without the fight (flags in
 ## memory only), Teo at x 0 in the shaft. Prints "QA wayout: shaft | nave | card"; the hub prints "hub".
-func _qa_wayout_start() -> void:
+func _qa_wayout_start(wait_snapshot := true) -> void:
 	_wayout_qa = true
 	spawn_enemies = false
 	_drain(true)
@@ -1946,4 +1952,12 @@ func _qa_wayout_start() -> void:
 	player.cam_blend = 1.0
 	_beat_lines = BEAT_LINES # no drawn lines at the origin
 	_beat_at = LANE
+	_beat.clear()
+	_beat_sky(1.0) # the sky as the beat leaves it
+	_open_shaft()
+	if wait_snapshot:
+		# the HUD takes its quest snapshot 1 s into the scene and the minimap waits 4 s for the area card: open the way
+		# after both, so the toast and the goal come as in play
+		player.input_locked = true
+		await get_tree().create_timer(QA_WAYOUT_WAIT).timeout
 	_end_beat()

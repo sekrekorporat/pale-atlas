@@ -4,7 +4,7 @@ Usage: shot_web.py <url> <out_dir> [seconds_to_wait] [--size WxH] [--budget S] [
 Prints console errors and whether the canvas rendered non-blank pixels.
 art18 P0 (spec 18; round 17 lost the boss frames to ONE 300 s screenshot wait): every screenshot has its own limit
 (SHOT_LIMIT 110 s) and the route goes on without that frame ("shot_web: NO FRAME x"); the whole run has a budget
-(--budget, default 470 s, so a chain step of 8 min ends by itself); --size 640x360 for the chain's one retry
+(--budget, default 420 s since art19 P3d, so a chain step of 8 min ends by itself; no frame starts with < 15 s left); --size 640x360 for the chain's one retry
 (the page is drawn at that size; the frames are still written under the same names)."""
 import os, sys, time, signal, threading
 from playwright.sync_api import sync_playwright
@@ -14,7 +14,7 @@ def opt(name, default):
     if name in args:
         i = args.index(name); v = args[i + 1]; del args[i:i + 2]; return v
     return default
-size = opt("--size", "1280x720"); budget = float(opt("--budget", "470"))
+size = opt("--size", "1280x720"); budget = float(opt("--budget", "420"))  # art19 P3d: 470 sat under the chain's outer timeout 480
 VW, VH = (int(x) for x in size.lower().split("x"))
 url, out = args[0], args[1]
 wait = float(args[2]) if len(args) > 2 else 40
@@ -49,7 +49,8 @@ _wd = threading.Timer(budget + 3.0, _hard_stop); _wd.daemon = True; _wd.start()
 class _Log(list):
     def append(self, l):
         super().append(l)
-        if "error" in l.lower() or "Godot" in l or "Music:" in l or "Ambience:" in l or "QA boss" in l or "QA belfry" in l or "shot_web:" in l:
+        if ("error" in l.lower() or "Godot" in l or "Music:" in l or "Ambience:" in l or "QA boss" in l or "QA belfry" in l
+                or "QA wayout" in l or "QA arena" in l or "shot_web:" in l):
             _say(l)
 os.makedirs(out, exist_ok=True)
 with sync_playwright() as p:
@@ -68,8 +69,8 @@ with sync_playwright() as p:
     frames = []
     def shot(name):
         """One frame with its own limit; the route goes on without it (art18 P0)."""
-        if left() < 8:
-            logs.append("shot_web: NO FRAME %s (budget spent)" % name); return False
+        if left() < 15:  # art19 P3d: no frame starts with less than 15 s left
+            logs.append("shot_web: NO FRAME %s (budget spent: %.0f s left)" % (name, left())); return False
         t = time.time()
         try:
             pg.screenshot(path=f"{out}/{name}.png", timeout=int(min(SHOT_LIMIT, max(left() - 3, 5)) * 1000))
@@ -107,6 +108,53 @@ with sync_playwright() as p:
         pg.mouse.click(VW // 2, VH // 2)
     except Exception as e:
         logs.append("shot_web: click failed (%s)" % str(e).split(chr(10))[0][:60])
+    def wait_line(txt, sec, keep=20):
+        t = time.time()
+        while time.time() - t < sec and left() > keep and not any(txt in l for l in logs):
+            sl(0.25)
+        ok = any(txt in l for l in logs)
+        logs.append("shot_web: " + ("'%s' after %.0f s" % (txt, time.time() - t) if ok else "no '%s' line" % txt))
+        return ok
+    def finish():
+        t1 = time.time()
+        while time.time() - t1 < 120 and left() > 5 and not any("Music:" in l for l in logs):
+            sl(2)
+        blank = ev("""() => { const c=document.querySelector('canvas'); if(!c) return 'no canvas';
+          return c.width+'x'+c.height; }""")
+        print("engine started:", started, "canvas:", blank, "load s:", round(time.time() - t0, 1), "size:", size, "frames:", ",".join(frames))
+        print("shot_web: budget end (t %.0f s, %.0f s of %.0f left)" % (time.time() - T0, left(), budget), flush=True)
+    # art19 P3e: ?qa=wayout = the way out after the Cantor (belfry.gd prints "QA wayout: shaft | nave | card", the hub
+    # "QA wayout: hub"): shaft -> hold right into the lit doorway -> nave -> hold south (6 s) -> south -> card -> F -> hub.
+    if "qa=wayout" in url:
+        wait_line("QA wayout: shaft", 180)
+        shot("shaft")
+        try:
+            pg.keyboard.down("d")
+            wait_line("QA wayout: nave", 90)
+            pg.keyboard.up("d")
+        except Exception as e:
+            logs.append("shot_web: hold d failed (%s)" % str(e).split(chr(10))[0][:60])
+        shot("nave")
+        try:
+            pg.keyboard.down("s")
+            sl(6.0)
+            shot("south")
+            wait_line("QA wayout: card", 120)
+            pg.keyboard.up("s")
+        except Exception as e:
+            logs.append("shot_web: hold s failed (%s)" % str(e).split(chr(10))[0][:60])
+        shot("card")
+        t5 = time.time()  # F reads any closing line still playing over the card, then leaves: press until the hub says so
+        while time.time() - t5 < 150 and left() > 25 and not any("QA wayout: hub" in l for l in logs):
+            key("f", 0.2); sl(2.5)
+        logs.append("shot_web: " + ("'QA wayout: hub' after %.0f s" % (time.time() - t5) if any("QA wayout: hub" in l for l in logs) else "no 'QA wayout: hub' line"))
+        sl(4)
+        shot("hub")
+        finish()
+        _wd.cancel(); _wd = threading.Timer(15.0, _hard_stop); _wd.daemon = True; _wd.start()
+        b.close()
+        _wd.cancel()
+        raise SystemExit(0)
     key("w", 2.5)
     key("Space"); sl(1.5)
     shot("moved")
@@ -117,6 +165,15 @@ with sync_playwright() as p:
     sl(1.0)
     for k in ["j", "j", "j"]:
         key(k, 0.4)
+    # art19 P3a: ?qa=arena&hold=1 freezes the game 2 frames after the first landed hit for 25 s real ("QA arena: hit hold")
+    if "hold=1" in url:
+        if not any("QA arena: hit hold" in l for l in logs):
+            for k in ["j", "j", "j"]:  # no hit landed yet: swing again while waiting
+                key(k, 0.4)
+                if any("QA arena: hit hold" in l for l in logs):
+                    break
+        if wait_line("QA arena: hit hold", 60):
+            shot("hit")
     shot("combo")
     # art14 QA14-03: in ?qa=boss the walk up the stairs starts the fight during the combo step, and Teo's intro line
     # then covered fight/fight2 with the Cantor still held (no boss bar, no minimap). Two F presses: the first finishes
@@ -131,23 +188,22 @@ with sync_playwright() as p:
         while time.time() - t2 < 180 and left() > 90 and not any("QA boss: free" in l for l in logs):
             sl(1)
         logs.append("shot_web: " + ("QA boss free after %.0f s" % (time.time() - t2) if any("QA boss: free" in l for l in logs) else "no free line"))
+        # art19 P3b: the dodge FIRST after the intro, dodge.png before fight.png (round 18 left no dodge frame)
+        key("Shift", 0.5)
+        shot("dodge")
     key("e", 0.4); sl(0.6)
     # art17 P1f: in ?qa=belfry fight.png is the top-down room: wait for belfry.gd's "QA belfry: top" (the 0.6 s blend into
     # the 80 deg view has finished) and then "QA belfry: shots N" (>= 3 enemy shots in the air), shoot at once.
     if "qa=belfry" in url:
-        def wait_line(txt, sec):
-            t = time.time()
-            while time.time() - t < sec and left() > 60 and not any(txt in l for l in logs):
-                sl(0.25)
-            logs.append("shot_web: " + ("'%s' after %.0f s" % (txt, time.time() - t) if any(txt in l for l in logs) else "no '%s' line" % txt))
-        wait_line("QA belfry: top", 120)
-        wait_line("QA belfry: shots", 90)
+        wait_line("QA belfry: top", 120, keep=60)
+        wait_line("QA belfry: shots", 90, keep=60)
     shot("fight")
     sl(2.5)
     shot("fight2")
     # Dodge: the afterimages of the model should be on screen (SwiftShader runs the game ~4x slow, so there is time).
     key("Shift", 0.5)
-    shot("dodge")
+    boss_route = "qa=moth" in url or "qa=boss" in url
+    shot("dodge_b" if boss_route else "dodge")  # art19 P3b: the boss route's dodge.png is the first one
     sl(0.3)
     shot("dodge2")
     key("Escape"); sl(1.5)
@@ -173,12 +229,7 @@ with sync_playwright() as p:
         logs.append("shot_web: " + ("drained after %.0f s" % (time.time() - t3) if any("QA belfry: drained" in l for l in logs) else "no drained line"))
     # The music pack arrives after the engine started (HTTPRequest inside the game): give it up to 2 more minutes,
     # so the log says "Music: pack loaded" or "did not load" instead of nothing (art07; eval 06 could not tell).
-    t1 = time.time()
-    while time.time() - t1 < 120 and left() > 5 and not any("Music:" in l for l in logs):
-        sl(2)
-    blank = ev("""() => { const c=document.querySelector('canvas'); if(!c) return 'no canvas';
-      return c.width+'x'+c.height; }""")
-    print("engine started:", started, "canvas:", blank, "load s:", round(time.time() - t0, 1), "size:", size, "frames:", ",".join(frames))
+    finish()
     # (the log lines were already printed as they came: QA18)
     _wd.cancel(); _wd = threading.Timer(15.0, _hard_stop); _wd.daemon = True; _wd.start()  # close() may hang too
     b.close()

@@ -88,6 +88,7 @@ func walk_to_cut(bel: Node, player: Player, action: String, limit: float) -> Arr
 
 func _ready() -> void:
 	Save.path = "user://wayout_test_save.json"
+	await get_tree().process_frame # the root is busy while this node is set up
 	await _main_run()
 	for c in [["from x -11, RIGHT", -11.0, "move_right", 7.0], ["from x +11, LEFT", 11.0, "move_left", 2.5]]:
 		await _side_run(c[0], c[1], c[2], c[3])
@@ -135,7 +136,8 @@ func _main_run() -> void:
 		await frames(1)
 		player.health.reset()
 		w += 1
-	check("in the shaft (phase 3), x %.2f" % player.global_position.x, player.global_position.y < bel.LANE.y + 3.0 and player.camera_mode_name() == "side")
+	await frames(10)
+	check("in the shaft (phase 3), x %.2f y %.2f cam %s" % [player.global_position.x, player.global_position.y, player.camera_mode_name()], player.global_position.y < bel.LANE.y + 3.0 and player.camera_mode_name() == "side")
 	player.global_position = Vector3(0, bel.LANE.y + 1.0, bel.LANE.z)
 	player.velocity = Vector3.ZERO
 	await frames(20)
@@ -218,7 +220,7 @@ func _main_run() -> void:
 	while t < 6.0 and player.global_position.z <= bel.EXIT_Z:
 		await frames(1)
 		t += DT
-		if Save.flag("chapter1_done"):
+		if Save.flag("chapter1_done") and bel.end_card == null:
 			done_early = true
 	release_all()
 	check("holding south: past z 3.6 in <= 4.5 s (%.2f s)" % t, player.global_position.z > bel.EXIT_Z and t <= 4.5)
@@ -229,6 +231,18 @@ func _main_run() -> void:
 	while not bel._card_ready and w < 400:
 		await pframes(1)
 		w += 1
+	var lines_over: bool = bel._dialogue_busy()
+	if lines_over:
+		var box := get_tree().get_first_node_in_group("dialogue_box") as DialogueBox
+		check("closing lines still playing finish over the card (box layer %d > card %d)" % [box.layer, bel.end_card.layer], box.layer > bel.end_card.layer)
+		await press_interact()
+		await pframes(3)
+		check("F while a line plays reads it, does not leave", str(Save.flag("arrive_from", "")) == "")
+		w = 0
+		while bel._dialogue_busy() and w < 1800:
+			await pframes(1)
+			w += 1
+		await pframes(4)
 	await press_interact()
 	check("F sets arrive_from = belfry", str(Save.flag("arrive_from", "")) == "belfry")
 	w = 0
@@ -254,7 +268,7 @@ func _side_run(label: String, x: float, action: String, limit: float) -> void:
 	var scene := await open_belfry()
 	var bel := scene.get_node("Belfry")
 	var player := scene.get_node("Player") as Player
-	bel._qa_wayout_start()
+	bel._qa_wayout_start(false)
 	await frames(2)
 	player.global_position = Vector3(x, bel.LANE.y + 1.0, bel.LANE.z)
 	player.velocity = Vector3.ZERO
@@ -269,7 +283,7 @@ func _hint_run() -> void:
 	var scene := await open_belfry()
 	var bel := scene.get_node("Belfry")
 	var player := scene.get_node("Player") as Player
-	bel._qa_wayout_start()
+	bel._qa_wayout_start(false)
 	var hud := get_tree().get_first_node_in_group("hud")
 	var t := 0.0
 	var hint_at := -1.0

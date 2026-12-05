@@ -1,0 +1,169 @@
+extends Node
+## art19 P1 (spec 19 MAIN P1 acceptance 2): native frames of the way out, the game's own camera and the REAL HUD
+## (minimap with the goal, strip, toast), 1280x720:
+##   wo_shaft.png  the shaft with the door light full (the post-beat state of ?qa=wayout, Teo at x 0)
+##   wo_nave.png   0.5 s after the white cut's fade-in: Teo + the stair plug, the toast top-left
+##   wo_south.png  the drained nave, TOP camera, Teo at z -3 facing south (daylight wedge)
+##   wo_card.png   the chapter card one step outside the south door
+##   wo_hub.png    F -> Thistlecombe at the west gate, facing in
+## + boxes.json (pixel rects = Camera3D.unproject_position of the world corners, min/max, rounded; BRIEF.md §1) and
+## wo_log.txt. Measure: python3 /work/pale-atlas-ops/loop/iter_19/visual/wayout_measure.py <out_dir>
+## Run: tools/look_wayout.sh <out_dir> (xvfb + llvmpipe, ~2 min; through heavyq).
+var out_dir := "/tmp"
+var scene: Node
+var bel: Node
+var player: Player
+var boxes := {}
+var log_lines: PackedStringArray = []
+
+func _ready() -> void:
+	var args := OS.get_cmdline_user_args()
+	if args.size() >= 1:
+		out_dir = args[0]
+	await get_tree().process_frame
+	Save.path = "user://look_wayout_save.json"
+	Save.data = Save._fresh()
+	for f in ["has_lantern", "saltgrass_lit", "belfry_water_low", "map_hint_seen", "tip_move"]:
+		Save.data["flags"][f] = true
+	scene = (load("res://scenes/belfry.tscn") as PackedScene).instantiate()
+	bel = scene.get_node("Belfry")
+	bel.set("spawn_enemies", false)
+	get_tree().root.add_child(scene)
+	get_tree().current_scene = scene # F on the card changes scene; this node stays
+	await _secs(0.3)
+	player = bel.get("player") as Player
+	bel._qa_wayout_start(true)
+	# the beat's end state: wait for the door light (QA_WAYOUT_WAIT + 0.6 s fade), then the toast at full
+	var w := 0.0
+	while bel.door_k < 1.0 and w < 12.0:
+		await _secs(0.1)
+		w += 0.1
+	await _secs(0.35)
+	_log("shaft: door_k %.2f, Teo %s, cam %s" % [bel.door_k, player.global_position, player.camera_mode_name()])
+	await _shot("wo_shaft")
+	var cam := get_viewport().get_camera_3d()
+	var dz: float = bel.DOOR_Z - bel.DOOR_RECESS + 0.01
+	boxes["door"] = _rect(cam, [Vector3(5, -12.8, dz), Vector3(7, -12.8, dz), Vector3(5, -9.8, dz), Vector3(7, -9.8, dz)])
+	boxes["wall"] = _rect(cam, [Vector3(0, -12.8, -35), Vector3(2, -12.8, -35), Vector3(0, -9.8, -35), Vector3(2, -9.8, -35)])
+	boxes["spill"] = _rect(cam, [Vector3(5.2, -12.8, -34), Vector3(6.8, -12.8, -34), Vector3(5.2, -12.8, -32), Vector3(6.8, -12.8, -32)])
+	boxes["floor_ref"] = _rect(cam, [Vector3(-2, -14, -34), Vector3(-0.6, -14, -34), Vector3(-2, -14, -32), Vector3(-0.6, -14, -32)])
+	var hud := get_tree().get_first_node_in_group("hud")
+	var mm_rect := [1128, 568, 1260, 700]
+	if hud and hud.get("wayfinder") and hud.wayfinder.minimap:
+		var r: Rect2 = (hud.wayfinder.minimap as Control).get_global_rect()
+		mm_rect = [roundi(r.position.x), roundi(r.position.y), roundi(r.end.x), roundi(r.end.y)]
+	boxes["minimap"] = mm_rect
+	# the field = wall + lane between the sky line (the wall's top edge) and the water line (the lane's front edge)
+	var sky_y := cam.unproject_position(Vector3(player.global_position.x, -7.0, -35.0)).y
+	var water_y := cam.unproject_position(Vector3(player.global_position.x, -14.0, -31.0)).y
+	boxes["field"] = [0, clampi(roundi(sky_y) + 2, 0, 720), 1280, clampi(roundi(water_y), 0, 720)]
+	_log("goal %s, minimap locked %s" % [hud.wayfinder.target.get("id", "") if hud else "?", hud.wayfinder.minimap.locked if hud else "?"])
+	# walk right into the doorway: the white cut
+	Input.action_press("move_right")
+	w = 0.0
+	while bel.cut_t < 0.0 and not bel._cut_swapped and w < 8.0:
+		await _secs(1.0 / 30.0)
+		w += 1.0 / 30.0
+	Input.action_release("move_right")
+	_log("cut started after %.2f s of walking at x %.2f" % [w, player.global_position.x])
+	w = 0.0
+	while (bel.cut_t >= 0.0 or not bel._cut_swapped) and w < 4.0:
+		await _secs(1.0 / 30.0)
+		w += 1.0 / 30.0
+	await _secs(0.5)
+	_log("nave: Teo %s, cam %s, locked %.2f s, toast '%s'" % [player.global_position, player.camera_mode_name(), bel.cut_locked_s, hud.toast_text if hud else ""])
+	await _shot("wo_nave")
+	# south to z -3
+	Input.action_press("move_back")
+	w = 0.0
+	while player.global_position.z < -3.2 and w < 6.0:
+		await _secs(1.0 / 30.0)
+		w += 1.0 / 30.0
+	Input.action_release("move_back")
+	await _secs(0.4)
+	player.velocity = Vector3.ZERO
+	_log("south: Teo %s facing %.2f, goal %s" % [player.global_position, player.body.rotation.y, hud.wayfinder.target.get("id", "") if hud else "?"])
+	await _shot("wo_south")
+	cam = get_viewport().get_camera_3d()
+	boxes["wedge"] = _rect(cam, [Vector3(-1, 0.02, 0.8), Vector3(1, 0.02, 0.8), Vector3(-1, 0.02, 2.0), Vector3(1, 0.02, 2.0)])
+	boxes["wedge_ref"] = _rect(cam, [Vector3(-6, 0.0, 0.8), Vector3(-4, 0.0, 0.8), Vector3(-6, 0.0, 2.0), Vector3(-4, 0.0, 2.0)])
+	_save_boxes() # early: the ruler only needs shaft + south
+	# out of the door: the card
+	Input.action_press("move_back")
+	w = 0.0
+	while bel.end_card == null and w < 6.0:
+		await _secs(1.0 / 30.0)
+		w += 1.0 / 30.0
+	Input.action_release("move_back")
+	w = 0.0
+	while not bel._card_ready and w < 6.0:
+		await _secs(0.1)
+		w += 0.1
+	await _secs(0.8)
+	_log("card: up %s, ready %s, chapter1_done %s, lines playing %s" % [bel.end_card != null, bel._card_ready, Save.flag("chapter1_done"), bel._dialogue_busy()])
+	await _shot("wo_card")
+	w = 0.0
+	while bel._dialogue_busy() and w < 30.0: # the closing lines finish over the card; F leaves after them
+		await _secs(0.2)
+		w += 0.2
+	await _secs(0.3)
+	var e := InputEventAction.new()
+	e.action = "interact"
+	e.pressed = true
+	Input.parse_input_event(e)
+	await _secs(0.05)
+	e = InputEventAction.new()
+	e.action = "interact"
+	e.pressed = false
+	Input.parse_input_event(e)
+	w = 0.0
+	while (get_tree().current_scene == null or not str(get_tree().current_scene.scene_file_path).ends_with("thistlecombe.tscn")) and w < 20.0:
+		await _secs(0.1)
+		w += 0.1
+	await _secs(2.5)
+	var hub := get_tree().current_scene
+	var hp := hub.get_node_or_null("Player") as Player if hub else null
+	if hp:
+		_log("hub: Teo %s facing %.2f, cam forward %s" % [hp.global_position, hp.body.rotation.y, -hp.cam_yaw.global_basis.z])
+	await _shot("wo_hub")
+	_save_boxes()
+	var f := FileAccess.open(out_dir + "/wo_log.txt", FileAccess.WRITE)
+	f.store_string("\n".join(log_lines) + "\n")
+	f.close()
+	get_viewport().get_texture().get_image().save_png(out_dir + "/wo_end.png") # done marker
+	get_tree().quit()
+
+func _save_boxes() -> void:
+	var f := FileAccess.open(out_dir + "/boxes.json", FileAccess.WRITE)
+	f.store_string(JSON.stringify(boxes, "  "))
+	f.close()
+
+
+func _log(s: String) -> void:
+	print("look_wayout: " + s)
+	log_lines.append(s)
+
+func _secs(t: float) -> void:
+	var acc := 0.0
+	while acc < t - 0.0001:
+		await get_tree().process_frame
+		acc += maxf(get_process_delta_time(), 0.001)
+
+func _shot(name: String) -> void:
+	await get_tree().process_frame
+	await get_tree().process_frame
+	get_viewport().get_texture().get_image().save_png("%s/%s.png" % [out_dir, name])
+
+func _rect(cam: Camera3D, pts: Array) -> Array:
+	var x0 := 1e9
+	var y0 := 1e9
+	var x1 := -1e9
+	var y1 := -1e9
+	var sc := 720.0 / maxf(get_viewport().get_visible_rect().size.y, 1.0)
+	for p in pts:
+		var s := cam.unproject_position(p) * sc
+		x0 = minf(x0, s.x)
+		y0 = minf(y0, s.y)
+		x1 = maxf(x1, s.x)
+		y1 = maxf(y1, s.y)
+	return [roundi(x0), roundi(y0), roundi(x1), roundi(y1)]

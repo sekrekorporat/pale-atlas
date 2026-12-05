@@ -163,7 +163,11 @@ func _process(delta: float) -> void:
 	for i in range(numbers.size() - 1, -1, -1):
 		numbers[i]["age"] += dt
 		var t = numbers[i]["target"]
-		if numbers[i]["age"] >= NUM_LIFE or (t != null and not is_instance_valid(t)):
+		if t != null and not is_instance_valid(t):
+			# art19 P6 (QA18-06): a dead enemy is freed after DISSOLVE_TIME 0.55 s, before NUM_LIFE 0.9 s; the killing
+			# number stays, drawn from its stored hit pos + NUM_GAP
+			numbers[i]["target"] = null
+		if numbers[i]["age"] >= NUM_LIFE:
 			numbers.remove_at(i)
 	var player := get_tree().get_first_node_in_group("player")
 	var lk: Node3D = null
