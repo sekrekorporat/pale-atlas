@@ -7,6 +7,7 @@
 #        tools/assets/look.sh <out_dir> field    -> fd_*.png (Saltgrass Downs roads + finger posts, dev/look_field.gd)
 #        tools/assets/look.sh <out_dir> belfry   -> bf_*.png (the Drowned Belfry set, flooded and drained, dev/look_belfry.gd)
 #        tools/assets/look.sh <out_dir> world    -> wd_hub_*.png, wd_kit_*.png (the hub + every kit piece, dev/look_world.gd)
+#        tools/assets/look.sh <out_dir> stage    -> st_{before,after}_*.png + st_perf.json (bell deck + nave water, dev/look_stage.gd)
 #        tools/assets/look.sh <out_dir> fade     -> fp_*.png + fp_rects.json (camera-fade pixel proof, dev/look_fade.gd;
 #                                                   then python3 tools/fade_proof.py <out_dir> <proof.png>)
 cd "$(dirname "$0")/../.."
@@ -18,6 +19,7 @@ scene=look; pre=ig
 [ "$2" = "field" ] && { scene=look_field; pre=fd; }
 [ "$2" = "belfry" ] && { scene=look_belfry; pre=bf; }
 [ "$2" = "fade" ] && { scene=look_fade; pre=fp; }
+[ "$2" = "stage" ] && { scene=look_stage; pre=st; }   # art16a: deck stage + nave water, before/after (dev/look_stage.gd)
 [ "$2" = "perf" ] && { scene=perf_hub; pre=pf; }   # hub draw calls / tris per view + surface census (dev/perf_hub.gd)
 if [ "$2" = "clip" ]; then   # fly-through of the hub -> <out>/hub_fly.mp4 (dev/clip_world.gd, ~3 min)
   rm -f "$out"/f_*.png

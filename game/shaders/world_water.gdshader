@@ -12,6 +12,12 @@ uniform float ripple = 0.55;    // ripples per metre
 uniform float speed = 0.22;
 uniform float chop = 0.2;       // how hard the ripples bend the normal
 uniform float scum = 0.5;
+// art16a A2.2 (spec 16, belfry_water_notes.png 2): a slow net of glints on open water (0 = off, round 15's look):
+// thin bright lines where two drifting noise fields cross their mid value, ~0.15 m/s.
+uniform float glint = 0.0;
+uniform float glint_lo = 0.9;      // ridge threshold: higher = thinner lines, fewer pixels
+uniform float glint_speed = 0.15;
+uniform vec3 glint_col : source_color = vec3(0.86, 0.9, 0.9);
 
 varying vec3 wpos;
 
@@ -54,9 +60,19 @@ void fragment() {
 	float film = smoothstep(0.58, 0.86, drift) * scum;
 	vec3 col = mix(deep, shallow, 0.3 + 0.4 * smoothstep(0.2, 0.85, h0));
 	col = mix(col, vec3(0.56, 0.6, 0.55), film * 0.3);
+	float a = clamp(clarity + fres * 0.3 + film * 0.2, 0.0, 0.96);
+	if (glint > 0.0) {
+		vec2 g1 = p * 1.15 + vec2(TIME * glint_speed, TIME * glint_speed * 0.35);
+		vec2 g2 = mat2(vec2(0.6, -0.8), vec2(0.8, 0.6)) * p * 1.7 - vec2(TIME * glint_speed * 0.6, -TIME * glint_speed * 0.5);
+		float r1 = 1.0 - abs(vnoise(g1) * 2.0 - 1.0);
+		float r2 = 1.0 - abs(vnoise(g2) * 2.0 - 1.0);
+		float net = smoothstep(glint_lo, 1.0, max(r1, r2)) * (1.0 - film) * glint;
+		col = mix(col, glint_col, net);
+		a = mix(a, 0.85, net);
+	}
 	ALBEDO = col;
 	ROUGHNESS = mix(0.06, 0.5, film);
 	METALLIC = 0.0;
 	SPECULAR = 0.7;
-	ALPHA = clamp(clarity + fres * 0.3 + film * 0.2, 0.0, 0.96);
+	ALPHA = a;
 }

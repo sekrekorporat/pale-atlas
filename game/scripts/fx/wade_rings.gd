@@ -6,7 +6,7 @@ extends Node3D
 ## A look detail, not a mechanic (no HUD or control change). Written reason against the real-game rule: the flat
 ## water sheet is the top look issue of the nave's top-down view (LEAD 14), and wading rings are plain physics.
 
-const POOL := 12
+const POOL := 16
 const EVERY := 0.35
 const R0 := 0.25
 const R1 := 1.2
@@ -14,6 +14,16 @@ const LIFE := 0.9
 const A0 := 0.5
 const MIN_SPEED := 0.5
 const THICK := 0.06 # ring line width in metres
+## art16a A2.1 (spec 16, belfry_water_notes.png 1): rings that still show on the web at 2 fps. Radius 0.45 -> 1.0 m,
+## 0.085 m line (2-3 px at the nave TOP camera), alpha 0.8; a mover standing still (Teo, a Pale-born) gets one slow ring
+## every STAND_EVERY s; walking leaves a wake as before. Teo also gets a soft cool multiply disc on the surface that
+## darkens what is under the water (his shins x ~0.72, bluer), drawn after the water and before nothing above it.
+const R16_R0 := 0.45
+const R16_R1 := 1.0
+const R16_A0 := 0.8
+const R16_THICK := 0.085
+const STAND_EVERY := 1.6
+const STAND_LIFE := 1.6
 
 ## The water plane (its global y is the surface; below `dry_y` the flood is drained) and the wet rect on XZ.
 var water: Node3D
@@ -22,6 +32,9 @@ var dry_y := 0.0
 
 var _rings: Array[MeshInstance3D] = []
 var _age: PackedFloat32Array = []
+var _life: PackedFloat32Array = []
+var _shin: MeshInstance3D
+static var _shin_shader: Shader
 var _next := 0
 var _prev := {} # instance id -> [last position, time since last ring]
 var spawned := 0 # for tests
@@ -57,6 +70,9 @@ void fragment() {
 		add_child(mi)
 		_rings.append(mi)
 		_age.append(-1.0)
+		_life.append(LIFE)
+	if BelfrySet.r16:
+		_make_shin()
 
 func water_up() -> bool:
 	return water != null and is_instance_valid(water) and water.is_inside_tree() and water.global_position.y > dry_y
@@ -76,22 +92,26 @@ func _process(delta: float) -> void:
 		if _age[i] < 0.0:
 			continue
 		_age[i] += delta
-		var t := _age[i] / LIFE
+		var t := _age[i] / _life[i]
 		if t >= 1.0 or not water_up():
 			_age[i] = -1.0
 			_rings[i].visible = false
 			continue
-		var r := lerpf(R0, R1, 1.0 - pow(1.0 - t, 2.0))
+		var r16 := BelfrySet.r16
+		var r := lerpf(R16_R0 if r16 else R0, R16_R1 if r16 else R1, 1.0 - pow(1.0 - t, 2.0))
 		_rings[i].scale = Vector3(r, 1.0, r)
 		var m := _rings[i].material_override as ShaderMaterial
-		m.set_shader_parameter("alpha", A0 * (1.0 - t))
-		m.set_shader_parameter("thick", clampf(THICK / r, 0.02, 0.3))
+		m.set_shader_parameter("alpha", (R16_A0 if r16 else A0) * (1.0 - t * t if r16 else 1.0 - t))
+		m.set_shader_parameter("thick", clampf((R16_THICK if r16 else THICK) / r, 0.02, 0.3))
 	if not water_up():
 		_prev.clear()
+		if _shin:
+			_shin.visible = false
 		return
 	var y := water.global_position.y + 0.02
 	var movers: Array = get_tree().get_nodes_in_group("player") + get_tree().get_nodes_in_group("enemies")
 	var seen := {}
+	var shin_seen := false
 	for n in movers:
 		var m3 := n as Node3D
 		if m3 == null or not m3.is_inside_tree():
@@ -110,18 +130,57 @@ func _process(delta: float) -> void:
 		if v > MIN_SPEED and st[1] >= EVERY:
 			st[1] = 0.0
 			_spawn(Vector3(p.x, y, p.z))
+		elif BelfrySet.r16 and v <= MIN_SPEED and st[1] >= STAND_EVERY:
+			st[1] = 0.0
+			_spawn(Vector3(p.x, y, p.z), STAND_LIFE)
 		st[0] = p
 		_prev[id] = st
+		if _shin and m3.is_in_group("player"):
+			shin_seen = true
+			# centred a little toward the TOP camera (+Z): the shins under the surface are seen through it there
+			_shin.global_position = Vector3(p.x, y - 0.005, p.z + 0.16)
+			_shin.visible = true
 	for id in _prev.keys():
 		if not seen.has(id):
 			_prev.erase(id)
+	if _shin and not shin_seen:
+		_shin.visible = false
 
-func _spawn(at: Vector3) -> void:
+func _spawn(at: Vector3, life := LIFE) -> void:
 	var i := _next
 	_next = (_next + 1) % POOL
 	_age[i] = 0.0
+	_life[i] = life
 	_rings[i].global_position = at
-	_rings[i].scale = Vector3(R0, 1.0, R0)
-	(_rings[i].material_override as ShaderMaterial).set_shader_parameter("alpha", A0)
+	_rings[i].scale = Vector3(R16_R0 if BelfrySet.r16 else R0, 1.0, R16_R0 if BelfrySet.r16 else R0)
+	(_rings[i].material_override as ShaderMaterial).set_shader_parameter("alpha", R16_A0 if BelfrySet.r16 else A0)
 	_rings[i].visible = true
 	spawned += 1
+
+## art16a A2.4: a soft multiply disc on the surface round Teo (r 0.55 m): what is seen through the water there (his shins,
+## the floor at his feet) goes x ~0.72 and cooler. Depth-tested at the surface, so his body above the water is untouched.
+func _make_shin() -> void:
+	if _shin_shader == null:
+		_shin_shader = Shader.new()
+		_shin_shader.code = """shader_type spatial;
+render_mode unshaded, blend_mul, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
+uniform vec3 tint : source_color = vec3(0.66, 0.72, 0.8);
+void fragment() {
+	float d = length(UV - vec2(0.5)) * 2.0;
+	float k = 1.0 - smoothstep(0.55, 1.0, d);
+	ALBEDO = mix(vec3(1.0), tint, k);
+}
+"""
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(1.1, 1.1)
+	_shin = MeshInstance3D.new()
+	_shin.name = "ShinTint"
+	_shin.mesh = pm
+	var m := ShaderMaterial.new()
+	m.shader = _shin_shader
+	m.render_priority = 1
+	_shin.material_override = m
+	_shin.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_shin.top_level = true
+	_shin.visible = false
+	add_child(_shin)

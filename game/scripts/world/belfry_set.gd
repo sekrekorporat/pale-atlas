@@ -8,6 +8,13 @@ extends RefCounted
 
 const WATER := preload("res://shaders/world_water.gdshader")
 const PUDDLE := preload("res://shaders/puddle.gdshader")
+const PALE_SEA := preload("res://shaders/pale_sea.gdshader")
+const SKY_TEAR := preload("res://shaders/sky_tear.gdshader")
+const ROPE_SWAY := preload("res://shaders/rope_sway.gdshader")
+
+## art16a (spec 16 PARALLEL A): false = build the Belfry as round 15 did. Only dev/look_stage.gd sets it (its "before"
+## frames come from the same run as its "after" frames); the game always runs with true.
+static var r16 := true
 
 ## kind: "wall", "floor" (flagstones), "deck" (the bell chamber's timber floor), "wood". `deep` = the shaft below.
 static func surface(kind: String, deep := false) -> Material:
@@ -41,6 +48,9 @@ static func water(deep := false) -> ShaderMaterial:
 		m.set_shader_parameter("clarity", NAVE_CLARITY)
 		m.set_shader_parameter("scum", NAVE_SCUM)
 		m.set_shader_parameter("chop", NAVE_CHOP)
+		if r16:
+			m.set_shader_parameter("glint", NAVE_GLINT)
+			m.set_shader_parameter("glint_lo", NAVE_GLINT_LO)
 	return m
 
 ## art15 look3 (native hud_belfry): clarity 0.32 gave open-water luma sd 0.033/0.036 (want >= 0.045, mean 0.39/0.42):
@@ -48,6 +58,9 @@ static func water(deep := false) -> ShaderMaterial:
 const NAVE_CHOP := 0.45
 const NAVE_CLARITY := 0.18
 const NAVE_SCUM := 0.15
+## art16a A2.2: the glint net's strength and ridge threshold (tuned on the native TOP look frame, dev/look_stage.gd).
+const NAVE_GLINT := 0.6
+const NAVE_GLINT_LO := 0.9
 
 static func bronze() -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
@@ -221,6 +234,8 @@ static func dress(belfry: Node3D) -> void:
 	_tower(belfry, rng)
 	_shaft(belfry, root, rng)
 	_light(belfry)
+	if r16:
+		_waterline(belfry)
 
 ## Sedge in the wet ground outside the walls. The camera here looks almost straight down, where upright crossed cards
 ## turn into thin "X" marks (eval 07): so the plants are low clumps that lie outward (SaltgrassSet._rosette_mesh), big and
@@ -546,6 +561,8 @@ static func _chamber_deck(chamber: Node3D, c: Vector3, rng: RandomNumberGenerato
 			tw.tween_property(pivot, "rotation:z", deg_to_rad(3.0), 2.0).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 			tw.tween_property(pivot, "rotation:z", deg_to_rad(-3.0), 2.0).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 		i += 1
+	if r16:
+		_stage(chamber, deck, c)
 
 ## art09 (LEAD 08 brief moth_notes 3 + 6): the bell chamber's own light, switched on (1.5 s) when the Cantor wakes so
 ## the nave's top camera keeps its look: dimmer sky turned so the horizon behind the bell frame is the bright part,
@@ -565,6 +582,17 @@ static func boss_light(belfry: Node3D) -> void:
 		tw.tween_property(env, "fog_sky_affect", 0.15, 1.5) # art10 (brief boss_notes 3): the sky's horizon shows through
 	var glow := _horizon_glow(belfry)
 	tw.tween_property(glow.material_override, "albedo_color:a", 1.0, 1.5)
+	# art16a A1.1/A1.2: the white below the tower and the tear of light come up with the glow
+	var chamber := belfry.get("chamber") as Node3D
+	if r16 and chamber != null:
+		var pale := chamber.get_node_or_null("PaleBelow") as Node3D
+		if pale:
+			pale.visible = true
+			var sea_m := (pale.get_node("PaleSea") as MeshInstance3D).material_override as ShaderMaterial
+			sea_m.set_shader_parameter("fade", 0.0)
+			tw.tween_property(sea_m, "shader_parameter/fade", 1.0, 1.5)
+		var tear := _sky_tear(chamber, belfry.get("CHAMBER"))
+		tw.tween_property(tear.material_override, "shader_parameter/fade", 1.0, 1.5)
 	var sun := scene.get_node_or_null("Sun") as DirectionalLight3D
 	if sun:
 		var dir := Vector3(-0.55, -0.53, 0.65).normalized()
@@ -686,3 +714,461 @@ static func _light(belfry: Node3D) -> void:
 		sun.directional_shadow_max_distance = 40.0
 		sun.shadow_bias = 0.06
 		sun.shadow_normal_bias = 1.5
+
+# ---------------------------------------------------------------------------------------------------------------------
+# art16a (spec 16 PARALLEL A1, boss_stage_notes.png / boss_stage_target.png): the bell deck as a stage.
+# Everything here is a child of the chamber (or its Deck), so it goes when the floor does in phase 3. No colliders, no
+# shadows onto the fight floor, own rng (the shared one keeps the shaft's layout), one mesh per kind (draw calls).
+
+## Unit vector from the deck toward the tear of light: Vector3(cos(p) sin(y), sin(p), cos(p) cos(y)) with
+## y = BOSS_SKY_YAW, p = BOSS_SKY_PITCH (130 / 42 -> north-east, 42 deg up: the side boss_light's low sun comes from).
+static func boss_sky_dir() -> Vector3:
+	var y := deg_to_rad(BOSS_SKY_YAW)
+	var p := deg_to_rad(BOSS_SKY_PITCH)
+	return Vector3(cos(p) * sin(y), sin(p), cos(p) * cos(y))
+
+const STAFF_R := [3.0, 4.5, 6.0, 7.5, 9.0]
+const STAFF_W := 0.07
+const SEA_DROP := 5.5        # the white's surface, metres under the deck
+const SEA_R0 := 18.0         # inner rim: >= 2 m outside the tower's corners (15.9 m from the centre)
+const SEA_R1 := 900.0        # outer rim (feathered from 0.62 x)
+## Drowned roofs and spires in the white: [bearing deg (0 = north = -Z, 90 = east = +X), distance m, kind, width m].
+## Heights stay <= ~2.2 deg above the white (4 % of a 70 deg frame), so none stands up out of the band.
+const ROOFS := [[-58.0, 96.0, "roof", 9.0], [-31.0, 150.0, "spire", 3.0], [-9.0, 205.0, "roof", 16.0],
+		[14.0, 128.0, "roof", 11.0], [33.0, 176.0, "spire", 3.6], [58.0, 112.0, "roof", 10.0], [84.0, 84.0, "roof", 7.0]]
+
+static func _stage(chamber: Node3D, deck: Node3D, c: Vector3) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1616
+	_staff_rings(deck, c)
+	_ropes(deck, c, rng)
+	_parapet_candles(deck, c, rng)
+	_hymn_sheets(deck, c, rng)
+	_pale_below(chamber, c, rng)
+
+## A1.3: five inlaid bronze staff rings (r 3 / 4.5 / 6 / 7.5 / 9 m, 0.07 m wide, 4 mm proud) and 8 bar strokes across
+## them: a stave bent into a circle. The Cantor's circle (r 7) runs between rings 3 and 4.
+static func _staff_rings(deck: Node3D, c: Vector3) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var y := c.y + 0.004
+	for r in STAFF_R:
+		var n := int(clampf(r * 16.0, 48.0, 160.0))
+		for k in n:
+			var a0 := TAU * k / n
+			var a1 := TAU * (k + 1) / n
+			var i0 := Vector3(cos(a0) * (r - STAFF_W * 0.5), y, sin(a0) * (r - STAFF_W * 0.5)) + Vector3(c.x, 0, c.z)
+			var o0 := Vector3(cos(a0) * (r + STAFF_W * 0.5), y, sin(a0) * (r + STAFF_W * 0.5)) + Vector3(c.x, 0, c.z)
+			var i1 := Vector3(cos(a1) * (r - STAFF_W * 0.5), y, sin(a1) * (r - STAFF_W * 0.5)) + Vector3(c.x, 0, c.z)
+			var o1 := Vector3(cos(a1) * (r + STAFF_W * 0.5), y, sin(a1) * (r + STAFF_W * 0.5)) + Vector3(c.x, 0, c.z)
+			for v in [i0, o1, o0, i0, i1, o1]:
+				st.set_normal(Vector3.UP)
+				st.add_vertex(v)
+	for k in 8: # bar strokes, a little irregular like a hand-cut stave (22.5 deg off the axes: clear of the stair line)
+		var a := TAU * (k + 0.5) / 8.0 + (0.05 if k % 2 == 0 else -0.04)
+		var d := Vector3(cos(a), 0, sin(a))
+		var t := Vector3(-d.z, 0, d.x) * 0.03
+		var p0 := Vector3(c.x, y + 0.0005, c.z) + d * (STAFF_R[0] - 0.12)
+		var p1 := Vector3(c.x, y + 0.0005, c.z) + d * (STAFF_R[4] + 0.12)
+		for v in [p0 - t, p1 + t, p1 - t, p0 - t, p0 + t, p1 + t]:
+			st.set_normal(Vector3.UP)
+			st.add_vertex(v)
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.25, 0.21, 0.14)
+	m.metallic = 0.55
+	m.roughness = 0.42
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var mi := MeshInstance3D.new()
+	mi.name = "StaffRings"
+	mi.mesh = st.commit()
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	deck.add_child(mi)
+
+## A1.4: 14 bell ropes from out of frame (the broken roof) down to the deck's edge, frayed 0.5-1.6 m above it, one mesh,
+## swaying in rope_sway.gdshader. None in the wedge the fight camera looks through at Teo: south of z -28 only |x| > 3.
+const ROPE_SPOTS := [[-10.0, -7.0], [-10.1, -2.4], [-9.9, 2.0], [-10.0, 6.0], [10.0, -6.0], [9.9, -1.0], [10.1, 3.5],
+		[10.0, 7.5], [-6.5, -9.0], [-2.0, -9.1], [3.0, -9.0], [7.5, -9.1], [-7.0, 8.6], [6.5, 8.6]] # [x, z] from CHAMBER
+
+static func _ropes(deck: Node3D, c: Vector3, rng: RandomNumberGenerator) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var hw := 0.018
+	for spot in ROPE_SPOTS:
+		var x: float = c.x + float(spot[0]) + rng.randf_range(-0.25, 0.25)
+		var z: float = c.z + float(spot[1]) + rng.randf_range(-0.25, 0.25)
+		if z > -28.0 and absf(x - c.x) < 3.0:
+			continue
+		var top := c.y + 11.0
+		var foot := c.y + rng.randf_range(0.5, 1.6)
+		var ph := rng.randf()
+		var corners := [Vector3(-hw, 0, -hw), Vector3(hw, 0, -hw), Vector3(hw, 0, hw), Vector3(-hw, 0, hw)]
+		var segs := 6
+		for sgi in segs:
+			var y0 := lerpf(top, foot, float(sgi) / segs)
+			var y1 := lerpf(top, foot, float(sgi + 1) / segs)
+			var k0 := float(sgi) / segs
+			var k1 := float(sgi + 1) / segs
+			for e in 4:
+				var a: Vector3 = corners[e]
+				var b: Vector3 = corners[(e + 1) % 4]
+				var n := ((a + b) * 0.5).normalized()
+				for v in [[a, y0, k0], [b, y1, k1], [b, y0, k0], [a, y0, k0], [a, y1, k1], [b, y1, k1]]:
+					st.set_color(Color(v[2], ph, 0.0))
+					st.set_normal(n)
+					st.add_vertex(Vector3(x, 0, z) + v[0] + Vector3(0, v[1], 0))
+		for f in 3: # frayed end: three short strands spreading out
+			var a := TAU * f / 3.0 + ph
+			var d := Vector3(cos(a), 0, sin(a)) * 0.05
+			var p0 := Vector3(x, foot, z)
+			var p1 := p0 + d + Vector3(0, -0.18, 0)
+			var t := Vector3(-d.z, 0, d.x).normalized() * 0.008
+			for v in [p0 - t, p1 + t, p1 - t, p0 - t, p0 + t, p1 + t]:
+				st.set_color(Color(1.0, ph, 0.0))
+				st.set_normal(d.normalized())
+				st.add_vertex(v)
+	var m := ShaderMaterial.new()
+	m.shader = ROPE_SWAY
+	var mi := MeshInstance3D.new()
+	mi.name = "StageRopes"
+	mi.mesh = st.commit()
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.extra_cull_margin = 1.0
+	deck.add_child(mi)
+
+## A1.5: eight candle stands on the parapet (iron foot + stem, a thick candle, its flame: two meshes) and a 0.35 m
+## warm halo round each flame (one MultiMesh of billboards, slow flicker, additive, no light: cheap at 2 fps).
+const CANDLE_SPOTS := [[-11.2, -5.0], [-11.2, 3.0], [11.2, -3.5], [11.2, 4.5], [-8.0, -10.2], [-2.5, -10.2], [4.0, -10.2], [9.0, -10.2]]
+
+static var _halo_shader: Shader
+
+static func _parapet_candles(deck: Node3D, c: Vector3, rng: RandomNumberGenerator) -> void:
+	var iron := SurfaceTool.new()
+	iron.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var wax := SurfaceTool.new()
+	wax.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var fl := SurfaceTool.new()
+	fl.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var flame := SphereMesh.new()
+	flame.radius = 0.035
+	flame.height = 0.13
+	flame.radial_segments = 6
+	flame.rings = 3
+	var hm := MultiMesh.new()
+	hm.transform_format = MultiMesh.TRANSFORM_3D
+	hm.use_colors = true
+	var q := QuadMesh.new()
+	q.size = Vector2(0.7, 0.7)
+	hm.mesh = q
+	hm.instance_count = CANDLE_SPOTS.size()
+	var i := 0
+	for sp in CANDLE_SPOTS:
+		var base := c + Vector3(float(sp[0]) + rng.randf_range(-0.15, 0.15), 1.0, float(sp[1]) + rng.randf_range(-0.15, 0.15))
+		var stem := rng.randf_range(0.22, 0.42)
+		SaltgrassSet.add_box(iron, SaltgrassSet.xf(base + Vector3(0, 0.02, 0), rng.randf() * 90.0), Vector3(0.2, 0.04, 0.2))
+		SaltgrassSet.add_box(iron, SaltgrassSet.xf(base + Vector3(0, 0.04 + stem * 0.5, 0)), Vector3(0.035, stem, 0.035))
+		SaltgrassSet.add_box(iron, SaltgrassSet.xf(base + Vector3(0, 0.05 + stem, 0)), Vector3(0.13, 0.02, 0.13))
+		var ch := rng.randf_range(0.12, 0.26)
+		var cy := base.y + 0.06 + stem
+		_add_prism(wax, Vector3(base.x, cy, base.z), 0.045, 0.0, ch, 8)
+		var fp := Vector3(base.x, cy + ch + 0.07, base.z)
+		fl.append_from(flame, 0, Transform3D(Basis.IDENTITY, fp))
+		hm.set_instance_transform(i, Transform3D(Basis.IDENTITY, fp + Vector3(0, 0.02, 0)))
+		hm.set_instance_color(i, Color(rng.randf(), 0, 0, 1))
+		i += 1
+	var im := StandardMaterial3D.new()
+	im.albedo_color = Color(0.12, 0.11, 0.1)
+	im.metallic = 0.6
+	im.roughness = 0.55
+	var wm := StandardMaterial3D.new()
+	wm.albedo_color = Color(0.86, 0.82, 0.7)
+	wm.roughness = 0.6
+	wm.emission_enabled = true
+	wm.emission = Color(0.9, 0.6, 0.3)
+	wm.emission_energy_multiplier = 0.3
+	var fm := StandardMaterial3D.new()
+	fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	fm.albedo_color = Color(1.0, 0.93, 0.75)
+	fm.disable_fog = true
+	for e in [[iron, im, "CandleStands"], [wax, wm, "StageCandles"], [fl, fm, "StageFlames"]]:
+		var mi := MeshInstance3D.new()
+		mi.name = e[2]
+		mi.mesh = (e[0] as SurfaceTool).commit()
+		mi.material_override = e[1]
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		deck.add_child(mi)
+	if _halo_shader == null:
+		_halo_shader = Shader.new()
+		_halo_shader.code = """shader_type spatial;
+render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
+uniform vec3 col : source_color = vec3(1.0, 0.66, 0.32);
+uniform float strength = 0.5;
+varying float ph;
+void vertex() {
+	ph = COLOR.r * 6.2831;
+	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
+}
+void fragment() {
+	float d = length(UV - vec2(0.5)) * 2.0;
+	float fall = pow(clamp(1.0 - d, 0.0, 1.0), 2.2);
+	float flick = 0.86 + 0.08 * sin(TIME * 2.3 + ph) + 0.06 * sin(TIME * 5.9 + ph * 1.7);
+	ALBEDO = col * fall * strength * flick;
+}
+"""
+	var hmat := ShaderMaterial.new()
+	hmat.shader = _halo_shader
+	hmat.render_priority = 3
+	var hi := MultiMeshInstance3D.new()
+	hi.name = "CandleHalos"
+	hi.multimesh = hm
+	hi.material_override = hmat
+	hi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	deck.add_child(hi)
+
+## A1.5: ~40 loose hymn sheets along the deck's edge (flat 0.2 x 0.3 m quads, one MultiMesh, a few tilted up a little).
+static func _hymn_sheets(deck: Node3D, c: Vector3, rng: RandomNumberGenerator) -> void:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	var q := QuadMesh.new()
+	q.size = Vector2(0.2, 0.3)
+	q.orientation = PlaneMesh.FACE_Y
+	mm.mesh = q
+	var tf: Array[Transform3D] = []
+	var tries := 0
+	while tf.size() < 40 and tries < 400:
+		tries += 1
+		var p := Vector3(rng.randf_range(-10.6, 10.6), 0, rng.randf_range(-9.6, 9.6))
+		if absf(p.x) < 9.2 and absf(p.z) < 8.2:
+			continue # only the outer band, clear of the fight floor
+		if p.z > 8.0 and absf(p.x) < 2.2:
+			continue # the stair head
+		var b := Basis(Vector3.UP, rng.randf() * TAU) * Basis(Vector3.RIGHT, rng.randf_range(-0.12, 0.12))
+		tf.append(Transform3D(b, c + p + Vector3(0, 0.006 + rng.randf() * 0.01, 0)))
+	mm.instance_count = tf.size()
+	for k in tf.size():
+		mm.set_instance_transform(k, tf[k])
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.74, 0.71, 0.63)
+	m.roughness = 0.85
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var mi := MultiMeshInstance3D.new()
+	mi.name = "HymnSheets"
+	mi.multimesh = mm
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	deck.add_child(mi)
+
+## A1.1: the white below the tower: a feathered ring of pale mist SEA_DROP m under the deck from SEA_R0 to SEA_R1, and
+## the drowned roofs and spires of the sunken town standing up out of it (dark near, paler with distance, mist round
+## their feet). Hidden until boss_light (the Cantor wakes): from the nave's TOP camera it could otherwise show past the
+## north wall; boss_light fades it in with the horizon glow.
+static func _pale_below(chamber: Node3D, c: Vector3, rng: RandomNumberGenerator) -> void:
+	var root := Node3D.new()
+	root.name = "PaleBelow"
+	root.visible = false
+	chamber.add_child(root)
+	var y := c.y - SEA_DROP
+	var radii := [SEA_R0, SEA_R0 + 4.0, 40.0, 80.0, 160.0, 320.0, SEA_R1 * 0.62, SEA_R1]
+	var alphas := [0.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.0]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n := 72
+	for ri in radii.size() - 1:
+		for k in n:
+			var a0 := TAU * k / n
+			var a1 := TAU * (k + 1) / n
+			for e in [[a0, ri], [a1, ri + 1], [a1, ri], [a0, ri], [a0, ri + 1], [a1, ri + 1]]:
+				var r: float = radii[e[1]]
+				st.set_color(Color(1, 1, 1, alphas[e[1]]))
+				st.set_normal(Vector3.UP)
+				st.add_vertex(Vector3(c.x + cos(e[0]) * r, y, c.z + sin(e[0]) * r))
+	var sm := ShaderMaterial.new()
+	sm.shader = PALE_SEA
+	sm.render_priority = -6 # after the horizon glow (-10), before the tear (-5) and everything else
+	var sea := MeshInstance3D.new()
+	sea.name = "PaleSea"
+	sea.mesh = st.commit()
+	sea.material_override = sm
+	sea.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	sea.extra_cull_margin = 16384.0
+	root.add_child(sea)
+	# drowned roofs: gables (a prism along a random axis) and spires (a square pyramid on a short tower), vertex colours
+	var rf := SurfaceTool.new()
+	rf.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var mist := Color(0.8, 0.82, 0.83)
+	for r in ROOFS:
+		var a := deg_to_rad(float(r[0]))
+		var dist: float = r[1]
+		var at := Vector3(c.x + sin(a) * dist, y, c.z - cos(a) * dist)
+		var far := clampf((dist - 80.0) / 140.0, 0.0, 1.0)
+		var top_col := Color(0.36, 0.38, 0.41).lerp(mist, far * 0.32)
+		var foot_col := top_col.lerp(mist, 0.85)
+		var w: float = r[3]
+		var hmax := dist * 0.036 # ~2.1 deg above the white
+		var yaw := rng.randf() * TAU
+		var bs := Basis(Vector3.UP, yaw)
+		if r[2] == "spire":
+			var tw := w * 0.5
+			var body := hmax * 0.38
+			var pts := [Vector3(-tw, 0, -tw), Vector3(tw, 0, -tw), Vector3(tw, 0, tw), Vector3(-tw, 0, tw)]
+			for e in 4:
+				var p0: Vector3 = bs * pts[e]
+				var p1: Vector3 = bs * pts[(e + 1) % 4]
+				var fn := ((p0 + p1) * 0.5).normalized()
+				for v in [[p0, -1.5, foot_col], [p1, body, top_col], [p1, -1.5, foot_col], [p0, -1.5, foot_col], [p0, body, top_col], [p1, body, top_col]]:
+					rf.set_color(v[2])
+					rf.set_normal(fn)
+					rf.add_vertex(at + v[0] + Vector3(0, v[1], 0))
+				var apex := Vector3(0, hmax, 0)
+				for v in [[p0, body], [apex, hmax], [p1, body]]:
+					rf.set_color(top_col.darkened(0.08))
+					rf.set_normal(fn)
+					rf.add_vertex(at + Vector3(v[0].x, v[1], v[0].z))
+		else:
+			var d := w * rng.randf_range(0.45, 0.7)
+			var eave := hmax * 0.42
+			var hx := w * 0.5
+			var hz := d * 0.5
+			# two roof slopes + two gable ends; the walls below the eave stand in the mist
+			var e0 := [Vector3(-hx, eave, -hz), Vector3(hx, eave, -hz), Vector3(hx, eave, hz), Vector3(-hx, eave, hz)]
+			var rid := [Vector3(-hx * 0.96, hmax, 0), Vector3(hx * 0.96, hmax, 0)]
+			var quads := [[e0[0], e0[1], rid[1], rid[0]], [e0[2], e0[3], rid[0], rid[1]]]
+			var shade := [1.0, 0.86]
+			for qi in 2:
+				var qd: Array = quads[qi]
+				var col := top_col.darkened(1.0 - shade[qi])
+				for v in [qd[0], qd[1], qd[2], qd[0], qd[2], qd[3]]:
+					rf.set_color(col)
+					rf.set_normal(Vector3.UP)
+					rf.add_vertex(at + bs * v)
+			for gx in [-1.0, 1.0]:
+				var g0 := Vector3(gx * hx, eave, -hz)
+				var g1 := Vector3(gx * hx, eave, hz)
+				var gt := Vector3(gx * hx * 0.96, hmax, 0)
+				for v in [g0, g1, gt]:
+					rf.set_color(top_col.darkened(0.12))
+					rf.set_normal(Vector3.UP)
+					rf.add_vertex(at + bs * v)
+			var walls := [[e0[0], e0[1]], [e0[1], e0[2]], [e0[2], e0[3]], [e0[3], e0[0]]]
+			for wl in walls:
+				var w0: Vector3 = wl[0]
+				var w1: Vector3 = wl[1]
+				for v in [[w0, -1.5, foot_col], [w1, eave, top_col], [w1, -1.5, foot_col], [w0, -1.5, foot_col], [w0, eave, top_col], [w1, eave, top_col]]:
+					rf.set_color(v[2])
+					rf.set_normal(Vector3.UP)
+					rf.add_vertex(at + bs * Vector3(v[0].x, v[1], v[0].z))
+	var rm := StandardMaterial3D.new()
+	rm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	rm.vertex_color_use_as_albedo = true
+	rm.disable_fog = true
+	rm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var roofs := MeshInstance3D.new()
+	roofs.name = "DrownedRoofs"
+	roofs.mesh = rf.commit()
+	roofs.material_override = rm
+	roofs.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	roofs.extra_cull_margin = 16384.0
+	root.add_child(roofs)
+
+## A1.2: the tear of light, a far quad (300 m) toward boss_sky_dir() facing the deck; child of the chamber.
+static func _sky_tear(chamber: Node3D, c: Vector3) -> MeshInstance3D:
+	var old := chamber.get_node_or_null("SkyTear") as MeshInstance3D
+	if old:
+		return old
+	var dir := boss_sky_dir()
+	var dist := 300.0
+	var q := QuadMesh.new()
+	q.size = Vector2(dist * 0.42, dist * 0.2) # ~23 x 11 deg
+	var sm := ShaderMaterial.new()
+	sm.shader = SKY_TEAR
+	sm.render_priority = -5
+	sm.set_shader_parameter("fade", 0.0)
+	var mi := MeshInstance3D.new()
+	mi.name = "SkyTear"
+	mi.mesh = q
+	mi.material_override = sm
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.extra_cull_margin = 16384.0
+	chamber.add_child(mi)
+	var eye := c + Vector3(0, 2.0, 0)
+	var at := eye + dir * dist
+	# QuadMesh faces +Z: look_at points -Z at the target, so aim it away from the deck; tilt the tear 12 deg
+	mi.global_transform = Transform3D(Basis.looking_at(at - eye, Vector3.UP).rotated(dir, deg_to_rad(-12.0)), at)
+	return mi
+
+## art16a A2.3 (spec 16, belfry_water_notes.png 2): where the flood meets something standing in it, a thin pale line
+## (~0.08 m; the meniscus catching the sky) round the four inner walls, the nave piers, the brazier bases and the floating
+## pews. One mesh, a child of the water plane, so it drains with it. Pale, not white: about water luma + 0.12.
+const WATERLINE_W := 0.08
+const NAVE_PIERS := [[-7.55, -0.6], [-7.55, -5.2], [-7.55, -9.6], [-7.55, -14.0], [-7.55, -18.6],
+		[7.55, -0.6], [7.55, -4.6], [7.55, -14.4], [7.55, -18.6]]
+static func _waterline(belfry: Node3D) -> void:
+	var water := belfry.get("water") as MeshInstance3D
+	if water == null:
+		return
+	var o := water.position
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var w := WATERLINE_W
+	var y := 0.012
+	# a closed loop of points (water-local xz), drawn as a band just outside it
+	var loop := func(pts: Array, out: bool) -> void:
+		var n := pts.size()
+		for i in n:
+			var a: Vector2 = pts[i]
+			var b: Vector2 = pts[(i + 1) % n]
+			var d := (b - a).normalized()
+			var nrm := Vector2(d.y, -d.x)
+			var e := 1.0 if out else -1.0
+			# extend each edge by w at both ends so the corners close
+			var a0 := a - d * w * 0.5
+			var b0 := b + d * w * 0.5
+			var a1 := a0 + nrm * w * e
+			var b1 := b0 + nrm * w * e
+			for v in [a0, b0, b1, a0, b1, a1]:
+				st.add_vertex(Vector3(v.x, y, v.y))
+	var rect := func(cx: float, cz: float, hx: float, hz: float, yaw_deg: float) -> Array:
+		var pts := []
+		for q in [Vector2(-hx, -hz), Vector2(hx, -hz), Vector2(hx, hz), Vector2(-hx, hz)]:
+			var r: Vector2 = q.rotated(-deg_to_rad(yaw_deg))
+			pts.append(Vector2(cx, cz) + r)
+		return pts
+	# inner walls x -8 / +8, z +2 / -20 (the bright line hugs the wall, inside the dark wall band)
+	var walls := []
+	for q in [Vector2(-8, 2), Vector2(8, 2), Vector2(8, -20), Vector2(-8, -20)]:
+		walls.append(Vector2(q.x - o.x, q.y - o.z))
+	loop.call(walls, false)
+	# nave piers: drums r 0.44 meet the water
+	for pp in NAVE_PIERS:
+		var pts := []
+		for k in 14:
+			var ang := TAU * k / 14.0
+			pts.append(Vector2(pp[0] - o.x, pp[1] - o.z) + Vector2(cos(ang), sin(ang)) * 0.45)
+		loop.call(pts, true)
+	# brazier bases 0.8 m
+	var braziers = belfry.get("BRAZIERS")
+	if braziers == null:
+		braziers = [Vector3(5.5, 0, -15), Vector3(-5.5, 0, -4), Vector3(-5.5, 0, -15)]
+	for bz in braziers:
+		loop.call(rect.call(bz.x - o.x, bz.z - o.z, 0.4, 0.4, 0.0), true)
+	# floating pews (CSG boxes 3.2 x 0.25 x 0.7, children of the water)
+	for c in water.get_children():
+		var b := c as CSGBox3D
+		if b == null or not is_equal_approx(b.size.x, 3.2):
+			continue
+		loop.call(rect.call(b.position.x, b.position.z, b.size.x * 0.5, b.size.z * 0.5, b.rotation_degrees.y), true)
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = Color(0.8, 0.84, 0.84, 0.4)
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.disable_fog = true
+	m.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.render_priority = 2
+	var mi := MeshInstance3D.new()
+	mi.name = "Waterline"
+	mi.mesh = st.commit()
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	water.add_child(mi)
