@@ -192,6 +192,18 @@ func _build_world() -> void:
 		sw.name = "SouthWall%s" % ("W" if sx < 0.0 else "E")
 		sw.add_to_group("nave_pier")
 		sw.add_to_group("cam_fade")
+	# art27a A2.1 (QA26-02): the paving outside the south door had no collider, so after the Cantor Teo fell through the
+	# world while the chapter card faded in (y 0.37 -> -27.8 in 2.4 s, the camera after him). A floor flush with the
+	# nave's (top y 0; x -6..6, z 2..13 = the whole apron the door light lies on): "one step outside" stands on stone.
+	var apron := StaticBody3D.new()
+	apron.name = "OutsideFloor"
+	var apron_cs := CollisionShape3D.new()
+	var apron_box := BoxShape3D.new()
+	apron_box.size = Vector3(12, 1, 11)
+	apron_cs.shape = apron_box
+	apron.add_child(apron_cs)
+	apron.position = Vector3(0, -0.5, 7.5)
+	add_child(apron)
 	# art11 (spec 11 P4b): the walls round the stair head join the boss-fight camera fade (group cam_fade).
 	# art12 (spec 12 P3a): they also thin to 0.6 while the camera is within 2.0 m of them (meta near_fade).
 	_stair_wall(_box(self, Vector3(-4.75, 2, -20.3), Vector3(6.5, 4, 0.6), STONE)) # north wall, stair gap x -1.5..1.5

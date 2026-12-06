@@ -233,16 +233,32 @@ func _main_run() -> void:
 	var t := 0.0
 	var done_early := false
 	Input.action_press("move_back")
+	var sill_y := 1e9 # art27a A2.1: Teo's y on the nave floor at the door (z 0.5..2.0), the reference for QA26-02
 	while t < 6.0 and player.global_position.z <= bel.EXIT_Z:
 		await frames(1)
 		t += DT
 		if Save.flag("chapter1_done") and bel.end_card == null:
 			done_early = true
+		if player.global_position.z > 0.5 and player.global_position.z < 2.0 and player.is_on_floor():
+			sill_y = player.global_position.y
 	release_all()
 	check("holding south: past z 3.6 in <= 4.5 s (%.2f s)" % t, player.global_position.z > bel.EXIT_Z and t <= 4.5)
 	check("chapter1_done only with the card", not done_early)
 	await pframes(3)
 	check("the card comes one step outside; chapter1_done now", bel.end_card != null and Save.flag("chapter1_done"))
+	# art27a A2.1 (QA26-02, ADDENDUM 1): from the card's first frames to 3.0 s after it Teo stays on the paving outside the
+	# south door (y within 0.1 m of the sill's), the camera >= 1.0 m above him, and he is on the floor at +3.0 s.
+	var dy_max := 0.0
+	var cam_min := 1e9
+	var y_end := 0.0
+	for i in 180:
+		await frames(1)
+		dy_max = maxf(dy_max, absf(player.global_position.y - sill_y))
+		var cam3 := get_viewport().get_camera_3d()
+		if cam3:
+			cam_min = minf(cam_min, cam3.global_position.y - player.global_position.y)
+		y_end = player.global_position.y
+	check("QA26-02: card +0..3.0 s Teo stays on the paving outside the south door (sill y %.2f, max |dy| %.3f, y at +3 s %.2f, on_floor %s), camera >= 1.0 m above him (min %.2f)" % [sill_y, dy_max, y_end, player.is_on_floor(), cam_min], sill_y < 1e8 and dy_max <= 0.1 and player.is_on_floor() and cam_min >= 1.0)
 	check("QA19-02: the save on the card Continues at the hub (scene %s, arrive_from %s)" % [Save.data["scene"], Save.flag("arrive_from")], String(Save.data["scene"]) == Save.HUB and Save.flag("arrive_from") == "belfry")
 	w = 0
 	while not bel._card_ready and w < 400:
