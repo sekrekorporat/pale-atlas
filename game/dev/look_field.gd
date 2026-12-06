@@ -7,6 +7,8 @@ extends Node3D
 # (PA_DOWNS_AIR, saltgrass_set.gd downs_air(); "-" = the shipped air; ring "22" = PA_DOWNS_RING=22, round 22's ring
 # count) into <out>/<name>/, in ONE Godot run (one heavyq slot): the world is built anew per variant, with the
 # waystone unlit again, so every variant keeps the washed-then-lit story (waystone, waystone_wide washed; the rest lit).
+# art26a A1: a 4th field "shoulder,ring_extra,graze_mul" sets PA_DOWNS_COVER (saltgrass_set.gd cover_knob), e.g.
+# LOOK_VARIANTS="s28:-:-:2.8,5000,1.3". The variant field separator inside it is "," (the variants' own is ";").
 # LOOK_ONLY="waystone,road_north" keeps only those views (+ "end"). fd_end.png lands in <out> (look.sh waits for it).
 var out_dir := "/tmp"
 var cur_dir := ""
@@ -43,7 +45,7 @@ func _ready() -> void:
 	if vs != "":
 		for part in vs.split(";", false):
 			var kv := part.split(":")
-			variants.append([kv[0], kv[1] if kv.size() > 1 else "-", kv[2] if kv.size() > 2 else "-"])
+			variants.append([kv[0], kv[1] if kv.size() > 1 else "-", kv[2] if kv.size() > 2 else "-", kv[3] if kv.size() > 3 else "-"])
 		_next_variant()
 	_load_world()
 	cam = Camera3D.new()
@@ -64,9 +66,10 @@ func _next_variant() -> void:
 	var v: Array = variants.pop_front()
 	OS.set_environment("PA_DOWNS_AIR", "" if v[1] == "-" else v[1])
 	OS.set_environment("PA_DOWNS_RING", "" if v[2] == "-" else v[2])
+	OS.set_environment("PA_DOWNS_COVER", "" if v[3] == "-" else v[3]) # art26a A1: "shoulder,ring_extra,graze_mul"
 	cur_dir = out_dir + "/" + v[0]
 	DirAccess.make_dir_recursive_absolute(cur_dir)
-	print("LOOKFIELD variant %s air %s ring %s" % [v[0], v[1], v[2]])
+	print("LOOKFIELD variant %s air %s ring %s cover %s" % [v[0], v[1], v[2], v[3]])
 
 func _process(_d: float) -> void:
 	f += 1

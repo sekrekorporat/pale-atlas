@@ -38,14 +38,23 @@ func _ready() -> void:
 	var gzmin := 9.0
 	var gzmax := 0.0
 	var gzfar := 0
-	for x in gzl:
+	var gz_base := SaltgrassSet.ARENA_RING - SaltgrassSet.ARENA_RING_CARDS # art26a A1: graze blades past this index are the extra ones
+	var gx_max := 0.0
+	for gi in gzl.size():
+		var x := gzl[gi]
 		var gh := x.basis.get_scale().y * SaltgrassSet.GRAZE_H.y
+		if gi >= gz_base:
+			gx_max = maxf(gx_max, gh)
+			if Vector2(x.origin.x, x.origin.z).distance_to(SaltgrassSet.ARENA) > 8.01:
+				gzfar += 1
+			continue
 		gzmin = minf(gzmin, gh)
 		gzmax = maxf(gzmax, gh)
 		if Vector2(x.origin.x, x.origin.z).distance_to(SaltgrassSet.ARENA) > 8.01:
 			gzfar += 1
 	var gzn := root.get_node_or_null("GrazeBlades") as MultiMeshInstance3D
 	check("grazed blade tufts: %d, %.3f-%.3f m tall (0.06-0.09), %d beyond 8 m of the fighting ground (0), MultiMesh holds them" % [gzl.size(), gzmin, gzmax, gzfar], gzl.size() >= 2000 and gzmin >= 0.0599 and gzmax <= 0.0901 and gzfar == 0 and gzn != null and gzn.multimesh.instance_count == gzl.size())
+	check("art26a: %d extra graze blades (ARENA_RING_EXTRA %d), tallest %.3f m (<= 0.09 x GRAZE_H_MUL %.2f), all inside 8 m" % [maxi(gzl.size() - gz_base, 0), SaltgrassSet.ARENA_RING_EXTRA, gx_max, SaltgrassSet.GRAZE_H_MUL], gzl.size() - gz_base <= SaltgrassSet.ARENA_RING_EXTRA and gx_max <= 0.0901 * SaltgrassSet.GRAZE_H_MUL and gx_max <= 0.13)
 	check("Turf instances <= TURF_MAX + the fighting ground's ring (%d)" % tl.size(), tl.size() <= SaltgrassSet.TURF_MAX + 3000)
 	var hsum := 0.0
 	var hmin := 99.0
@@ -90,18 +99,30 @@ func _ready() -> void:
 			n_cull = n_cull and c.visibility_range_end > 0.0 and c.visibility_range_end <= 40.0
 	check("Near chunks hold the near layout (%d chunks, %d of %d)" % [n_chunks, n_sum, nl.size()], n_chunks >= 1 and n_chunks <= 16 and n_sum == nl.size() and ncl.size() == nl.size())
 	check("Near chunks range-culled within 40 m", n_cull)
-	check("near blades: 3000 <= %d < NEAR_MAX %d (no cut-off by the cap)" % [nl.size(), SaltgrassSet.NEAR_MAX], nl.size() >= 3000 and nl.size() < SaltgrassSet.NEAR_MAX)
+	var n_sh: int = lay["n_shoulder"] # art26a A1: the road-shoulder grid, the last n_sh of the near layout
+	var n_first := nl.size() - n_sh
+	check("near blades: 3000 <= %d < NEAR_MAX %d (no cut-off by the cap), + %d shoulder tufts (< SHOULDER_MAX %d)" % [n_first, SaltgrassSet.NEAR_MAX, n_sh, SaltgrassSet.SHOULDER_MAX], n_first >= 3000 and n_first < SaltgrassSet.NEAR_MAX and n_sh < SaltgrassSet.SHOULDER_MAX)
+	var smin := 99.0
+	var smax := 0.0
+	var s_band := 0
 	var nmin := 99.0
 	var nmax := 0.0
 	var n_road := 0
 	var n_ar := 0
 	var n_st := 0
 	var n_pk := 0
-	for t in nl:
+	for ni in nl.size():
+		var t := nl[ni]
 		var h := t.basis.y.length() * SaltgrassSet.NEAR_H.y
-		nmin = minf(nmin, h)
-		nmax = maxf(nmax, h)
 		var q := Vector2(t.origin.x, t.origin.z)
+		if ni >= n_first:
+			smin = minf(smin, h)
+			smax = maxf(smax, h)
+			if absf(q.x) > SaltgrassSet.SHOULDER_BAND + 0.01 or SaltgrassSet.outside(q.x, q.y) > 0.0:
+				s_band += 1
+		else:
+			nmin = minf(nmin, h)
+			nmax = maxf(nmax, h)
 		if SaltgrassSet.road_cell(q.x, q.y):
 			n_road += 1
 		if q.distance_to(SaltgrassSet.ARENA) < 8.0:
@@ -112,6 +133,8 @@ func _ready() -> void:
 			if q.distance_to(c) < SaltgrassSet.PACK_CLEAR:
 				n_pk += 1
 	check("near blade tops %.3f-%.3f m (0.25-0.45)" % [nmin, nmax], nmin >= 0.249 and nmax <= 0.451)
+	if n_sh > 0:
+		check("shoulder tufts: tops %.3f-%.3f m (SHOULDER_H %s), %d outside the %.1f m band / the field (0)" % [smin, smax, str(SaltgrassSet.SHOULDER_H), s_band, SaltgrassSet.SHOULDER_BAND], smin >= SaltgrassSet.SHOULDER_H.x - 0.001 and smax <= SaltgrassSet.SHOULDER_H.y + 0.001 and s_band == 0)
 	check("no near blade on a road cell (%d), within 8 m of the fighting ground (%d), within 2.5 m of the stone (%d), in a pack clearing (%d)" % [n_road, n_ar, n_st, n_pk], n_road == 0 and n_ar == 0 and n_st == 0 and n_pk == 0)
 	# art23a (ADDENDUM 1, QA22-05): the sight lanes stone -> W1 / E1 and the pack clearings hold no long tuft (or flower);
 	# near blades in a lane stand <= SIGHT_NEAR_H. Lanes measured independently of in_sight_lane() (sampled segment).

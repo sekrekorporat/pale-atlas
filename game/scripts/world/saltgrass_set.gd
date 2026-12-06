@@ -749,7 +749,9 @@ static func cover_layout() -> Dictionary:
 	var gcols: Array[Color] = []
 	# art24a A0.3 (dev only, a look variant): PA_DOWNS_RING=22 places every ring tuft as a card, round 22's count.
 	var ring_cards := ARENA_RING if OS.get_environment("PA_DOWNS_RING") == "22" else ARENA_RING_CARDS
-	while ring < ARENA_RING and rtries < ARENA_RING * 3: # art22a: 2900 -> ARENA_RING (the extra ones come last: nothing before moves)
+	var ring_n := ARENA_RING + cover_knob(1, ARENA_RING_EXTRA) # art26a A1: extra graze blades come last (nothing before moves)
+	var graze_mul := cover_knob(2, GRAZE_H_MUL)
+	while ring < ring_n and rtries < ring_n * 3: # art22a: 2900 -> ARENA_RING (the extra ones come last: nothing before moves)
 		rtries += 1
 		var a := rng.randf() * TAU
 		var rr := sqrt(rng.randf()) * 8.0
@@ -767,6 +769,8 @@ static func cover_layout() -> Dictionary:
 		else:
 			# art23a A1.2: the same draw, as a short blade tuft (0.05-0.09 m card height -> GRAZE_H)
 			var gh := lerpf(GRAZE_H.x, GRAZE_H.y, (s * 0.5 - 0.05) / 0.04)
+			if ring >= ARENA_RING:
+				gh *= graze_mul # art26a A1: the extra ring blades (index >= ARENA_RING) stand a little taller
 			graze.append(Transform3D(rb.scaled(Vector3(1.0, gh / GRAZE_H.y, 1.0)), p))
 			gcols.append(Color(rc.r * ARENA_TURF_LIFT, rc.g * ARENA_TURF_LIFT, rc.b * ARENA_TURF_LIFT, 1.0))
 		ring += 1
@@ -805,7 +809,7 @@ static func cover_layout() -> Dictionary:
 			tcols2.append(Color(c.r * ARENA_TURF_LIFT, c.g * ARENA_TURF_LIFT, c.b * ARENA_TURF_LIFT, 1.0))
 	var nl := near_layout()
 	return {"tf": tf2, "cols": cols2, "turf": turf2, "tcols": tcols2, "ros": ros, "rcols": rcols, "fl": fl2, "fcols": fcols2,
-		"near": nl["near"], "ncols": nl["ncols"], "graze": graze, "gcols": gcols}
+		"near": nl["near"], "ncols": nl["ncols"], "n_shoulder": nl["n_shoulder"], "graze": graze, "gcols": gcols}
 
 ## art23a: true within SIGHT_R m of a sight lane (stone -> W1 / E1), from SIGHT_FROM m out from the stone to the clearing.
 static func in_sight_lane(x: float, z: float) -> bool:
@@ -920,7 +924,58 @@ static func near_layout() -> Dictionary:
 			var v := NEAR_LIFT * (0.94 + tv * 0.12)
 			cols.append(Color(ct.r * v, ct.g * v, ct.b * v, 1.0))
 		z += estep
-	return {"near": out, "ncols": cols}
+	# art26a A1 (spec 26 A1, LEAD 25's table: road_north / road_south / lane_south bare 10-16 %): the road SHOULDERS.
+	# A third jittered grid (own seed 2611: no other layer moves) of short blade tufts (SHOULDER_H) on the grass within
+	# SHOULDER_BAND m of the north-south road / lane axis (the road edge sits at |x| ~ 2.4, so 0-6 m of verge), up to the
+	# road cell itself, never on it, never on the fighting ground (NEAR_ARENA_KEEP), by the stone, or in a pack clearing.
+	var sd := cover_knob(0, SHOULDER_DENSITY)
+	var nsh := 0
+	if sd > 0.0:
+		var srng := RandomNumberGenerator.new()
+		srng.seed = 2611
+		var sstep := sqrt(1.0 / sd)
+		z = -66.0
+		while z < 66.0:
+			var x := -SHOULDER_BAND
+			while x < SHOULDER_BAND:
+				var px := x + srng.randf() * sstep
+				var pz := z + srng.randf() * sstep
+				var rot := srng.randf() * TAU
+				var hs := srng.randf()
+				var ws := srng.randf_range(0.8, 1.15)
+				var tv := srng.randf()
+				x += sstep
+				if absf(px) > SHOULDER_BAND or road_cell(px, pz) or outside(px, pz) > 0.0 or nsh >= SHOULDER_MAX:
+					continue
+				var p2 := Vector2(px, pz)
+				if p2.distance_to(ARENA) < NEAR_ARENA_KEEP or p2.distance_to(STONE_POS) < NEAR_STONE_KEEP + 1.0 or in_clearing(px, pz):
+					continue
+				var top := lerpf(SHOULDER_H.x, SHOULDER_H.y, hs)
+				if in_sight_lane(px, pz):
+					top = minf(top, SIGHT_NEAR_H)
+				out.append(Transform3D(Basis(Vector3.UP, rot).scaled(Vector3(ws, top / NEAR_H.y, ws)), Vector3(px, height(px, pz) - 0.02, pz)))
+				var ct := _near_tint(px, pz, cover_tint(px, pz, srng))
+				var v := NEAR_LIFT * (0.94 + tv * 0.12)
+				cols.append(Color(ct.r * v, ct.g * v, ct.b * v, 1.0))
+				nsh += 1
+			z += sstep
+	return {"near": out, "ncols": cols, "n_shoulder": nsh} # the shoulder tufts are the last n_shoulder of "near"
+
+## art26a A1: the shoulder grid and the fighting ground's extra graze. Shipped values below; for a look render only,
+## PA_DOWNS_COVER="shoulder_density,ring_extra,graze_h_mul" overrides them (dev/look_field.gd LOOK_VARIANTS 4th field;
+## empty on the web). "-" in a field keeps the shipped value.
+const SHOULDER_DENSITY := 2.0
+const SHOULDER_BAND := 8.4
+const SHOULDER_H := Vector2(0.16, 0.30)
+const SHOULDER_MAX := 9000
+const ARENA_RING_EXTRA := 3000
+const GRAZE_H_MUL := 1.0
+
+static func cover_knob(i: int, shipped: float) -> float:
+	var ov := OS.get_environment("PA_DOWNS_COVER").split(",", false)
+	if i < ov.size() and ov[i] != "-" and ov[i].is_valid_float():
+		return float(ov[i])
+	return shipped
 
 ## art23a A1.3 (spec 23 A1.3, "tuft grid"): each near tuft takes one of three tints by a position hash (no random stream
 ## touched): olive NEAR_OLIVE, the drift tint it had (the "lime") x NEAR_LIME_V, or dry straw NEAR_STRAW; a second hash
