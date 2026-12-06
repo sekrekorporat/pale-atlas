@@ -489,6 +489,16 @@ static func _tuft_mesh() -> ArrayMesh:
 			st.add_vertex(c[i])
 	return st.commit()
 
+## art26a A0.2: [x, z, radius] of the townsfolk standing spots on grass (thistlecombe.gd FOLK, copied, not read):
+## Ilse under the south washing line, Garrow on the west road's edge. Only hub tufts / flowers within the radius go.
+const TRODDEN := [[7.6, 12.2, 1.8], [-19.5, 0.9, 1.6]]
+
+static func trodden(x: float, z: float) -> bool:
+	for t in TRODDEN:
+		if Vector2(x - float(t[0]), z - float(t[1])).length() < float(t[2]):
+			return true
+	return false
+
 static func _grass(root: Node3D) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 77
@@ -516,6 +526,24 @@ static func _grass(root: Node3D) -> void:
 			var fs := rng.randf_range(0.8, 1.3)
 			fl.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(fs, fs, fs)), p + Vector3(rng.randf_range(-0.4, 0.4), 0, rng.randf_range(-0.4, 0.4))))
 			fcols.append(heads[int(patch * 37.0 + rng.randf() * 1.3) % heads.size()])
+	# art26a A0.2: trodden ground where a townsperson stands (TRODDEN): no tuft and no flower head there, so feet and
+	# shins show. A filter after the loop: the random stream and every other tuft stay exactly where they were.
+	var xf2: Array[Transform3D] = []
+	var cols2: Array[Color] = []
+	for i in xf.size():
+		if not trodden(xf[i].origin.x, xf[i].origin.z):
+			xf2.append(xf[i])
+			cols2.append(cols[i])
+	xf = xf2
+	cols = cols2
+	var fl2: Array[Transform3D] = []
+	var fcols2: Array[Color] = []
+	for i in fl.size():
+		if not trodden(fl[i].origin.x, fl[i].origin.z):
+			fl2.append(fl[i])
+			fcols2.append(fcols[i])
+	fl = fl2
+	fcols = fcols2
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true

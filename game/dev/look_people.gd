@@ -11,9 +11,14 @@ var hub: Node
 var p: Player
 var field: Node
 
+## art26a A0: LOOK_PEOPLE_ONLY=street renders only the play-camera street shots (street_start, street_square,
+## street_stalls) + garrow_hobb + folk_garrow + folk_ilse (+ end), for one heavyq hold.
+var street_mode := false
+
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		out_dir = a
+	street_mode = OS.get_environment("LOOK_PEOPLE_ONLY") == "street"
 	Save.path = "user://look_people_save.json"
 	Save.delete()
 	Save.data = Save._fresh()
@@ -27,7 +32,11 @@ func _ready() -> void:
 	add_child(cam)
 
 func _shot(n: String) -> void:
-	get_viewport().get_texture().get_image().save_png("%s/pp_%s.png" % [out_dir, n])
+	var img := get_viewport().get_texture().get_image()
+	if img == null: # headless dry run: no frame to save, the printed lines still count
+		print("LOOKPEOPLE noimage %s" % n)
+		return
+	img.save_png("%s/pp_%s.png" % [out_dir, n])
 
 ## Camera in front of a person (their own facing), `dist` away, aimed at `aim_h` above their feet.
 func _front(h: Node3D, dist: float, aim_h: float, side := 0.0, up := 0.0) -> void:
@@ -87,12 +96,15 @@ func _occluders() -> void:
 		if bb.size.length() > 0.05 and bb.size.length() < 80.0:
 			_props.append([mi, bb])
 
-func _line_blocked(from: Vector3, to: Vector3) -> bool:
+var _hit_mesh := "tuft"
+
+func _line_blocked(from: Vector3, to: Vector3, skip := 0.5) -> bool:
+	_hit_mesh = "tuft"
 	var seg := Vector2(to.x - from.x, to.z - from.z)
 	var ll := seg.length_squared()
 	for t in _tufts:
 		var o: Vector3 = t[0]
-		if o.distance_to(to) < 0.5:
+		if o.distance_to(to) < skip:
 			continue
 		var u := clampf((Vector2(o.x - from.x, o.z - from.z)).dot(seg) / maxf(ll, 0.0001), 0.0, 1.0)
 		var c := from.lerp(to, u)
@@ -114,6 +126,7 @@ func _line_blocked(from: Vector3, to: Vector3) -> bool:
 		var b := inv * stop
 		for i in range(0, faces.size() - 2, 3):
 			if Geometry3D.segment_intersects_triangle(a, b, faces[i], faces[i + 1], faces[i + 2]) != null:
+				_hit_mesh = String(mi.get_parent().name) + "/" + String(mi.name)
 				return true
 	return false
 
@@ -167,8 +180,13 @@ func _head(n: Node3D) -> Vector3:
 
 ## art24a A1: each person's torso (pelvis to neck, 0.32 m wide, 0.24 m deep, in their own frame) as a screen box:
 ## "LOOKPEOPLE box <name> x0 y0 x1 y1 <shot>" (px, clipped to the frame; people behind the camera or off it skipped).
-func _boxes(shot: String, only: Array) -> void:
+func _boxes(shot: String, only: Array, c: Camera3D = null) -> void:
+	if c == null:
+		c = cam
 	var vs := get_viewport().get_visible_rect().size
+	# art26a A0 1(d): box lines only from a 1280x720 viewport (the rendered run); the manual 1280x720 projection
+	# ("mbox") is printed beside it in every run, so a headless dry run and the render can be compared.
+	var vp_ok := absf(vs.x - SHOT_W) < 0.5 and absf(vs.y - SHOT_H) < 0.5
 	for n in hub.find_children("*", "Npc", true, false):
 		var h := n as Npc
 		if not only.is_empty() and not only.has(h.who):
@@ -180,22 +198,36 @@ func _boxes(shot: String, only: Array) -> void:
 		var lo := Vector2(INF, INF)
 		var hi := Vector2(-INF, -INF)
 		var ok := true
-		for c in [a, b]:
+		var mlo := Vector2(INF, INF)
+		var mhi := Vector2(-INF, -INF)
+		for cc in [a, b]:
 			for sx in [-0.16, 0.16]:
 				for sz in [-0.12, 0.12]:
-					var w: Vector3 = c + bs * Vector3(sx, 0, sz)
-					if cam.is_position_behind(w):
+					var w: Vector3 = cc + bs * Vector3(sx, 0, sz)
+					if c.is_position_behind(w):
 						ok = false
-					var q := cam.unproject_position(w)
+					var q := c.unproject_position(w)
 					lo = Vector2(minf(lo.x, q.x), minf(lo.y, q.y))
 					hi = Vector2(maxf(hi.x, q.x), maxf(hi.y, q.y))
+					var m := _proj(c, w)
+					mlo = Vector2(minf(mlo.x, m.x), minf(mlo.y, m.y))
+					mhi = Vector2(maxf(mhi.x, m.x), maxf(mhi.y, m.y))
 		lo = lo.clamp(Vector2.ZERO, vs)
 		hi = hi.clamp(Vector2.ZERO, vs)
+		mlo = mlo.clamp(Vector2.ZERO, Vector2(SHOT_W, SHOT_H))
+		mhi = mhi.clamp(Vector2.ZERO, Vector2(SHOT_W, SHOT_H))
+		if ok and mhi.x - mlo.x >= 2.0 and mhi.y - mlo.y >= 2.0:
+			print("LOOKPEOPLE mbox %s %d %d %d %d %s" % [h.who, mlo.x, mlo.y, mhi.x, mhi.y, shot])
+		if not vp_ok:
+			continue
 		if ok and hi.x - lo.x >= 2.0 and hi.y - lo.y >= 2.0:
 			print("LOOKPEOPLE box %s %d %d %d %d %s" % [h.who, lo.x, lo.y, hi.x, hi.y, shot])
 
 func _physics_process(_d: float) -> void:
 	f += 1
+	if street_mode:
+		_street_step()
+		return
 	if hub and hub.people.has("Mirela") and f - EXTRA < 213:
 		var mirela: Npc = hub.people["Mirela"][0]
 		var oona: Npc = hub.people["Oona"][0]
@@ -269,23 +301,13 @@ func _physics_process(_d: float) -> void:
 				_clear_two("mirela_teo_two_shot", [_head(mirela), _head(p)], (mirela.global_position + p.global_position) * 0.5 + Vector3(0, 0.95, 0))
 			200: _shot("mirela_teo_two_shot")
 			201: # the village from above the square: everyone in one frame
+				_dialogue_visible(false) # art26a A0 1(b)
 				cam.fov = 55
 				cam.global_position = Vector3(-4, 7.5, 13)
 				cam.look_at(Vector3(1, 0.8, -1))
 			150: # art24a A1: Garrow and Hobb side by side at 8 m (look frame only: Hobb is moved for it, then put back)
-				var gar: Npc = hub.people["Garrow"][0]
-				var hobb: Npc = hub.people["Hobb"][0]
-				_hobb_home = [hobb.global_position, hobb.global_rotation.y]
-				var fwd := Vector3(sin(gar.global_rotation.y), 0, cos(gar.global_rotation.y))
-				var right := Vector3(fwd.z, 0, -fwd.x)
-				hobb.global_position = gar.global_position + right * 1.7
-				hobb.global_rotation.y = gar.global_rotation.y
-				cam.fov = 38
-				cam.make_current()
-				var mid := gar.global_position + right * 0.85
-				cam.global_position = mid + fwd * 8.0 + Vector3(0, 1.3, 0)
-				cam.look_at(mid + Vector3(0, 1.0, 0))
-				_clear_two("garrow_hobb", [_head(gar), gar.global_position + right * 1.7 + Vector3(0, hobb.eye_height() + 0.05, 0)], mid + Vector3(0, 1.0, 0))
+				_dialogue_visible(false) # art26a A0 1(b): no dialogue panel on a pp_ frame
+				_garrow_hobb_setup()
 			160:
 				_shot("garrow_hobb")
 				_boxes("garrow_hobb", ["Garrow", "Hobb"])
@@ -293,6 +315,7 @@ func _physics_process(_d: float) -> void:
 				var hobb2: Npc = hub.people["Hobb"][0]
 				hobb2.global_position = _hobb_home[0]
 				hobb2.global_rotation.y = _hobb_home[1]
+				_dialogue_visible(true)
 			210:
 				_shot("square")
 				_boxes("square", [])
@@ -311,7 +334,7 @@ func _physics_process(_d: float) -> void:
 			var h: Npc = hub.people[folk[i]][0]
 			if k % 8 == 0:
 				cam.fov = 38
-				_front(h, 3.2, 0.85, 0.45)
+				_folk_cam(h)
 				_clear_two("folk_" + folk[i].to_lower(), [_head(h)], h.global_position + Vector3(0, 0.85, 0))
 			elif k % 8 == 7:
 				_shot("folk_" + folk[i].to_lower())
@@ -359,3 +382,344 @@ func _physics_process(_d: float) -> void:
 	if f - EXTRA > 372:
 		Save.delete()
 		get_tree().quit()
+
+
+# ---------------------------------------------------------------- art26a A0: the street as the player sees it
+const SHOT_W := 1280.0
+const SHOT_H := 720.0
+
+## Screen position at 1280x720 (x, y px; z = depth in front, < 0 = behind), from the camera's own transform and fov
+## (KEEP_HEIGHT: fov is vertical). Independent of the viewport the run happens to have (headless or rendered).
+func _proj(c: Camera3D, w: Vector3) -> Vector3:
+	var l := c.global_transform.affine_inverse() * w
+	var depth := -l.z
+	if depth <= 0.01:
+		return Vector3(-1, -1, -1)
+	var t := tan(deg_to_rad(c.fov) * 0.5)
+	return Vector3((l.x / (depth * t * SHOT_W / SHOT_H) + 1.0) * 0.5 * SHOT_W, (1.0 - l.y / (depth * t)) * 0.5 * SHOT_H, depth)
+
+func _on_frame(q: Vector3) -> bool:
+	return q.z > 0.0 and q.x >= 0.0 and q.x <= SHOT_W and q.y >= 0.0 and q.y <= SHOT_H
+
+const PT_NAMES := ["head", "chest", "belt", "hand_l", "hand_r", "knee_l", "knee_r", "foot_l", "foot_r"]
+const PT_BONES := [["head", "Head"], ["spine_03", "spine_02", "spine_01"], ["pelvis"], ["hand_l"], ["hand_r"], ["calf_l"], ["calf_r"], ["foot_l"], ["foot_r"]]
+
+## Nine body points of a person (A0 1e): head, chest, belt, both hands, both knees, both feet, from the posed skeleton
+## (a missing bone falls back to a fixed height in the person's own frame).
+func _body_points(h: Npc) -> Array:
+	var sk := h.human.skeleton if h.human else null
+	var eh := h.eye_height()
+	var bs := Basis(Vector3.UP, h.global_rotation.y)
+	var fall := [Vector3(0, eh, 0), Vector3(0, eh - 0.45, 0), Vector3(0, eh - 0.75, 0), Vector3(0.25, 0.85, 0), Vector3(-0.25, 0.85, 0),
+		Vector3(0.1, 0.5, 0), Vector3(-0.1, 0.5, 0), Vector3(0.1, 0.09, 0), Vector3(-0.1, 0.09, 0)]
+	var out := []
+	for i in PT_BONES.size():
+		var w: Vector3 = h.global_position + bs * fall[i]
+		if sk:
+			for bn: String in PT_BONES[i]:
+				var bi := sk.find_bone(bn)
+				if bi >= 0:
+					w = sk.global_transform * sk.get_bone_global_pose(bi).origin
+					break
+		out.append(w)
+	return out
+
+func _pt_clear(c: Camera3D, to: Vector3, ex: Array[RID]) -> bool:
+	if not _on_frame(_proj(c, to)):
+		return false
+	var from := c.global_position
+	# What the eye sees: the drawn meshes, tufts and Teo. Not the colliders: the stall bodies are solid boxes bigger than
+	# the stall that is drawn (Marketstand4Body hid Hobb 0/9 from every street angle, head and all, art26a dry run).
+	if _teo_blocks(from, to):
+		_why = "teo"
+		return false
+	if _line_blocked(from, to, 0.2):
+		_why = _hit_mesh
+		return false
+	return true
+
+var _why := ""
+
+## Teo stands between the PLAY camera and the street: a 0.32 m-wide body up to 1.8 m blocks a sight line through it.
+var _teo_at = null # planning: where Teo would stand (null = where he is)
+
+func _teo_blocks(from: Vector3, to: Vector3) -> bool:
+	var o: Vector3 = p.global_position if _teo_at == null else _teo_at
+	o.y = 0.0
+	var seg := Vector2(to.x - from.x, to.z - from.z)
+	var u := clampf(Vector2(o.x - from.x, o.z - from.z).dot(seg) / maxf(seg.length_squared(), 0.0001), 0.0, 1.0)
+	if u <= 0.02 or u >= 0.98:
+		return false
+	var q := from.lerp(to, u)
+	return Vector2(q.x - o.x, q.z - o.z).length() < 0.32 and q.y < o.y + 1.8 and q.y > o.y
+
+## "LOOKPEOPLE cover <shot> <name> <clear>/9 dist <m> [blocked points]" for one person seen by camera c.
+func _cover(shot: String, nm: String, h: Npc, c: Camera3D, ex: Array[RID]) -> int:
+	var pts := _body_points(h)
+	var n := 0
+	var bad := []
+	for i in pts.size():
+		_why = "off"
+		if _pt_clear(c, pts[i], ex):
+			n += 1
+		else:
+			bad.append("%s(%s)" % [PT_NAMES[i], _why])
+	var d := Vector2(h.global_position.x - c.global_position.x, h.global_position.z - c.global_position.z).length()
+	print("LOOKPEOPLE cover %s %s %d/9 dist %.1f at %.2f %.2f blocked %s" % [shot, nm, n, d, h.global_position.x, h.global_position.z, ",".join(bad)])
+	return n
+
+func _adults() -> Array: # [[name, Npc], ...] every grown-up in the hub (the children are not counted)
+	var out := []
+	for k in hub.people:
+		if k == "Children":
+			continue
+		for h: Npc in hub.people[k]:
+			out.append([String(k), h])
+	return out
+
+## Adults whole on the 1280x720 frame (head and both feet inside it) at 5-15 m from the camera.
+func _street_adults(c: Camera3D) -> Array:
+	var out := []
+	for e in _adults():
+		var h: Npc = e[1]
+		var d := Vector2(h.global_position.x - c.global_position.x, h.global_position.z - c.global_position.z).length()
+		if d < 5.0 or d > 15.0:
+			continue
+		var pts := _body_points(h)
+		if _on_frame(_proj(c, pts[0])) and _on_frame(_proj(c, pts[7])) and _on_frame(_proj(c, pts[8])):
+			out.append(e[0])
+	return out
+
+func _dialogue_visible(on: bool) -> void:
+	var box := get_tree().get_first_node_in_group("dialogue_box") as CanvasItem
+	if box:
+		box.visible = on
+
+func _clean_frame() -> void: # no dialogue, no area band (HUD stays on)
+	var box := get_tree().get_first_node_in_group("dialogue_box") as DialogueBox
+	if box and box.visible:
+		box.queue.clear()
+		box._next()
+	for n in get_tree().get_nodes_in_group("area_card"):
+		(n as Node).queue_free()
+
+func _folk_cam(h: Npc) -> void:
+	# art26a A0 1(c): the folk_ camera stands 1.5 m above the paving (was 0.85 m: inside the grass), aimed at 0.85 m
+	_front(h, 3.2, 0.85, 0.45, 1.5 - 0.85)
+
+func _garrow_hobb_setup() -> void:
+	var gar: Npc = hub.people["Garrow"][0]
+	var hobb: Npc = hub.people["Hobb"][0]
+	_hobb_home = [hobb.global_position, hobb.global_rotation.y]
+	var fwd := Vector3(sin(gar.global_rotation.y), 0, cos(gar.global_rotation.y))
+	var right := Vector3(fwd.z, 0, -fwd.x)
+	# art26a A0: Hobb stands on Garrow's road side (was the fence side, in the verge grass) for the look frame
+	var side := -right
+	hobb.global_position = gar.global_position + side * 1.7
+	hobb.global_rotation.y = gar.global_rotation.y
+	cam.fov = 38
+	cam.make_current()
+	var mid := gar.global_position + side * 0.85
+	cam.global_position = mid + fwd * 8.0 + Vector3(0, 1.3, 0)
+	cam.look_at(mid + Vector3(0, 1.0, 0))
+	_clear_two("garrow_hobb", [_head(gar), gar.global_position + side * 1.7 + Vector3(0, hobb.eye_height() + 0.05, 0)], mid + Vector3(0, 1.0, 0))
+
+## The three street shots from the PLAY camera: [name, Teo's spot, the way he and the camera look].
+var _st_shots := [
+	["street_start", Vector3(0, 1, 4), Vector3(0, 0, -1)],
+	["street_square", Vector3(0, 1, 8), Vector3(0, 0, -1)],
+	["street_stalls", Vector3(3.76, 1, 5.92), Vector3(1, 0, 0), ["Hobb"]], # the stalls shot keeps Hobb in it
+]
+## Tried in order while a shot holds fewer than 3 adults at 5-15 m: [turn the look by deg, step Teo back by m].
+const ST_TRIES := [[0.0, 0.0], [20.0, 0.0], [-20.0, 0.0], [0.0, 2.0], [30.0, 2.0], [-30.0, 2.0], [0.0, -2.0], [45.0, 0.0], [-45.0, 0.0]]
+const ST_SETTLE := 18
+var _st_i := 0
+var _st_try := 0
+var _st_k := 0
+var _st_phase := 0
+var _st_dir := Vector3.ZERO
+
+func _street_place() -> void:
+	var sh: Array = _st_shots[_st_i]
+	var tr: Array = ST_TRIES[_st_try]
+	var base: Vector3 = sh[1]
+	var bdir: Vector3 = sh[2]
+	if (_st_plan.get(_st_i, []) as Array).size() == 2: # the planned spot first, then the old tries round it
+		base = _st_plan[_st_i][0]
+		bdir = _st_plan[_st_i][1]
+	_st_dir = bdir.rotated(Vector3.UP, deg_to_rad(float(tr[0])))
+	p.global_position = base - _st_dir * float(tr[1])
+	p.velocity = Vector3.ZERO
+	_street_hold()
+	if p.view_cam:
+		p.view_cam.make_current()
+	_clean_frame()
+
+func _street_hold() -> void: # the game's own orbit camera at its default distance and pitch, behind Teo
+	p.body.rotation.y = atan2(_st_dir.x, _st_dir.z)
+	p.cam_yaw.rotation.y = atan2(-_st_dir.x, -_st_dir.z)
+	p.velocity = Vector3(0, p.velocity.y, 0)
+
+func _street_step() -> void:
+	if hub == null or f < 6:
+		return
+	if f == 6:
+		var vs := get_viewport().get_visible_rect().size
+		print("LOOKPEOPLE viewport %dx%d" % [vs.x, vs.y])
+		_occluders()
+		return
+	var ex := _people_rids()
+	if _st_phase == 0:
+		if _st_k == 0 and _st_try == 0 and not _st_plan.has(_st_i):
+			_plan_street(_st_i) # with the people as they stand at this moment
+			return
+		if _st_k == 0:
+			_street_place()
+		elif _st_k < ST_SETTLE:
+			_street_hold()
+			if _st_k % 6 == 0:
+				_clean_frame()
+		elif _st_k == ST_SETTLE:
+			_street_hold()
+			var c := p.view_cam
+			var ad := _street_adults(c)
+			var nm := String(_st_shots[_st_i][0])
+			if ad.size() < 3 and _st_try < ST_TRIES.size() - 1:
+				print("LOOKPEOPLE street %s try %d adults %d %s: next spot" % [nm, _st_try, ad.size(), ad])
+				_st_try += 1
+				_st_k = 0
+				return
+			print("LOOKPEOPLE street %s spot %.2f %.2f look %.0f try %d cam %.2f %.2f %.2f fov %.0f adults %d %s" % [nm, p.global_position.x, p.global_position.z, rad_to_deg(atan2(_st_dir.x, _st_dir.z)), _st_try, c.global_position.x, c.global_position.y, c.global_position.z, c.fov, ad.size(), ad])
+			for e in _adults():
+				var h: Npc = e[1]
+				var q := _proj(c, h.global_position + Vector3(0, 1.0, 0))
+				var d := c.global_position.distance_to(h.global_position)
+				if q.z > 0.0 and q.x > -40.0 and q.x < SHOT_W + 40.0 and d < 30.0:
+					_cover(nm, e[0], h, c, ex)
+			_boxes(nm, [], c)
+		elif _st_k == ST_SETTLE + 1:
+			_shot(String(_st_shots[_st_i][0]))
+			_st_i += 1
+			_st_try = 0
+			_st_k = 0
+			if _st_i >= _st_shots.size():
+				_st_phase = 1
+				p.global_position = Vector3(30, 1, 30)
+			return
+		_st_k += 1
+		return
+	_st_k += 1
+	if _st_phase == 1: # garrow_hobb
+		if _st_k == 2:
+			_clean_frame()
+			_garrow_hobb_setup()
+		elif _st_k == 10:
+			_occluders()
+			_cover("garrow_hobb", "Garrow", hub.people["Garrow"][0], cam, ex)
+			_cover("garrow_hobb", "Hobb", hub.people["Hobb"][0], cam, ex)
+			_boxes("garrow_hobb", ["Garrow", "Hobb"])
+		elif _st_k == 11:
+			_shot("garrow_hobb")
+			var hobb2: Npc = hub.people["Hobb"][0]
+			hobb2.global_position = _hobb_home[0]
+			hobb2.global_rotation.y = _hobb_home[1]
+			_st_phase = 2
+			_st_k = 0
+	elif _st_phase == 2 or _st_phase == 3: # folk_garrow, folk_ilse
+		var who := "Garrow" if _st_phase == 2 else "Ilse"
+		var h: Npc = hub.people[who][0]
+		if _st_k == 2:
+			cam.fov = 38
+			_folk_cam(h)
+			_clear_two("folk_" + who.to_lower(), [_head(h)], h.global_position + Vector3(0, 0.85, 0))
+		elif _st_k == 8:
+			_cover("folk_" + who.to_lower(), who, h, cam, ex)
+		elif _st_k == 9:
+			_shot("folk_" + who.to_lower())
+			_st_phase += 1
+			_st_k = 0
+	elif _st_phase == 4:
+		if _st_k == 2:
+			_shot("end")
+		elif _st_k > 4:
+			Save.delete()
+			get_tree().quit()
+
+## A0.1: move Teo's spot until the shot holds 3 adults. Before any frame is taken, every spot within 3 m of the nominal
+## one (1 m grid, Teo must fit there) and every facing (15 degree steps) is tried with a stand-in for the PLAY camera
+## (CamYaw 0.7 m up, pitch -18, arm 5.0, fov 65): adults whole on the 1280x720 frame at 5-15 m with cover >= 7/9 are
+## counted. Best = most such adults (3 or more), then the least walk from the nominal spot and the least turn.
+var _st_plan := {}
+const PLAN_R := 3
+const PLAN_YAW := 15
+const TEO_Y := 0.905 # Teo's origin above the paving when he stands (PLAY camera at y 3.15 in the art26a dry runs)
+
+func _plan_cam(spot: Vector3, d: Vector3) -> Camera3D:
+	var c := Camera3D.new()
+	c.fov = p.view_cam.fov
+	c.keep_aspect = Camera3D.KEEP_HEIGHT
+	add_child(c)
+	c.top_level = true
+	var b := Basis(Vector3.UP, atan2(-d.x, -d.z)) * Basis(Vector3.RIGHT, deg_to_rad(-18.0))
+	c.global_transform = Transform3D(b, Vector3(spot.x, TEO_Y + 0.7, spot.z) + b.z * 5.0)
+	return c
+
+func _fits(spot: Vector3) -> bool:
+	var sh := CapsuleShape3D.new()
+	sh.radius = 0.34
+	sh.height = 1.7
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = sh
+	q.transform = Transform3D(Basis(), spot + Vector3(0, 0.95, 0))
+	q.exclude = _people_rids()
+	return p.get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty()
+
+func _plan_street(i: int) -> void:
+	var sh: Array = _st_shots[i]
+	var nom: Vector3 = sh[1]
+	nom.y = 0.0
+	var ndir: Vector3 = sh[2]
+	var ex := _people_rids()
+	var best := []
+	var best_key := -INF
+	var tried := 0
+	for gx in range(-PLAN_R, PLAN_R + 1):
+		for gz in range(-PLAN_R, PLAN_R + 1):
+			var spot := nom + Vector3(gx, 0, gz)
+			var walk := Vector2(gx, gz).length()
+			if walk > PLAN_R + 0.01 or not _fits(spot):
+				continue
+			for k in range(0, 360, PLAN_YAW):
+				var d := ndir.rotated(Vector3.UP, deg_to_rad(float(k)))
+				var turn := absf(wrapf(float(k), -180.0, 180.0))
+				var c := _plan_cam(spot, d)
+				var framed := _street_adults(c)
+				var names := []
+				var sum := 0
+				if framed.size() >= 3:
+					tried += 1
+					_teo_at = spot
+					for e in _adults():
+						if e[0] in framed:
+							var pts := _body_points(e[1])
+							var n := 0
+							for pt in pts:
+								if _pt_clear(c, pt, ex):
+									n += 1
+							if n >= 7:
+								names.append(e[0])
+								sum += n
+					_teo_at = null
+				c.queue_free()
+				var key := names.size() * 100.0 + sum * 3.0 - walk * 4.0 - turn / 15.0
+				var need: Array = sh[3] if sh.size() > 3 else []
+				var has_need := need.all(func(x): return x in names)
+				if names.size() >= 3 and has_need and key > best_key:
+					best_key = key
+					best = [spot + Vector3(0, 1, 0), d, names, walk, turn]
+	if best.is_empty():
+		print("LOOKPEOPLE plan %s none (%d framings with 3 framed adults)" % [sh[0], tried])
+		_st_plan[i] = []
+		return
+	_st_plan[i] = [best[0], best[1]]
+	print("LOOKPEOPLE plan %s spot %.2f %.2f look %.0f walk %.1f turn %.0f adults %d %s" % [sh[0], best[0].x, best[0].z, rad_to_deg(atan2(best[1].x, best[1].z)), best[3], best[4], best[2].size(), best[2]])

@@ -29,9 +29,11 @@ const CAST := {
 	# children keep theirs. The four new idles are built in code from the shared "Idle" (POSES below: no new file).
 	# Value split: Hobb goes to light linen (market view: next to Mirela's dark coat), Sefa to pale heather with a plum
 	# apron (START view: next to Oona's blue and Mirela's brown); Dunn stays charcoal.
+	# art26a A0.3: Hobb's linen one step down (0.68 -> 0.52): in the street_square PLAY frame he and Sefa both read
+	# ~0.49 rendered torso luma (spread 0.187 < 0.20 with Oona); START (Mirela / Oona / Sefa) is untouched.
 	# "repeat" = seconds of rest between plays of a one-shot clip; "turn": false = the body never turns (sitting).
 	"Hobb": {"model": "res://assets/characters/pip/pip.gltf", "scale": 1.0, "idle": "Idle_Akimbo", "talk": "Idle_Talking",
-		"tint": {"pip_tunic": Color(0.68, 0.64, 0.54), "pip_hair": Color(0.55, 0.53, 0.5), "pip_breeches": Color(0.25, 0.22, 0.18), "pip_brows": Color(0.46, 0.44, 0.41)},
+		"tint": {"pip_tunic": Color(0.52, 0.48, 0.4), "pip_hair": Color(0.55, 0.53, 0.5), "pip_breeches": Color(0.25, 0.22, 0.18), "pip_brows": Color(0.46, 0.44, 0.41)},
 		"proportions": {"Head": 0.97, "clavicle_l": 1.06, "clavicle_r": 1.06},
 		"iris": [Color(0.24, 0.2, 0.14), 0.084], "radius": 0.3},
 	"Sefa": {"model": "res://assets/characters/oona/oona.gltf", "scale": 0.9, "idle": "Sitting_Idle", "talk": "Sitting_Talking",

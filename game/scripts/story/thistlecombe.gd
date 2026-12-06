@@ -37,9 +37,11 @@ const PEOPLE := {
 const FOLK := {
 	"Hobb": ["Hobb", Vector3(11.76, 0, 5.92), -155.0, 2.0],      # keeper behind stand 1, hands on hips (art24a), head to Teo
 	"Sefa": ["Sefa", Vector3(-5.46, 0, -2.3), 20.0, 1.45],        # sitter on the bench under the village tree
-	"Ilse": ["Ilse", Vector3(7.6, 0, 13.4), -155.0, 1.95],        # washer at the south washing line
+	"Ilse": ["Ilse", Vector3(7.6, 0, 12.2), -155.0, 1.95],        # washer at the south washing line, street side of it (art26a A0.2: from z 13.4 the sheets hid her head from the street)
 	"Dunn": ["Dunn", Vector3(-13.8, 0, 5.93), -170.0, 2.05],      # second keeper, behind stand 3, facing the west road
-	"Garrow": ["Garrow", Vector3(-19.5, 0, 2.4), -90.0, 2.1],     # gate watcher by the west gate, facing the road
+	# art26a A0.2: Garrow stepped 1.5 m out from the south fence onto the road's trodden edge (z 2.4 -> 0.9): from the
+	# street and from his own front the fence and the verge grass hid him below the chest (QA / LEAD 25 pp_folk_garrow).
+	"Garrow": ["Garrow", Vector3(-19.5, 0, 0.9), -90.0, 2.1],     # gate watcher by the west gate, facing the road
 }
 ## The gate watcher's own line when Teo comes back from the Belfry (once, Save flag "garrow_hello").
 const GATE_LINE := ["Garrow", "Back through the gate, then. The road missed your boots."]
