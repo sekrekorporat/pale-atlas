@@ -872,9 +872,10 @@ func _apply_hits() -> void:
 ## art18 P1d: the hit-stop says how big the hit was: light 55 ms, combo finisher 80, heavy 100, +35 on a kill.
 ## art27 M2.1: the feel numbers are static vars (defaults = the shipped take) so a look take, the feel rig and the game
 ## read one table; Fx.apply_feel(take) sets a whole take by name.
-static var hit_stop_table := {"light": 55, "finisher": 80, "heavy": 100, "kill": 35}
-static var knock_scale := 1.0
-static var hit_shake := {"light": 0.18, "strong": 0.35}
+## art27 M2 pick = take T4 (short stop + the enemy goes + sparks stay; round 26 = Fx.FEEL_T0): 30 / 50 / 65 ms, +20 on a kill.
+static var hit_stop_table := {"light": 30, "finisher": 50, "heavy": 65, "kill": 20}
+static var knock_scale := 1.5
+static var hit_shake := {"light": 0.10, "strong": 0.35}
 
 static func hit_stop_ms(kind: String, step: int, kill: bool) -> int:
 	var key := "heavy" if kind == "heavy" else ("finisher" if step >= LIGHT.size() else "light")

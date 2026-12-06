@@ -101,15 +101,17 @@ func _ready() -> void:
 	check("lean away from the hit (%.3f rad >= 0.15)" % max_lean, max_lean >= 0.15)
 	var hurt_teo := false
 	var rested := false
+	# art27 M2 pick T4: the flinch lasts Enemy.flinch_time (0.30 s; round 26 0.12 s): at rest 0.08 s after it, still in RECOVER
+	var rest_i := ceili((Enemy.flinch_time + 0.08) * 60.0) - 6
 	for i in 40:
 		await _frame()
 		if teo_hp.hp < hp0:
 			hurt_teo = true
-		if i == 6: # 12 frames = 0.2 s after the hit, still in RECOVER: the 0.12 s flinch is over
+		if i == rest_i:
 			rested = hare.state == ChalkHare.RECOVER and hare.body_root.scale.is_equal_approx(Vector3.ONE) \
 				and absf(hare.body_root.rotation.x) < 0.01 and absf(hare.body_root.rotation.z) < 0.01
 	check("Teo loses no HP for 40 frames after the hit (%.0f -> %.0f)" % [hp0, teo_hp.hp], not hurt_teo)
-	check("flinch back to rest by 0.2 s", rested)
+	check("flinch back to rest by flinch_time + 0.08 s (%.2f s)" % (Enemy.flinch_time + 0.08), rested)
 
 	# ---- 2. strong hit (finisher: kb 9) in the wind-up: the longer recovery
 	in_windup = await _drive_to(hare, 2.0, ChalkHare.WINDUP)

@@ -242,8 +242,8 @@ func cancel_tell() -> void:
 ## blade, all back to rest in FLINCH_TIME. Replaces the plain squash tween of _on_hit for enemies that call it.
 const FLINCH_XZ := 1.15
 ## art27 M2.1: lean (rad) and time (s) of the flinch are static vars, set per take by Fx.apply_feel (defaults = shipped).
-static var flinch_lean := 0.25
-static var flinch_time := 0.12
+static var flinch_lean := 0.50 # art27 M2 pick T4 (round 26: 0.25 rad, 0.12 s)
+static var flinch_time := 0.30
 ## art27 M1: dev / test only. True = no attack of its own starts (a hare stays in WANDER, a smudge's pattern countdown
 ## does not run); the hit reaction (knock, flinch, RECOVER and its countdown) stays live. Never set by the game.
 var ai_hold := false

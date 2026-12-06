@@ -58,11 +58,12 @@ static var _disc_mat: StandardMaterial3D
 ## spark_life = how long the streaks travel (s), spark_fade_from = alpha 1 until then, 0 at spark_life; spark_fall =
 ## metres the streak ends drop over the life; spark_count multiplies the 8 / 14 streaks and 5 / 8 flecks; disc_life =
 ## how long the white disc shows.
-static var spark_life := 8.0 / 60.0
-static var spark_fade_from := 5.0 / 60.0
-static var spark_fall := 0.0
-static var spark_count := 1.0
-static var disc_life := 2.0 / 60.0
+## art27 M2 pick T4 (round 26 = FEEL_T0: life 8/60, fade from 5/60, no fall, count 1.0, disc 2/60)
+static var spark_life := 18.0 / 60.0
+static var spark_fade_from := 10.0 / 60.0
+static var spark_fall := 0.5
+static var spark_count := 1.5
+static var disc_life := 3.0 / 60.0
 
 ## The takes of spec 27 M2.2 (T0 = the game before round 27). Keys not named in a take keep T0's value.
 const FEEL_T0 := {"stop": {"light": 55, "finisher": 80, "heavy": 100, "kill": 35}, "knock_scale": 1.0,

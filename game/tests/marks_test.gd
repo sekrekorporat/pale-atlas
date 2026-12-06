@@ -35,9 +35,10 @@ func run() -> void:
 	check(marks != null, "the HUD made a CombatMarks layer")
 	if marks == null:
 		return
-	check(Player.hit_stop_ms("light", 1, false) == 55 and Player.hit_stop_ms("light", 3, false) == 80
-		and Player.hit_stop_ms("heavy", 1, false) == 100 and Player.hit_stop_ms("light", 1, true) == 90
-		and Player.hit_stop_ms("heavy", 0, true) == 135, "hit-stop light 55 / finisher 80 / heavy 100, +35 on a kill")
+	# art27 M2 pick T4: the stop got shorter (round 26: 55 / 80 / 100, +35)
+	check(Player.hit_stop_ms("light", 1, false) == 30 and Player.hit_stop_ms("light", 3, false) == 50
+		and Player.hit_stop_ms("heavy", 1, false) == 65 and Player.hit_stop_ms("light", 1, true) == 50
+		and Player.hit_stop_ms("heavy", 0, true) == 85, "hit-stop light 30 / finisher 50 / heavy 65, +20 on a kill")
 	check(Player.hurt_clip(3.0) == "Hit_Chest" and Player.hurt_clip(7.0) == "Hit_Head" and Player.hurt_clip(10.0) == "Hit_Knockback", "P2a: hurt clip by shove size")
 	if player.model:
 		var lens := []
