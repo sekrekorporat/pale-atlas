@@ -1050,7 +1050,12 @@ const DOWNS_SKY_ENERGY := 1.10
 ## went milky (Downs far-dark p05 0.566 vs the hub's 0.428, gate G3 0.76): the hub's far houses are 20-40 m off, the
 ## Downs' far shapes 40-100 m, so the same density lifts them much more. Sun, colour, haze colour stay the hub's.
 ## Dev only: PA_DOWNS_AIR="density,sky_affect" overrides both for a look render (dev/look_field.gd LOOK_VARIANTS).
-const DOWNS_FOG := Vector2(0.0095, 0.40) # spec 24 A0.2 fallback until the variant render picks (0.0085/0.45, 0.0095/0.40, 0.0105/0.40)
+## art25a A0 (spec 25 A0.2): picked on numbers from LEAD 24's re-queued hold (iter_24/side_a_work/r2_field, render of
+## 9b06b82, 12:07-12:10): of 0.0065/0.45, 0.0085/0.45, 0.0095/0.40, 0.0105/0.40 and the round-22-ring 0.0085/0.45 only
+## 0.0065/0.45 reaches gate 3 of 3 (G3 0.87, Downs far-dark 0.492; 0.0095/0.40 gave G3 0.79) and keeps every Downs view's
+## luma in 0.28-0.58 (0.0095 put downs_west at 0.587). Lightest air = the most cover read: road_north bare 10.7 % (14.4 %
+## at 0.0095, 20.0 % with the round-22 ring: the ring is not the cause), still over the 8 % floor (iter_25/side_a.md).
+const DOWNS_FOG := Vector2(0.0065, 0.45)
 
 static func downs_air() -> Vector2:
 	var ov := OS.get_environment("PA_DOWNS_AIR").split(",", false)
