@@ -1,5 +1,24 @@
 # PALE ATLAS — handoff (newest session on top)
 
+## Session art27 — ART loop iteration 27 (MAIN BUILDER, Opus, 6 Dec 21:50–~23:30; side 27a)
+Brief: `/work/pale-atlas-ops/loop/iter_27/spec.md` (LEAD 26, PLATEAU focus "a sword hit that lands"). Report:
+`iter_27/dev.md` (numbers, what I see, Calls I made). Rig numbers: `iter_27/rig.txt`.
+- **Feel numbers are tunable**: `Player.hit_stop_table` / `knock_scale` / `hit_shake`, `Enemy.flinch_lean` /
+  `flinch_time`, `Fx.spark_life` / `spark_fade_from` / `spark_fall` (spark shader `fall` uniform) / `spark_count` /
+  `disc_life` are static vars. `Fx.feel_table(take)` / `Fx.apply_feel(take)`: T0 = round 26 (`Fx.FEEL_T0`), T1 short
+  stop, T2 the enemy goes, T3 sparks stay, T4 = all three (+ light shake 0.10), T5 = T4 + `PA_FEEL_T5` JSON (dev).
+  **The defaults are T4 since art27** (marks_test / hare_hit_test follow them).
+- **tests/feel_rig** (check.sh test, ~25 s): part A = light1/light2/finisher/heavy/ember x hare/Smudge/Cantor through
+  `Player.press()` (`RIG hit` contact/blade/sync frames, dmg, events, stop, push, lean, react, recover), chains,
+  a kill; part B = hare lunge, Smudge fan, Cantor fan + dive vs a sideways roll k = 18..0 (`RIG dodge/window`).
+  `PA_FEEL_TAKE=T4` measures a take. Prints `RIG FINDING` lines (reported, not asserted, in round 27).
+- `Enemy.ai_hold` (dev/test): AI held, hit reaction live (hare: WANDER stays, else CHASE; RECOVER still runs).
+- `dev/look_hit.gd` `LOOK_HIT=takes LOOK_TAKES=T0,T1,..`: one combo (3 lights + heavy) on a 74-hp hare per take,
+  every frame saved + `LOOKTAKE` lines for `iter_27/visual/take_rules.py`.
+- Salt guard (QA26-01): `eat_salt()` counts the heal still in flight.
+- Open: damage lands at the start of the active window (rig sync_f −4..−6 finisher/heavy after T4); the Cantor's
+  body does not lean on a hit; part B lacks the Smudge ring/spiral and the Cantor ring/spiral.
+
 ## Session art26 — ART loop iteration 26 (MAIN BUILDER, Opus, 6 Dec 16:43–~18:20; side 26a, no side b)
 Brief: `/work/pale-atlas-ops/loop/iter_26/spec.md` (LEAD 25). Report: `iter_26/dev.md` (numbers, "Calls I made",
 what is still landing). Theme "the baton you cannot miss + something the Downs give back (stone salt) + the master".

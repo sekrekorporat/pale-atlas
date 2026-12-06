@@ -238,6 +238,12 @@ Still open: by-eye tuning on a real GPU (SwiftShader runs ~2 fps). Skeletal anim
         strip lines, its spot within 5 m on the door side, a nave spot when you walk on; the shaft has a dark still
         bottom; area band and minimap never share the corner; Master limiter after the gain (pre-gain −6 / ceiling −1),
         field take with sound, tells.json in real takes. [ ] turn pose (P3.4), tells ≥ +6 dB 4 of 6.
+  - [x] (art27) A sword hit that lands: feel rig (tests/feel_rig: every attack x enemy, chains, a kill, enemy moves
+        vs a sideways roll; iter_27/rig.txt); the feel numbers are static vars + Fx.apply_feel(take); five takes on one
+        sheet, pick T4 = hit-stop 30/50/65 ms (+20 kill), knock x1.5, flinch 0.30 s / 0.50 rad, sparks 18/60 s that fall
+        0.5 m, x1.5 streaks, light shake 0.10 (take_rules 4/4); a mashed R no longer wastes a second salt (QA26-01).
+        [ ] damage at the blade's nearest frame (rig sync_f −4..−6 on finisher/heavy), Smudge ring/spiral + Cantor
+        ring/spiral in rig part B, the Cantor's flinch lean (0°).
   - [x] (art12a) Title at dusk (`TitleBackdrop`: dusk sun/sky/haze, flame core in glass + glow, embers, muted Downs
         grass, far hills, tree clear of the lantern, heavier wordmark; credits in a rolling box, hover focuses: QA11-08/09).
   - [x] (art12b) First AI ambience: Downs + hub beds, bell + shimmer stingers (Stable Audio Open Small, CPU; autoload
