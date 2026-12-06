@@ -162,6 +162,9 @@ func _ready() -> void:
 	check("Downs sun %s vs hub sun %s: %.2f deg apart (<= 6)" % [str(sun.rotation_degrees), str(ThistlecombeSet.HUB_SUN_ROT), ang], ang <= 6.0)
 	var env := we.environment
 	check("Downs light: energy %.2f (1.3-1.6), ambient %.2f (0.60-0.70), lit saturation %.2f, fog %.4f / sky affect %.2f" % [sun.light_energy, env.ambient_light_energy if env else -1.0, env.adjustment_saturation if env else -1.0, env.fog_density if env else -1.0, env.fog_sky_affect if env else -1.0], env != null and sun.light_energy >= 1.3 and sun.light_energy <= 1.6 and env.ambient_light_energy >= 0.6 and env.ambient_light_energy <= 0.7)
+	# art24a A0: the Downs' own air, lighter than the hub's 0.012 (its far shapes stand 40-100 m off, the hub's 20-40 m)
+	var fogd := env.fog_density if env else -1.0
+	check("Downs air: fog %.4f / sky affect %.2f = DOWNS_FOG %s, density 0.005-0.011 (lighter than the hub's 0.012)" % [fogd, env.fog_sky_affect if env else -1.0, str(SaltgrassSet.DOWNS_FOG)], env != null and absf(fogd - SaltgrassSet.DOWNS_FOG.x) < 0.00001 and absf(env.fog_sky_affect - SaltgrassSet.DOWNS_FOG.y) < 0.0001 and fogd >= 0.005 and fogd <= 0.011)
 	# art23a A1.3: three tints on the near tufts (olive / drift x 0.9 / straw), each 20-50 % of them
 	var nclr: Array[Color] = lay["ncols"]
 	var n_ol := 0

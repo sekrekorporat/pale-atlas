@@ -747,6 +747,8 @@ static func cover_layout() -> Dictionary:
 	var rtries := 0
 	var graze: Array[Transform3D] = []
 	var gcols: Array[Color] = []
+	# art24a A0.3 (dev only, a look variant): PA_DOWNS_RING=22 places every ring tuft as a card, round 22's count.
+	var ring_cards := ARENA_RING if OS.get_environment("PA_DOWNS_RING") == "22" else ARENA_RING_CARDS
 	while ring < ARENA_RING and rtries < ARENA_RING * 3: # art22a: 2900 -> ARENA_RING (the extra ones come last: nothing before moves)
 		rtries += 1
 		var a := rng.randf() * TAU
@@ -759,7 +761,7 @@ static func cover_layout() -> Dictionary:
 		var s := rng.randf_range(0.05, 0.09) / 0.5 # _tuft_mesh(3, 0.62, 0.5) stands 0.5 m at scale 1
 		var rb := Basis(Vector3.UP, rng.randf() * TAU)
 		var rc := cover_tint(p.x, p.z, rng)
-		if ring < ARENA_RING_CARDS:
+		if ring < ring_cards:
 			turf.append(Transform3D(rb.scaled(Vector3(s * 1.6, s, s * 1.6)), p))
 			tcols.append(rc)
 		else:
@@ -789,7 +791,7 @@ static func cover_layout() -> Dictionary:
 	# lighter over its darker ground.
 	var turf2: Array[Transform3D] = []
 	var tcols2: Array[Color] = []
-	var ring0 := turf.size() - mini(ring, ARENA_RING_CARDS)
+	var ring0 := turf.size() - mini(ring, ring_cards)
 	for i in turf.size():
 		var o := turf[i].origin
 		if i < ring0:
@@ -1044,6 +1046,18 @@ const DOWNS_SUN_ENERGY := 1.45
 const DOWNS_AMBIENT := 0.65
 const DOWNS_SKY_ENERGY := 1.10
 
+## art24a A0 (spec 24 A0): the Downs' own air. Round 23 gave the Downs the hub's fog (0.012 / 0.40) and the far shapes
+## went milky (Downs far-dark p05 0.566 vs the hub's 0.428, gate G3 0.76): the hub's far houses are 20-40 m off, the
+## Downs' far shapes 40-100 m, so the same density lifts them much more. Sun, colour, haze colour stay the hub's.
+## Dev only: PA_DOWNS_AIR="density,sky_affect" overrides both for a look render (dev/look_field.gd LOOK_VARIANTS).
+const DOWNS_FOG := Vector2(0.0095, 0.40) # spec 24 A0.2 fallback until the variant render picks (0.0085/0.45, 0.0095/0.40, 0.0105/0.40)
+
+static func downs_air() -> Vector2:
+	var ov := OS.get_environment("PA_DOWNS_AIR").split(",", false)
+	if ov.size() == 2:
+		return Vector2(float(ov[0]), float(ov[1]))
+	return DOWNS_FOG
+
 static func _light(scene: Node3D) -> void:
 	var l := [DOWNS_SUN_ROT.x, DOWNS_SUN_ROT.y, DOWNS_SUN_ENERGY, DOWNS_AMBIENT, DOWNS_SKY_ENERGY]
 	var ov := OS.get_environment("PA_DOWNS_LIGHT").split(",", false)
@@ -1076,8 +1090,9 @@ static func _light(scene: Node3D) -> void:
 		env.glow_hdr_threshold = 1.15
 		env.fog_enabled = true
 		env.fog_light_color = Color(0.7, 0.745, 0.79) # art23a A0: the hub's haze colour, density, sky affect
-		env.fog_density = 0.012
-		env.fog_sky_affect = 0.40
+		var air := downs_air()
+		env.fog_density = air.x
+		env.fog_sky_affect = air.y
 		env.fog_height = -2.0
 		env.fog_height_density = 0.03
 		env.adjustment_enabled = true
