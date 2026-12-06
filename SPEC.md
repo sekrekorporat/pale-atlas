@@ -222,6 +222,12 @@ Still open: by-eye tuning on a real GPU (SwiftShader runs ~2 fps). Skeletal anim
         (fog 0.012 / sky 0.40); chapter card veil before its text; demo takes packs / packs2. (art23a) Downs sun = hub's,
         clearings + lanes, bank grass, combat layer HOLD 8 s on the beat. [ ] rendered acceptance (queue: see iter_23/dev.md),
         P3.2 doorway plug, P3.3 ink death lines, P3.4 field cam fade.
+  - [x] (art24) Round 23 live + the deploy gate repeatable (frame clock); packs stand at once on a load and after the
+        Belfry (`belfry_reached`), far LOD 18 m (waystone view 287 calls), look_packs ruler (W1 4/4, E1 3/4); Teo
+        lifts the blade over his head before the third light cut (BladeRaise) and plants his foot on a > 120° turn;
+        arena wave saved (resume at wave 3); Belfry doorway dark stone, death lines in ink. (art24a) Downs air
+        0.0095 / 0.40, townsfolk own idles + Garrow's hat + coats, music fade-out 4 s equal-power. [ ] sentinel /
+        lift 1.6 render, P3 web arena frames, P2.5 field cam fade.
   - [x] (art12a) Title at dusk (`TitleBackdrop`: dusk sun/sky/haze, flame core in glass + glow, embers, muted Downs
         grass, far hills, tree clear of the lantern, heavier wordmark; credits in a rolling box, hover focuses: QA11-08/09).
   - [x] (art12b) First AI ambience: Downs + hub beds, bell + shimmer stingers (Stable Audio Open Small, CPU; autoload

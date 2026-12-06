@@ -1,5 +1,23 @@
 # PALE ATLAS — handoff (newest session on top)
 
+## Session art24 — ART loop iteration 24 (MAIN BUILDER, Opus, 6 Dec 08:28–~10:10; side 24a, no side b)
+Brief: `/work/pale-atlas-ops/loop/iter_24/spec.md` (LEAD 23). Report: `iter_24/dev.md` ("Calls I made", numbers,
+what is still landing). Theme "round 23 live + packs you can see + Teo's raise and plant + the way out".
+- **Deploy gate** (player.gd, effects `Fx.game_ms()`): the hurt-stop gate counts physics frames on the frame clock
+  (headless / `Fx.frame_clock`), wall time in play; boss_pace_test is repeatable under load (46 / 38 / 39).
+- **Packs**: field_packs.gd `_lit_seen` decided before `_ready`'s await (stand at once on a load); `arena_done()` =
+  lit and (downs_cleared or `belfry_reached`); `SENTINEL` option (off; ChalkHare `sentinel` sit-up pose). enemy.gd
+  far LOD: `far_lod_m` 18 (one merged "FarLOD" mesh per dormant Pale past it, idle pose frozen; off on wake);
+  a dormant Pale at dissolve ≥ 0.999 hides its body. dev/look_packs.gd: `PA_LOOK_VARIANTS` (sub-folders), waits for
+  dissolve 0, perf frames (lodoff / lod30 / nopacks / nohud), forced-minimap frame, `LOOKPACKS box|perf|state|rings`.
+- **Teo** (player.gd): LIGHT[2] wind-up 0.20 / recover 0.30 (clip from 0.331 s) + `BladeRaise` SkeletonModifier3D
+  (right arm up to 46° about the shoulder, w from `raise_weight()`); turn plant (`PLANT_*`: > 120° at > 4 m/s,
+  0.12 s hold, brake to 0.4 × run, lean back, push-off, turn rate 24 for 0.25 s; dodge / attack cancel; off when
+  locked on). tests: anim_test (in-play raise block), NEW turn_test.
+- **Save**: `belfry_reached` (belfry.gd on arrival), `arena_wave` (prologue.gd `_on_wave_cleared`; `Arena.resume_at`).
+- **Belfry** (belfry.gd): GLOW_SHADER `base` colour (door DOOR_DARK before its light), BEAT_INK jambs, death-beat
+  lines tween to ink as they rise (BEAT_INK_AT 0.45 s, 0.35 s). wayout_test checks both.
+
 ## Session art23 — ART loop iteration 23 (MAIN BUILDER, Opus, 6 Dec 06:29–~08:05; side 23a, no side b)
 Brief: `/work/pale-atlas-ops/loop/iter_23/spec.md` (LEAD 22) + ADDENDA 1–2. Report: `iter_23/dev.md` ("Calls I made",
 numbers, what is still landing from the heavy queue). Theme "the road home after the arena + a washed hub with shade".
