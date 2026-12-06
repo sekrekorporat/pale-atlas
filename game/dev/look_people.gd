@@ -53,6 +53,70 @@ func _people_rids() -> Array[RID]:
 			ex.append(c.get_rid())
 	return ex
 
+## art25a A1.2 (after the r2 render, 12:20): colliders alone miss what hid Garrow on that frame (the hub's tall grass
+## tufts and fence boards have none). So a line is also blocked by a grass tuft taller than 0.35 m within 0.25 m of it
+## (MultiMesh instances, tuft top from the mesh AABB) and by any mesh that is not a person (box under 80 m) it passes
+## through (its triangles, where the line crosses its box). Each person is tested at the head and the chest.
+var _tufts: Array = [] # [Vector3 base, float top_y]
+var _props: Array = [] # [MeshInstance3D, global AABB]
+var _faces := {} # mesh -> PackedVector3Array
+
+func _occluders() -> void:
+	_tufts.clear()
+	_props.clear()
+	for n in get_tree().root.find_children("*", "MultiMeshInstance3D", true, false):
+		var mmi := n as MultiMeshInstance3D
+		if mmi.multimesh == null or mmi.multimesh.mesh == null or not mmi.is_visible_in_tree() or mmi.multimesh.instance_count > 60000:
+			continue
+		var top := mmi.multimesh.mesh.get_aabb().end.y
+		for i in mmi.multimesh.instance_count:
+			var xf := mmi.global_transform * mmi.multimesh.get_instance_transform(i)
+			var tall := top * xf.basis.y.length()
+			if tall >= 0.35: # crossed cards 1 m wide at scale 1 (thistlecombe_set._tuft_mesh): radius 0.4 x scale
+				_tufts.append([xf.origin, xf.origin.y + tall, 0.4 * xf.basis.x.length()])
+	for n in get_tree().root.find_children("*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D
+		if not mi.is_visible_in_tree() or mi.mesh == null:
+			continue
+		var q: Node = mi
+		while q != null and not (q is Npc) and not (q is Player):
+			q = q.get_parent()
+		if q != null:
+			continue
+		var bb := mi.global_transform * mi.get_aabb()
+		if bb.size.length() > 0.05 and bb.size.length() < 80.0:
+			_props.append([mi, bb])
+
+func _line_blocked(from: Vector3, to: Vector3) -> bool:
+	var seg := Vector2(to.x - from.x, to.z - from.z)
+	var ll := seg.length_squared()
+	for t in _tufts:
+		var o: Vector3 = t[0]
+		if o.distance_to(to) < 0.5:
+			continue
+		var u := clampf((Vector2(o.x - from.x, o.z - from.z)).dot(seg) / maxf(ll, 0.0001), 0.0, 1.0)
+		var c := from.lerp(to, u)
+		if Vector2(c.x - o.x, c.z - o.z).length() < float(t[2]) and c.y < float(t[1]) and u > 0.02:
+			return true
+	# meshes (fence boards, walls, stalls): the segment's own triangles test, only where it crosses the mesh's box
+	var stop := to + (from - to).normalized() * 0.35 # a hit within 0.35 m of the head is the person's own surroundings
+	for pr in _props:
+		var bb: AABB = pr[1]
+		if not bb.intersects_segment(from, stop):
+			continue
+		var mi: MeshInstance3D = pr[0]
+		if not _faces.has(mi.mesh):
+			var fc := mi.mesh.get_faces()
+			_faces[mi.mesh] = fc if fc.size() <= 60000 else PackedVector3Array()
+		var faces: PackedVector3Array = _faces[mi.mesh]
+		var inv := mi.global_transform.affine_inverse()
+		var a := inv * from
+		var b := inv * stop
+		for i in range(0, faces.size() - 2, 3):
+			if Geometry3D.segment_intersects_triangle(a, b, faces[i], faces[i + 1], faces[i + 2]) != null:
+				return true
+	return false
+
 func _sees(heads: Array) -> bool:
 	var space := cam.get_world_3d().direct_space_state
 	var ex := _people_rids()
@@ -63,9 +127,25 @@ func _sees(heads: Array) -> bool:
 		var hit := space.intersect_ray(rq)
 		if not hit.is_empty() and (hit["position"] as Vector3).distance_to(hd) > 0.35:
 			return false
+		if _line_blocked(from, hd):
+			return false
 	return true
 
 func _clear_two(shot: String, heads: Array, aim: Vector3) -> void:
+	_occluders()
+	if OS.get_environment("LOOKPEOPLE_DEBUG") != "":
+		var mms := []
+		for n in get_tree().root.find_children("*", "MultiMeshInstance3D", true, false):
+			var mmi := n as MultiMeshInstance3D
+			if mmi.multimesh and mmi.multimesh.mesh:
+				mms.append("%s:%d:%.2f" % [mmi.name, mmi.multimesh.instance_count, mmi.multimesh.mesh.get_aabb().end.y])
+		print("LOOKPEOPLE debug %s cam %s heads %s tufts %d props %d mm %s" % [shot, cam.global_position, heads, _tufts.size(), _props.size(), mms])
+	var pts := []
+	for hd: Vector3 in heads: # head, chest (0.45 m lower) and belt (0.75 m lower: the r2 frames showed Garrow's belt
+		pts.append(hd)       # behind the fence boards and the tall grass while his head was clear)
+		pts.append(hd - Vector3(0, 0.45, 0))
+		pts.append(hd - Vector3(0, 0.75, 0))
+	heads = pts
 	var swings := 0
 	var ok := _sees(heads)
 	var base := cam.global_position
@@ -232,6 +312,7 @@ func _physics_process(_d: float) -> void:
 			if k % 8 == 0:
 				cam.fov = 38
 				_front(h, 3.2, 0.85, 0.45)
+				_clear_two("folk_" + folk[i].to_lower(), [_head(h)], h.global_position + Vector3(0, 0.85, 0))
 			elif k % 8 == 7:
 				_shot("folk_" + folk[i].to_lower())
 		elif i == folk.size() and hub.people.has("Sefa"):
