@@ -42,6 +42,15 @@ func run() -> void:
 		check(txt.contains('bus/%d/send = &"Master"' % k), "layout bus %d sends to Master" % k)
 	check(not txt.contains("bus/4/"), "layout has no 5th bus")
 	check(txt.contains("bus/0/volume_db = -6.0"), "layout Master at -6 dB (art16b headroom: the combat mix clipped past 0 dBFS)")
+	# art25 P2.2: Master's safety ceiling = exactly one AudioEffectHardLimiter, ceiling -1.0 dB, enabled; no other effect
+	check(AudioServer.get_bus_effect_count(0) == 1, "Master has exactly one effect (got %d)" % AudioServer.get_bus_effect_count(0))
+	var lim = AudioServer.get_bus_effect(0, 0) if AudioServer.get_bus_effect_count(0) > 0 else null
+	check(lim is AudioEffectHardLimiter, "Master's effect is an AudioEffectHardLimiter (%s)" % [lim])
+	if lim is AudioEffectHardLimiter:
+		check(is_equal_approx(lim.ceiling_db, -1.0) and is_equal_approx(lim.pre_gain_db, 0.0) and is_equal_approx(lim.release, 0.1), "limiter ceiling -1.0 dB, pre-gain 0, release 0.1 (%.2f / %.2f / %.2f)" % [lim.ceiling_db, lim.pre_gain_db, lim.release])
+	check(AudioServer.is_bus_effect_enabled(0, 0) and not AudioServer.is_bus_bypassing_effects(0), "limiter enabled, Master not bypassing effects")
+	for b in range(1, AudioServer.bus_count):
+		check(AudioServer.get_bus_effect_count(b) == 0, "%s has no effect (got %d)" % [AudioServer.get_bus_name(b), AudioServer.get_bus_effect_count(b)])
 	# 2. the live AudioServer after the autoloads
 	check(AudioServer.bus_count == WANT.size(), "AudioServer.bus_count == %d (got %d)" % [WANT.size(), AudioServer.bus_count])
 	for i in range(mini(AudioServer.bus_count, WANT.size())):

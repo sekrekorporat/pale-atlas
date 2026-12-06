@@ -22,6 +22,7 @@ func _ready() -> void:
 		return
 	active = true
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_tells_setup()
 	Save.path = "user://demo_save.json"
 	Save.delete()
 	seed(7)
@@ -50,6 +51,39 @@ func _process(delta: float) -> void:
 
 var _music: Node = null
 var _ducked := false
+
+# ---------------------------------------------------------------- art25 P2.1: tell events in the take log
+## Every Enemy's `telegraphed` (the pink tell rising from 0, the moment Sfx plays the wind-up) becomes a "tell" line in
+## the take log (same note() and clock as the kill lines) and an entry of <take>.tells.json next to the clip, the format
+## music_ref/eval21/telltonal.py reads: {"latency": [{"tell_frame": <frame at 30 fps of the clip>}]}. A clip recorded at
+## another fps gets tell_frame = clip seconds x 30 (frames drawn / fps x 30), so the script's /30 stays right.
+var _tells: Array = []
+var _tells_path := ""
+var _clip_fps := 30.0
+var _tell_hooked := {}
+
+func _tells_setup() -> void:
+	var args := OS.get_cmdline_args()
+	for i in args.size():
+		if args[i] == "--fixed-fps" and i + 1 < args.size():
+			_clip_fps = maxf(float(args[i + 1]), 1.0)
+		elif args[i] == "--write-movie" and i + 1 < args.size():
+			_tells_path = args[i + 1].get_basename() + ".tells.json"
+	get_tree().node_added.connect(_on_node_added_tell)
+
+func _on_node_added_tell(n: Node) -> void:
+	if n is Enemy and not _tell_hooked.has(n.get_instance_id()):
+		_tell_hooked[n.get_instance_id()] = true
+		(n as Enemy).telegraphed.connect(_on_tell.bind(n))
+
+func _on_tell(_seconds: float, enemy: Node) -> void:
+	note("tell %s f%d %.3f" % [enemy.name, Engine.get_process_frames(), log_t])
+	_tells.append({"tell_frame": roundi(float(Engine.get_frames_drawn()) / _clip_fps * 30.0), "enemy": str(enemy.name), "t": snappedf(log_t, 0.001)})
+	if _tells_path != "":
+		var f := FileAccess.open(_tells_path, FileAccess.WRITE)
+		if f:
+			f.store_string(JSON.stringify({"latency": _tells, "fps": _clip_fps}, " "))
+			f.close()
 
 func note(s: String) -> void:
 	# art22: + the frame count (Movie Maker writes one frame per drawn frame at the fixed fps, so frame / 30 = the time
@@ -463,6 +497,16 @@ func _packs(take2: bool) -> void:
 			t2 += 1.0 / 60.0
 		stop()
 		note("Teo at %s" % str(player.global_position.snapped(Vector3.ONE * 0.1)))
+	else:
+		# art25 P2.3: a fight that ends softly, on film: the take runs 13 s on after the last kill of the last pack
+		# (the music's HOLD 8 s, then its thin-out over ~4 s). Teo stands where the fight ended.
+		note("after the last kill: the take runs 13 s on")
+		var t3 := 0.0
+		while t3 < 13.0:
+			stop()
+			await get_tree().physics_frame
+			t3 += 1.0 / 60.0
+		note("take end, %.1f s after the last kill" % t3)
 	await wait(0.8)
 
 ## One pack's fight in a player's rhythm; returns its length (s). Notes each kill.
