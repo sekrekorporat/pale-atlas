@@ -2,6 +2,7 @@
 ## hooks of the Music autoload, the web size budget for all music OGG, and the one-shot songs (Music B).
 ## check-frames: 9000
 ## art23a A2: "-> full" waits for the next BEAT (section 3 now checks a beat line), HOLD 8 s, the pack-chain case (5b).
+## art24a A2: full -> quiet over FADE_OUT 4 s, equal-power layer crossfade, a wake mid-fade starts from the current volume (3b).
 extends Node
 
 var fails := 0
@@ -75,6 +76,52 @@ func _ready() -> void:
 	got = await wait_until(func(): return M.layer == "full", 200)
 	await frames(int((M.FADE + 0.3) * 60))
 	check(M._set["full"].volume_linear > 0.99 and M._set["quiet"].volume_linear < 0.01, "crossfade done: full up, quiet down")
+
+	# 3b. art24a A2 (spec 24 A2): full -> quiet fades over FADE_OUT 4 s, equal power (both stems sqrt(0.5) of the target
+	#     at 2 s); a wake 2 s into it comes back on the next beat from where the stems are (no step > 0.05 a frame);
+	#     quiet -> full keeps FADE 1.6 s (sqrt(0.5) at 0.8 s).
+	var tgt: float = M.master_volume * M._duck
+	check(absf(M.FADE_OUT - 4.0) < 0.001 and absf(M.FADE - 1.6) < 0.001, "3b: FADE_OUT 4.0 s, FADE 1.6 s (%.1f / %.1f)" % [M.FADE_OUT, M.FADE])
+	M.set_layer("quiet")
+	got = await wait_until(func(): return M.layer == "quiet", 400)
+	await frames(120)
+	var qv: float = M._set["quiet"].volume_linear
+	var fv: float = M._set["full"].volume_linear
+	check(got and absf(qv - tgt * sqrt(0.5)) <= 0.05 and absf(fv - tgt * sqrt(0.5)) <= 0.05, "3b (a): full -> quiet 2.0 s into 4 s: quiet %.3f full %.3f (sqrt(0.5) x %.2f = %.3f +- 0.05)" % [qv, fv, tgt, tgt * sqrt(0.5)])
+	M.set_layer("full")
+	var t_wake: float = M._clock
+	var jump := 0.0
+	var pq: float = M._set["quiet"].volume_linear
+	var pf: float = M._set["full"].volume_linear
+	var switched := -1
+	for i in int((M.FADE + 0.3) * 60) + 60:
+		await frames(1)
+		var cq: float = M._set["quiet"].volume_linear
+		var cf: float = M._set["full"].volume_linear
+		jump = maxf(jump, maxf(absf(cq - pq), absf(cf - pf)))
+		pq = cq
+		pf = cf
+		if switched < 0 and M.layer == "full":
+			switched = i
+	var back_s: float = M.last_switch_at - t_wake
+	check(switched >= 0 and back_s <= M.beat_seconds() + 2.0 / 60.0 and near_bar_line(M.last_switch_at, M.beat_seconds()), "3b (c): a wake 2 s into the fade-out -> full on the next beat (%.3f s later, beat %.3f)" % [back_s, M.beat_seconds()])
+	check(jump <= 0.05, "3b (c): no volume step > 0.05 a frame through the wake (max %.4f)" % jump)
+	check(M._set["full"].volume_linear > 0.99 and M._set["quiet"].volume_linear < 0.01, "3b (c): full back up, quiet down (%.3f / %.3f)" % [M._set["full"].volume_linear, M._set["quiet"].volume_linear])
+	M.set_layer("quiet")
+	got = await wait_until(func(): return M.layer == "quiet", 400)
+	await frames(int((M.FADE + 0.3) * 60))
+	var mid_out: float = M._set["full"].volume_linear
+	await frames(int((M.FADE_OUT - M.FADE) * 60))
+	check(got and mid_out > 0.3 and M._set["full"].volume_linear < 0.01 and M._set["quiet"].volume_linear > 0.99, "3b (a): the fade-out still going at 1.9 s (full %.3f) and done by 4.3 s (full %.3f, quiet %.3f)" % [mid_out, M._set["full"].volume_linear, M._set["quiet"].volume_linear])
+	await wait_until(func(): return fmod(M.position(), M.bar_seconds()) > 0.3, 300)
+	M.set_layer("full")
+	got = await wait_until(func(): return M.layer == "full", 200)
+	await frames(48)
+	qv = M._set["quiet"].volume_linear
+	fv = M._set["full"].volume_linear
+	check(got and absf(qv - tgt * sqrt(0.5)) <= 0.05 and absf(fv - tgt * sqrt(0.5)) <= 0.05, "3b (b): quiet -> full 0.8 s into 1.6 s: quiet %.3f full %.3f (%.3f +- 0.05)" % [qv, fv, tgt * sqrt(0.5)])
+	await frames(int((M.FADE - 0.8 + 0.2) * 60))
+	check(M._set["full"].volume_linear > 0.99 and M._set["quiet"].volume_linear < 0.01, "3b (b): quiet -> full done by 1.8 s (%.3f / %.3f)" % [M._set["full"].volume_linear, M._set["quiet"].volume_linear])
 
 	# 4. cue change on the bar, old stems fade and are freed; layer carries over
 	M.play("field")

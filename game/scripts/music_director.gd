@@ -31,6 +31,7 @@ const SONGS := ["lantern", "lament", "kindled"]
 const DUCK := 0.05 # the area cue under a song: a different piece in another key, so it is all but silent (-26 dB)
 const DUCK_FADE := 1.8
 const FADE := 1.6            # seconds for a layer crossfade
+const FADE_OUT := 4.0        # art24a A2 (spec 24 A2, MEVAL 23): seconds for full -> quiet/voice (a fight ends slowly; to full keeps FADE)
 const CUE_FADE := 2.4        # seconds for a cue crossfade
 const COMBAT_RADIUS := 22.0
 ## art23a A2 (MEVAL 22 sound package, round 23): 4 -> 8 s, so the fight music stays up between the Downs packs
@@ -590,10 +591,40 @@ func _apply_pending() -> void:
 	if p["kind"] == "cue":
 		_start_cue(p["value"], CUE_FADE)
 	else:
+		var prev := layer
 		layer = p["value"]
-		for l in _set:
-			_fade(_set[l], _target(l), FADE, false)
+		_xfade(FADE_OUT if prev == "full" and layer != "full" else FADE)
 		layer_changed.emit(layer)
+
+
+## art24a A2 (spec 24 A2, MEVAL 23 xfade.py: the linear-gain crossfade dipped at its midpoint): a layer crossfade
+## keeps the power. Each stem goes from its current volume v0 to its target T as v = sqrt(v0^2 + (T^2 - v0^2) * p),
+## p eased (sine in-out) over `t`: from silence T * sqrt(p), to silence v0 * sqrt(1 - p). A change that lands mid-fade
+## (a pack wakes 2 s into the 4 s fade-out; it still waits for the next beat) starts from where the stems are: no jump.
+## One tween for all stems, kept as each player's "tw" so a later _fade (duck, song, cue) replaces it.
+func _xfade(t: float) -> void:
+	var from := {}
+	var to := {}
+	var tw := create_tween()
+	for l in _set:
+		var pl: AudioStreamPlayer = _set[l]
+		if pl.has_meta("tw"):
+			var old_tw = pl.get_meta("tw")
+			if old_tw is Tween and old_tw.is_valid() and old_tw != tw:
+				old_tw.kill()
+		from[l] = pl.volume_linear
+		to[l] = _target(l)
+		pl.set_meta("tw", tw)
+	tw.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_method(_xfade_step.bind(from, to), 0.0, 1.0, t)
+
+
+func _xfade_step(p: float, from: Dictionary, to: Dictionary) -> void:
+	for l in from:
+		if _set.has(l) and is_instance_valid(_set[l]):
+			var a: float = from[l]
+			var b: float = to[l]
+			_set[l].volume_linear = sqrt(maxf(a * a + (b * b - a * a) * p, 0.0))
 
 
 ## Cue the current scene wants (meta "music_cue" or by file name), "" if none.
