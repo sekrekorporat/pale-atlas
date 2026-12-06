@@ -17,6 +17,9 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("demo="):
 			demo = a.substr(5)
+		elif a == "autopilot=1": # art27a A1 (tools/autopilot.sh): the watch below, also for a test scene (boss_pace_test)
+			_ap = true
+	set_physics_process(_ap)
 	if demo == "":
 		set_process(false)
 		return
@@ -51,6 +54,76 @@ func _process(delta: float) -> void:
 
 var _music: Node = null
 var _ducked := false
+
+# ---------------------------------------------------------------- art27a A1: the autopilot watch (spec 27 PARALLEL A1)
+## Only with the user arg `autopilot=1` (tools/autopilot.sh); clips and normal play never see it. Per physics frame, in
+## game seconds (scaled delta, nothing counted while the tree is paused): Teo's lowest hp, his deaths, double hits (two
+## Health.damaged from the same source < 0.10 s apart) and, in a demo, a stuck watch: no note() and Teo moved < 0.5 m
+## for 20 s -> `AUTOPILOT STUCK <demo> at <x> <z> state <...>` and quit 4. One `AUTOPILOT_STATS` line at the end.
+const AP_STUCK_S := 20.0
+const AP_MOVE_M := 0.5
+const AP_DOUBLE_S := 0.10
+var _ap := false
+var _ap_done := false
+var _ap_game := 0.0
+var _ap_note_t := 0.0
+var _ap_move_t := 0.0
+var _ap_anchor := Vector3.ZERO
+var _ap_teo_id := 0
+var _ap_hp_min := INF
+var _ap_deaths := 0
+var _ap_double := 0
+var _ap_last_hit := {}
+var _ap_healths := {}
+
+func _physics_process(delta: float) -> void:
+	if not _ap or _ap_done or get_tree().paused:
+		return
+	_ap_game += delta
+	var teo := get_tree().get_first_node_in_group("player") as Node3D
+	if is_instance_valid(teo):
+		if teo.get_instance_id() != _ap_teo_id: # a new scene = a new Teo: progress, the watch starts again
+			_ap_teo_id = teo.get_instance_id()
+			_ap_anchor = teo.global_position
+			_ap_move_t = _ap_game
+		elif teo.global_position.distance_to(_ap_anchor) >= AP_MOVE_M:
+			_ap_anchor = teo.global_position
+			_ap_move_t = _ap_game
+		var h = teo.get("health")
+		if h is Health:
+			if not _ap_healths.has(h.get_instance_id()):
+				_ap_healths[h.get_instance_id()] = true
+				h.damaged.connect(_ap_on_hit)
+				h.died.connect(_ap_on_died)
+			_ap_hp_min = minf(_ap_hp_min, h.hp)
+	if demo != "" and _ap_game - maxf(_ap_note_t, _ap_move_t) >= AP_STUCK_S:
+		var p := teo.global_position if is_instance_valid(teo) else Vector3.ZERO
+		var cs := get_tree().current_scene
+		print("AUTOPILOT STUCK %s at %.1f %.1f state %s scene %s dialogue %s" % [demo, p.x, p.z,
+			str(teo.get("state")) if is_instance_valid(teo) else "no_teo", cs.name if cs else "none", str(dialogue_busy())])
+		_ap_report("STUCK")
+		stop()
+		get_tree().quit(4)
+
+func _ap_on_hit(amount: float, source: Node) -> void:
+	var k: int = source.get_instance_id() if is_instance_valid(source) else 0
+	if _ap_last_hit.has(k) and _ap_game - float(_ap_last_hit[k]) < AP_DOUBLE_S:
+		_ap_double += 1
+		print("AUTOPILOT double hit %.0f from %s %.3f s after the last (game %.2f)" % [amount, str(source.name) if is_instance_valid(source) else "null", _ap_game - float(_ap_last_hit[k]), _ap_game])
+	_ap_last_hit[k] = _ap_game
+
+func _ap_on_died() -> void:
+	_ap_deaths += 1
+
+func _ap_report(result: String) -> void:
+	if not _ap or _ap_done:
+		return
+	_ap_done = true
+	print("AUTOPILOT_STATS %s %s game_s %.1f teo_hp_min %s deaths %d double_hits %d" % [demo if demo != "" else "test", result,
+		_ap_game, ("%.0f" % _ap_hp_min) if _ap_hp_min < INF else "na", _ap_deaths, _ap_double])
+
+func _exit_tree() -> void:
+	_ap_report("end") # a test scene (boss_pace_test) quits on its own: its numbers still get a line
 
 # ---------------------------------------------------------------- art25 P2.1: tell events in the take log
 ## Every Enemy's `telegraphed` (the pink tell rising from 0, the moment Sfx plays the wind-up) becomes a "tell" line in
@@ -107,6 +180,7 @@ func note(s: String) -> void:
 	# art22: + the frame count (Movie Maker writes one frame per drawn frame at the fixed fps, so frame / 30 = the time
 	# in the clip even under a slowed time scale, where log_t runs slow); the clip cutters read "f<N>"
 	print("[demo %5.1f f%d] %s" % [log_t, Engine.get_frames_drawn(), s])
+	_ap_note_t = _ap_game
 
 # ---------------------------------------------------------------- helpers
 func wait(s: float) -> void:
@@ -215,6 +289,7 @@ func keep_alive(min_hp := 45.0) -> void:
 func finish() -> void:
 	stop()
 	note("done")
+	_ap_report("ok")
 	await wait(0.3)
 	get_tree().quit()
 
