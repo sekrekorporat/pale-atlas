@@ -202,7 +202,7 @@ func _ready() -> void:
 	# (g) art23 P1.1: the run home from the Belfry arrival (a scene arrival: the calm starts again)
 	main.queue_free()
 	await _frames(2)
-	FieldPacks.SENTINEL = true # art24 P0.3: measure the look-out pose too (pose only; the run home is unchanged)
+	FieldPacks.SENTINEL = false # art25 P3.3 (QA24-03): (g)/(h) measure the SHIPPED pose; the sentinel pose is case (h2) at the end
 	await _load()
 	await _frames(2)
 	# art24 P0.1 (QA23-01): counted dissolve, not live members only (that is how the draw-in on every load passed two rounds)
@@ -218,14 +218,13 @@ func _ready() -> void:
 	for e in _members():
 		var top := _posed_top(e as Enemy)
 		tops.append("%s%s %.2f" % [e.name, "*" if (e is ChalkHare and (e as ChalkHare).sentinel) else "", top])
-		if e is ChalkHare and (e as ChalkHare).sentinel:
+		if e is ChalkHare and str(e.name).ends_with("_0"):
 			sent = minf(sent, top)
 		elif e is ChalkHare:
 			low = minf(low, top)
-	print("PACKTOPS ", ", ".join(tops))
-	_check(sent >= 1.15, "(h) every pack's look-out (member 0) tops >= 1.15 m above the ground (lowest %.2f)" % sent)
-	_check(low >= 0.75, "(h) every other waiting hare tops >= 0.75 m (lowest %.2f)" % low)
-	FieldPacks.SENTINEL = false
+	print("PACKTOPS shipped ", ", ".join(tops))
+	_check(sent >= 1.15, "(h) shipped pose (SENTINEL off): every pack's member 0 (the look-out slot) tops >= 1.15 m above the ground (lowest %.2f)" % sent)
+	_check(low >= 0.75, "(h) shipped pose: every other waiting hare tops >= 0.75 m (lowest %.2f)" % low)
 	_check(_members().size() == total, "(g) arrival with the arena done: %d of %d members stand at once" % [_members().size(), total])
 	var fp2: FieldPacks = pro.field_packs
 	var ar2: Arena = pro.arena
@@ -270,5 +269,20 @@ func _ready() -> void:
 		d3 = maxf(d3, float((e as Enemy).dissolve))
 	_check(FieldPacks.arena_done() and _members().size() == total and d3 <= 0.02 and not pro.arena.autostart, "(i) belfry_reached without downs_cleared: arena_done %s, %d of %d members stand (max dissolve %.2f), arena autostart %s" % [FieldPacks.arena_done(), _members().size(), total, d3, pro.arena.autostart])
 	Save.set_flag("belfry_reached", false)
+	# (h2) art24 P0.3, kept as its own named case (QA24-03): the sentinel pose (FieldPacks.SENTINEL, OFF in the game)
+	main.queue_free()
+	await _frames(2)
+	Save.set_flag("downs_cleared")
+	FieldPacks.SENTINEL = true
+	await _load()
+	await _frames(10)
+	var sent2 := 99.0
+	var ns := 0
+	for e in _members():
+		if e is ChalkHare and (e as ChalkHare).sentinel:
+			ns += 1
+			sent2 = minf(sent2, _posed_top(e as Enemy))
+	FieldPacks.SENTINEL = false
+	_check(ns >= 1 and sent2 >= 1.15, "(h2) sentinel pose (dev only, SENTINEL on): %d look-outs, lowest top %.2f m (>= 1.15)" % [ns, sent2])
 	print("PASS" if fails.is_empty() else "FAIL (%d): %s" % [fails.size(), ", ".join(fails)])
 	get_tree().quit(0 if fails.is_empty() else 1)

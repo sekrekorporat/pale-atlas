@@ -35,6 +35,9 @@ func _ready() -> void:
 	get_tree().current_scene = scene # F on the card changes scene; this node stays
 	await _secs(0.3)
 	player = bel.get("player") as Player
+	if OS.get_environment("LOOK_WAYOUT") == "card":
+		await _card_only()
+		return
 	bel._qa_wayout_start(true)
 	# the beat's end state: wait for the door light (QA_WAYOUT_WAIT + 0.6 s fade), then the toast at full
 	var w := 0.0
@@ -234,3 +237,22 @@ func _rect(cam: Camera3D, pts: Array) -> Array:
 		x1 = maxf(x1, s.x)
 		y1 = maxf(y1, s.y)
 	return [roundi(x0), roundi(y0), roundi(x1), roundi(y1)]
+
+## art25: LOOK_WAYOUT=card -> only wo_card.png with the baton taken (the card's third line), cheap: the 3D is off (the
+## card's paper veil is opaque by the time the frame is taken, so the frame is the same as in the full run).
+func _card_only() -> void:
+	Save.data["flags"]["cantor_baton"] = true
+	bel._wayout_qa = true
+	get_viewport().disable_3d = true
+	bel.chapter_end()
+	var w := 0.0
+	while not bel._card_ready and w < 8.0:
+		await _secs(0.1)
+		w += 0.1
+	await _secs(0.8)
+	_log("card only: ready %s after %.1f s, lines %s" % [bel._card_ready, w, bel.card_texts])
+	await _shot("wo_card")
+	var f := FileAccess.open(out_dir + "/wo_card_log.txt", FileAccess.WRITE)
+	f.store_string("\n".join(log_lines) + "\n")
+	f.close()
+	get_tree().quit()
