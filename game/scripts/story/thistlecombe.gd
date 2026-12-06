@@ -35,7 +35,7 @@ const PEOPLE := {
 ## (that is the quest cast: minimap dots, slice count); they are in npcs/people/tags so F-talk and name tags work.
 ## [cast name, position, facing in degrees (0 = +Z, south), name tag height]. The walker was cut (spec cut order).
 const FOLK := {
-	"Hobb": ["Hobb", Vector3(11.76, 0, 5.92), -155.0, 2.0],      # keeper behind stand 1, arms folded, head to Teo
+	"Hobb": ["Hobb", Vector3(11.76, 0, 5.92), -155.0, 2.0],      # keeper behind stand 1, hands on hips (art24a), head to Teo
 	"Sefa": ["Sefa", Vector3(-5.46, 0, -2.3), 20.0, 1.45],        # sitter on the bench under the village tree
 	"Ilse": ["Ilse", Vector3(7.6, 0, 13.4), -155.0, 1.95],        # washer at the south washing line
 	"Dunn": ["Dunn", Vector3(-13.8, 0, 5.93), -170.0, 2.05],      # second keeper, behind stand 3, facing the west road

@@ -36,6 +36,37 @@ func _front(h: Node3D, dist: float, aim_h: float, side := 0.0, up := 0.0) -> voi
 	cam.global_position = h.global_position + Vector3(sin(yaw), 0, cos(yaw)) * dist + Vector3(0, aim_h + up, 0)
 	cam.look_at(h.global_position + Vector3(0, aim_h, 0))
 
+var _hobb_home := []
+
+## art24a A1: each person's torso (pelvis to neck, 0.32 m wide, 0.24 m deep, in their own frame) as a screen box:
+## "LOOKPEOPLE box <name> x0 y0 x1 y1 <shot>" (px, clipped to the frame; people behind the camera or off it skipped).
+func _boxes(shot: String, only: Array) -> void:
+	var vs := get_viewport().get_visible_rect().size
+	for n in hub.find_children("*", "Npc", true, false):
+		var h := n as Npc
+		if not only.is_empty() and not only.has(h.who):
+			continue
+		var sk := h.human.skeleton
+		var a: Vector3 = sk.global_transform * sk.get_bone_global_pose(sk.find_bone("pelvis")).origin
+		var b: Vector3 = sk.global_transform * sk.get_bone_global_pose(sk.find_bone("neck_01")).origin
+		var bs := Basis(Vector3.UP, h.global_rotation.y)
+		var lo := Vector2(INF, INF)
+		var hi := Vector2(-INF, -INF)
+		var ok := true
+		for c in [a, b]:
+			for sx in [-0.16, 0.16]:
+				for sz in [-0.12, 0.12]:
+					var w: Vector3 = c + bs * Vector3(sx, 0, sz)
+					if cam.is_position_behind(w):
+						ok = false
+					var q := cam.unproject_position(w)
+					lo = Vector2(minf(lo.x, q.x), minf(lo.y, q.y))
+					hi = Vector2(maxf(hi.x, q.x), maxf(hi.y, q.y))
+		lo = lo.clamp(Vector2.ZERO, vs)
+		hi = hi.clamp(Vector2.ZERO, vs)
+		if ok and hi.x - lo.x >= 2.0 and hi.y - lo.y >= 2.0:
+			print("LOOKPEOPLE box %s %d %d %d %d %s" % [h.who, lo.x, lo.y, hi.x, hi.y, shot])
+
 func _physics_process(_d: float) -> void:
 	f += 1
 	if hub and hub.people.has("Mirela") and f - EXTRA < 213:
@@ -112,7 +143,29 @@ func _physics_process(_d: float) -> void:
 				cam.fov = 55
 				cam.global_position = Vector3(-4, 7.5, 13)
 				cam.look_at(Vector3(1, 0.8, -1))
-			210: _shot("square")
+			150: # art24a A1: Garrow and Hobb side by side at 8 m (look frame only: Hobb is moved for it, then put back)
+				var gar: Npc = hub.people["Garrow"][0]
+				var hobb: Npc = hub.people["Hobb"][0]
+				_hobb_home = [hobb.global_position, hobb.global_rotation.y]
+				var fwd := Vector3(sin(gar.global_rotation.y), 0, cos(gar.global_rotation.y))
+				var right := Vector3(fwd.z, 0, -fwd.x)
+				hobb.global_position = gar.global_position + right * 1.7
+				hobb.global_rotation.y = gar.global_rotation.y
+				cam.fov = 38
+				cam.make_current()
+				var mid := gar.global_position + right * 0.85
+				cam.global_position = mid + fwd * 8.0 + Vector3(0, 1.3, 0)
+				cam.look_at(mid + Vector3(0, 1.0, 0))
+			160:
+				_shot("garrow_hobb")
+				_boxes("garrow_hobb", ["Garrow", "Hobb"])
+			161:
+				var hobb2: Npc = hub.people["Hobb"][0]
+				hobb2.global_position = _hobb_home[0]
+				hobb2.global_rotation.y = _hobb_home[1]
+			210:
+				_shot("square")
+				_boxes("square", [])
 			212:
 				var box := get_tree().get_first_node_in_group("dialogue_box") as DialogueBox
 				if box:

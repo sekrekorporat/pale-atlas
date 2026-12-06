@@ -3,6 +3,7 @@
 ## talk clips in the library and its idle playing, recoloured townsfolk (tint), shadows on, nobody standing inside a
 ## collider (own body and the bench a sitter sits on excepted) or within 0.8 m of another person, each townsperson
 ## barks one line on F. The gate watcher's own line fires once on arrival from the Belfry and never on a normal start.
+## art24a: own idle per adult (none shared in a hub view), Garrow's hat, the coat value split from START.
 ## The new props block no walk: a 0.35 m wide Teo still gets from the spawn to Mirela and on to the west gate.
 extends Node
 
@@ -46,6 +47,44 @@ func _hits(space: PhysicsDirectSpaceState3D, pos: Vector3, radius: float) -> Arr
 		out.append(r["collider"])
 	return out
 
+## art24a A1: the hub views of dev/look_world.gd (camera, aim; fov 65 vertical, 16:9): a person counts as seen when
+## the point 1 m above their feet is inside the frustum and within 35 m (occluders not counted).
+const HUB_VIEWS := [
+	["hub_start", Vector3(0, 3.2, 9.0), Vector3(0, 1.2, 0)],
+	["hub_north", Vector3(-3, 2.2, 3), Vector3(4, 2.4, -14)],
+	["hub_mirela", Vector3(2.5, 2.0, -3.5), Vector3(8, 1.6, -10)],
+	["hub_east", Vector3(-4, 2.4, 1), Vector3(16, 2.0, 2)],
+	["hub_south", Vector3(0, 2.4, -6), Vector3(0, 2.0, 16)],
+	["hub_west", Vector3(-6, 2.2, 0.5), Vector3(-30, 1.5, 0)],
+	["hub_road", Vector3(-22, 2.0, 0.4), Vector3(-40, 1.6, 0)],
+	["hub_inn", Vector3(-5, 2.4, 6), Vector3(-17.5, 3.0, 16)],
+]
+const COATS := ["mirela_coat", "oona_dress", "pip_tunic", "wren_dress"]
+
+func _in_view(v: Array, feet: Vector3) -> bool:
+	var xf := Transform3D(Basis(), v[1]).looking_at(v[2], Vector3.UP)
+	var p: Vector3 = xf.affine_inverse() * (feet + Vector3(0, 1.0, 0))
+	if p.z >= -0.5 or p.length() > 35.0:
+		return false
+	var ty := tan(deg_to_rad(65.0) * 0.5)
+	return absf(p.y / -p.z) <= ty and absf(p.x / -p.z) <= ty * 16.0 / 9.0
+
+func _luma(c: Color) -> float:
+	return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
+
+## The albedo of a person's coat (the torso material: tinted copy or the model's own).
+func _coat(h: Npc) -> Color:
+	for mi: MeshInstance3D in h.human.model.find_children("*", "MeshInstance3D", true, false):
+		if mi.mesh == null:
+			continue
+		for si in mi.mesh.get_surface_count():
+			var m := mi.get_surface_override_material(si)
+			if m == null:
+				m = mi.mesh.surface_get_material(si)
+			if m is BaseMaterial3D and COATS.has(m.resource_name):
+				return (m as BaseMaterial3D).albedo_color
+	return Color(-1, -1, -1)
+
 func _ready() -> void:
 	Save.path = "user://hub_people_test_save.json"
 	Save.delete()
@@ -88,6 +127,75 @@ func _ready() -> void:
 			var d := Vector2(all[i].global_position.x - all[j].global_position.x, all[i].global_position.z - all[j].global_position.z).length()
 			check("%s and %s >= 0.8 m apart (%.2f)" % [all[i].who, all[j].who, d], d >= 0.8)
 	check("no gate line on a normal start", hub.gate_lines == 0)
+	# --- art24a A1 (spec 24 A1): townsfolk you can tell apart at 15 m: idle, silhouette prop, coat value ---
+	for i in 3: # poses and bone attachments update on process frames (without --fixed-fps the physics waits can all fall in one)
+		await get_tree().process_frame
+	var by_clip := {}
+	for h in all:
+		var ck: String = Npc.CAST[h.who]["idle"]
+		by_clip[ck] = by_clip.get(ck, []) + [h.who]
+	var most := 0
+	for ck in by_clip:
+		most = maxi(most, (by_clip[ck] as Array).size())
+	print("     idle clips: ", by_clip)
+	check("idle clips: at most 2 people share one (most %d)" % most, most <= 2)
+	var adults := all.filter(func(h): return not Npc.CAST[h.who].has("proportions") or not (Npc.CAST[h.who]["proportions"] as Dictionary).has("thigh_l"))
+	print("     adults: ", adults.map(func(h): return h.who))
+	var clash := []
+	for v in HUB_VIEWS:
+		var seen := adults.filter(func(h): return _in_view(v, h.global_position))
+		for i in seen.size():
+			for j in range(i + 1, seen.size()):
+				if Npc.CAST[seen[i].who]["idle"] == Npc.CAST[seen[j].who]["idle"]:
+					clash.append("%s: %s+%s" % [v[0], seen[i].who, seen[j].who])
+	check("no two adults with one idle clip in one hub view %s" % [clash], clash.is_empty())
+	var gar: Npc = hub.people["Garrow"][0]
+	var hobb: Npc = hub.people["Hobb"][0]
+	var hat := gar.find_child("GarrowHat", true, false)
+	var hat_cols := hat.find_children("*", "CollisionObject3D", true, false).size() + hat.find_children("*", "CollisionShape3D", true, false).size() if hat else -1
+	var hat_top := 0.0
+	if hat:
+		for mi: MeshInstance3D in hat.find_children("*", "MeshInstance3D", true, false):
+			for k in 8:
+				hat_top = maxf(hat_top, (mi.global_transform * mi.get_aabb().get_endpoint(k)).y - gar.global_position.y)
+	var gsk := gar.human.skeleton
+	var head_top: float = (gsk.global_transform * gsk.get_bone_global_pose(gsk.find_bone("Head")).origin).y + 0.21 * float(Npc.CAST["Garrow"]["scale"]) - gar.global_position.y
+	check("Garrow has a silhouette prop (GarrowHat, %d meshes, top %.2f m >= his posed head top %.2f m + 0.04) with no collider (%d)" % [hat.find_children("*", "MeshInstance3D", true, false).size() if hat else 0, hat_top, head_top, hat_cols], hat != null and hat_cols == 0 and hat_top >= head_top + 0.04)
+	check("Garrow's idle (%s) is not Hobb's (%s); Garrow plays it" % [Npc.CAST["Garrow"]["idle"], Npc.CAST["Hobb"]["idle"]], Npc.CAST["Garrow"]["idle"] != Npc.CAST["Hobb"]["idle"] and gar.human.current == Npc.CAST["Garrow"]["idle"])
+	# the posed idles put the hands where they were solved (within 6 cm, any phase of the breathing)
+	for h in all:
+		var ck2: String = Npc.CAST[h.who]["idle"]
+		if not Npc.POSES.has(ck2):
+			continue
+		var sk := h.human.skeleton
+		var worst := 0.0
+		for side in ["l", "r"]:
+			var want: Vector3 = Npc.pose_wrists[ck2][side]
+			var got := sk.get_bone_global_pose(sk.find_bone("hand_" + side)).origin
+			worst = maxf(worst, got.distance_to(want))
+		check("%s: %s holds its hands where solved (worst %.3f m <= 0.06)" % [h.who, ck2, worst], worst <= 0.06)
+	# coat value: among the adults seen from START the darkest and lightest coat differ by >= 0.25 (albedo luma);
+	# no coat above saturation 0.45 (the hub's washed grade)
+	var start_seen := adults.filter(func(h): return _in_view(HUB_VIEWS[0], h.global_position))
+	var lum := []
+	var sat_ok := true
+	var sat_line := []
+	for h in adults:
+		var c := _coat(h)
+		var sat := (maxf(c.r, maxf(c.g, c.b)) - minf(c.r, minf(c.g, c.b))) / maxf(maxf(c.r, maxf(c.g, c.b)), 0.001)
+		if hub.FOLK.has(h.who): # the recoloured coats; Mirela's and Oona's are their models' own (not A1's to repaint)
+			sat_ok = sat_ok and sat <= 0.45
+		sat_line.append("%s %.2f/%.2f%s" % [h.who, _luma(c), sat, "" if hub.FOLK.has(h.who) else " (own)"])
+	for h in start_seen:
+		lum.append(_luma(_coat(h)))
+	print("     coat albedo luma/sat: ", sat_line)
+	var spread: float = (lum.max() - lum.min()) if lum.size() >= 2 else 0.0
+	check("coat value split from START %s: spread %.2f >= 0.25" % [start_seen.map(func(h): return h.who), spread], lum.size() >= 2 and spread >= 0.25)
+	check("every recoloured coat saturation <= 0.45", sat_ok)
+	for v in HUB_VIEWS:
+		var vs := adults.filter(func(h): return _in_view(v, h.global_position))
+		var vl := vs.map(func(h): return _luma(_coat(h)))
+		print("     view %s adults %s coat spread %.2f" % [v[0], vs.map(func(h): return h.who), (vl.max() - vl.min()) if vl.size() >= 2 else 0.0])
 	# each townsperson barks one line on F
 	var box: DialogueBox = null
 	for f in hub.FOLK:

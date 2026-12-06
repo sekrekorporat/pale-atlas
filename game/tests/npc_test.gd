@@ -97,7 +97,7 @@ func _ready() -> void:
 	var box := get_tree().get_first_node_in_group("dialogue_box") as DialogueBox
 	check("Mirela's line is on screen", box != null and box.panel.visible and box.current_speaker == "Mirela")
 	check("talk clip while she speaks", mirela.talking and mirela.human.current == "Idle_Talking")
-	check("Oona keeps her idle meanwhile", not oona.talking and oona.human.current == "Idle")
+	check("Oona keeps her idle meanwhile", not oona.talking and oona.human.current == Npc.CAST["Oona"]["idle"])
 	await _wait(70)
 	check("she has turned to face Teo", _yaw_error(mirela, player.global_position) < 15.0)
 	var to_her := mirela.global_position - player.global_position
@@ -203,6 +203,8 @@ func _ready() -> void:
 	main.get_node("Arena").process_mode = Node.PROCESS_MODE_DISABLED
 	add_child(main)
 	await _wait(6)
+	for i in 3: # the prologue adds her after a process frame (run without --fixed-fps the 6 physics frames can all fall in one)
+		await get_tree().process_frame
 	var m := main.get_node_or_null("Mirela")
 	check("Mirela placed at the waystone", m != null)
 	if m:
