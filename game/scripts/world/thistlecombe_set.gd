@@ -26,7 +26,7 @@ const HUB_SKY_ENERGY := 1.05
 ## art23 P2.2: fog density, fog sky affect, grade saturation. Dev only: PA_HUB_AIR="fog,sky_affect,saturation".
 const HUB_FOG := 0.012
 const HUB_FOG_SKY := 0.40
-const HUB_SAT := 0.80
+const HUB_SAT := 0.92
 
 ## piece, position, extra yaw (deg; 0 = door towards the well), size, style
 const HOUSES := [
@@ -281,10 +281,10 @@ static func _props(root: Node3D) -> void:
 ## between two poles east of Teo's line; the sun (-50, 35) drops a point at height h 0.48 h west and 0.69 h north of
 ## itself, so the sail's shade lies on x ~1..5, z ~3..5 (the lower right of the START view) and Teo at x 0 stays lit.
 ## Dev only: PA_HUB_SAIL="ax,az,bx,bz,height,width" moves it for a look render, "off" leaves it out (empty on the web).
-const SAIL_A := Vector2(2.5, 5.0)
-const SAIL_B := Vector2(7.0, 7.5)
-const SAIL_TOP := 4.0
-const SAIL_W := 2.5
+const SAIL_A := Vector2(3.4, 5.2)
+const SAIL_B := Vector2(7.9, 7.7)
+const SAIL_TOP := 3.8
+const SAIL_W := 3.2
 const SAIL_DYE := Color(0.72, 0.6, 0.3) # stand 3's ochre
 
 static func _shade_sail(root: Node3D) -> Node3D:
