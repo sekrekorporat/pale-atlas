@@ -145,7 +145,8 @@ func _think(delta: float) -> void:
 	var p := find_player()
 	t -= delta
 	if ai_hold and state != RECOVER: # art27 M1: dev/test hold, see Enemy.ai_hold (RECOVER still counts down)
-		state = WANDER
+		if state != WANDER: # held where it stands: WANDER stays WANDER, anything else waits in CHASE (no wind-up, no lunge)
+			state = CHASE
 		_move(Vector3.ZERO, delta)
 		return
 	var dist := 999.0
