@@ -318,13 +318,16 @@ func talk(npc_name: String) -> void:
 	var again: bool = bool(Save.flag(seen)) and TALK.has(npc_name + "_again")
 	if again:
 		key = again_key(npc_name)
-	var box := DialogueBox.say(get_tree(), TALK[key])
+	var lines := talk_lines(npc_name, key)
+	if baton_line_due(npc_name):
+		Save.set_flag("baton_seen") # art25a A1.3: told once
+	var box := DialogueBox.say(get_tree(), lines)
 	if again and WHERE.has(npc_name):
 		var opts := PackedStringArray([ASK_WHERE])
 		if npc_name == "Mirela":
 			opts.append(ASK_WAYSTONE)
 		opts.append(ASK_BYE)
-		var speaker: String = TALK[key][TALK[key].size() - 1][0]
+		var speaker: String = lines[lines.size() - 1][0]
 		DialogueBox.ask(get_tree(), speaker, opts)
 		box.chosen.connect(func(i: int): _answer(npc_name, opts[i]), CONNECT_ONE_SHOT)
 	_turn_teo_to(npc_name)
@@ -336,6 +339,22 @@ func talk(npc_name: String) -> void:
 			Save.set_flag("bell_quest")
 	_refresh_log()
 	talked.emit(npc_name)
+
+## art25a A1.3 (spec 25, shared contract with MAIN's P0): after the chapter, if Teo carried the Cantor's baton out of
+## the Belfry (flag "cantor_baton", set by belfry.gd when he picks it up), Mirela says ONE line about it before her
+## usual ones, once (flag "baton_seen"). Never set (baton left in the shaft, or an old save): nothing changes.
+const BATON_LINE := ["Mirela", "You carried his baton out. ...Keep it off my maps."]
+
+static func baton_line_due(npc_name: String) -> bool:
+	return npc_name == "Mirela" and bool(Save.flag("chapter1_done")) and bool(Save.flag("cantor_baton")) \
+		and not bool(Save.flag("baton_seen"))
+
+## The lines a talk opens with: TALK[key], with Mirela's baton line in front when it is due.
+static func talk_lines(npc_name: String, key: String) -> Array:
+	var lines: Array = TALK[key]
+	if baton_line_due(npc_name):
+		return [BATON_LINE] + lines
+	return lines
 
 ## The "_again" lines for the quest state (art14 B2c).
 static func again_key(npc_name: String) -> String:

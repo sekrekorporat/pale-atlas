@@ -4,8 +4,11 @@
 ## collider (own body and the bench a sitter sits on excepted) or within 0.8 m of another person, each townsperson
 ## barks one line on F. The gate watcher's own line fires once on arrival from the Belfry and never on a normal start.
 ## art24a: own idle per adult (none shared in a hub view), Garrow's hat, the coat value split from START.
+## art25a: Mirela's one baton line after the chapter (flag cantor_baton from the Belfry pick-up), three cases.
 ## The new props block no walk: a 0.35 m wide Teo still gets from the spawn to Mirela and on to the west gate.
 extends Node
+
+const TH := preload("res://scripts/story/thistlecombe.gd")
 
 var fails: Array[String] = []
 
@@ -259,6 +262,36 @@ func _ready() -> void:
 	await _wait(4)
 	check("only once: not on the second arrival", hub.gate_lines == 0)
 	await _unload(hs)
+
+	# --- art25a A1.3: Mirela notices the Cantor's baton once (flag cantor_baton = MAIN's P0 pick-up) ---
+	Save.data = Save._fresh()
+	for f in ["has_lantern", "talked_mirela", "saltgrass_lit", "chapter1_done"]:
+		Save.set_flag(f)
+	var done_first: String = str(TH.TALK["Mirela_again_done"][0][1])
+	var cases := [["flag unset -> her usual closing line", false, false, done_first, false],
+		["flag set -> the baton line first, once", true, false, str(TH.BATON_LINE[1]), true],
+		["flag set + already told -> her usual closing line", true, true, done_first, true]]
+	for c in cases:
+		Save.set_flag("cantor_baton", c[1])
+		Save.set_flag("baton_seen", c[2])
+		hs = await _load_hub()
+		hub = hs.get_node("Hub")
+		hub.talk("Mirela")
+		await _wait(2)
+		box = get_tree().get_first_node_in_group("dialogue_box") as DialogueBox
+		var first: String = box.text_label.text if box else ""
+		var n_lines: int = (box.queue.size() + 1) if box else 0
+		var want_n: int = TH.TALK["Mirela_again_done"].size() + 1 + (1 if c[3] == str(TH.BATON_LINE[1]) else 0) # + the ask list
+		print("     baton case '%s': first line '%s', %d queued, baton_seen %s" % [c[0], first, n_lines, Save.flag("baton_seen")])
+		check("art25a A1.3 %s" % c[0], box != null and box.current_speaker == "Mirela" and first == c[3] and n_lines == want_n)
+		check("art25a A1.3 %s: baton_seen %s after the talk" % [c[0], c[4]], bool(Save.flag("baton_seen")) == c[4])
+		await _unload(hs)
+	Save.set_flag("cantor_baton", true)
+	Save.set_flag("baton_seen", false)
+	check("art25a A1.3: due with the flag after the chapter", TH.baton_line_due("Mirela"))
+	Save.set_flag("chapter1_done", false)
+	check("art25a A1.3: no baton line while the chapter is open", not TH.baton_line_due("Mirela"))
+	check("art25a A1.3: nobody else says it", not TH.baton_line_due("Oona") and not TH.baton_line_due("Children"))
 	Save.delete()
 	if fails.is_empty():
 		print("PASS hub_people_test")
