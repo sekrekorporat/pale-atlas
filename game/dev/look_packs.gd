@@ -183,6 +183,8 @@ func _process(_d: float) -> void:
 		var img := get_viewport().get_texture().get_image()
 		if img:
 			img.save_png("%s/%s.png" % [_vdir(), name_])
+			if name_ == "pk_end" and variants.size() > 1:
+				img.save_png("%s/pk_end.png" % out_dir) # look.sh's "rendered" check
 		_say("LOOKPACKS perf %s draw_calls %d primitives %d" % [name_, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)])
 		_boxes(name_)
 		var nlod := 0
