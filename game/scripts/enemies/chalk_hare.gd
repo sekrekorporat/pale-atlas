@@ -144,6 +144,10 @@ func wake() -> bool:
 func _think(delta: float) -> void:
 	var p := find_player()
 	t -= delta
+	if ai_hold and state != RECOVER: # art27 M1: dev/test hold, see Enemy.ai_hold (RECOVER still counts down)
+		state = WANDER
+		_move(Vector3.ZERO, delta)
+		return
 	var dist := 999.0
 	if p:
 		dist = global_position.distance_to(p.global_position)

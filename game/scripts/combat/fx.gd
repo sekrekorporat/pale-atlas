@@ -54,6 +54,67 @@ static func number(parent: Node, pos: Vector3, amount: float, color := Color(1, 
 static var _spark_mat: ShaderMaterial
 static var _disc_mat: StandardMaterial3D
 
+## art27 M2.1 (spec 27 MAIN, "a hit that lands"): the burst's timing is tunable; defaults = the shipped take.
+## spark_life = how long the streaks travel (s), spark_fade_from = alpha 1 until then, 0 at spark_life; spark_fall =
+## metres the streak ends drop over the life; spark_count multiplies the 8 / 14 streaks and 5 / 8 flecks; disc_life =
+## how long the white disc shows.
+static var spark_life := 8.0 / 60.0
+static var spark_fade_from := 5.0 / 60.0
+static var spark_fall := 0.0
+static var spark_count := 1.0
+static var disc_life := 2.0 / 60.0
+
+## The takes of spec 27 M2.2 (T0 = the game before round 27). Keys not named in a take keep T0's value.
+const FEEL_T0 := {"stop": {"light": 55, "finisher": 80, "heavy": 100, "kill": 35}, "knock_scale": 1.0,
+	"shake": {"light": 0.18, "strong": 0.35}, "flinch_time": 0.12, "flinch_lean": 0.25,
+	"spark_life": 8.0 / 60.0, "spark_fade_from": 5.0 / 60.0, "spark_fall": 0.0, "spark_count": 1.0, "disc_life": 2.0 / 60.0}
+const FEEL_T1 := {"stop": {"light": 30, "finisher": 50, "heavy": 65, "kill": 20}}
+const FEEL_T2 := {"flinch_time": 0.30, "flinch_lean": 0.50, "knock_scale": 1.5}
+const FEEL_T3 := {"spark_life": 18.0 / 60.0, "spark_fade_from": 10.0 / 60.0, "spark_fall": 0.5, "spark_count": 1.5, "disc_life": 3.0 / 60.0}
+const FEEL_T4_EXTRA := {"shake": {"light": 0.10, "strong": 0.35}}
+
+## Every take as one Dictionary (T4 = T1 + T2 + T3 + a lighter shake on a light cut; T5 from PA_FEEL_T5 JSON, dev only).
+static func feel_table(take: String) -> Dictionary:
+	var t := FEEL_T0.duplicate(true)
+	var parts: Array = []
+	match take:
+		"T1": parts = [FEEL_T1]
+		"T2": parts = [FEEL_T2]
+		"T3": parts = [FEEL_T3]
+		"T4": parts = [FEEL_T1, FEEL_T2, FEEL_T3, FEEL_T4_EXTRA]
+		"T5":
+			var j = JSON.parse_string(OS.get_environment("PA_FEEL_T5"))
+			parts = [FEEL_T1, FEEL_T2, FEEL_T3, FEEL_T4_EXTRA, j if j is Dictionary else {}]
+	for part in parts:
+		for k in part:
+			t[k] = part[k]
+	return t
+
+## Set a whole take on Player, Enemy and Fx (the look script, the feel rig and the game share it).
+static func apply_feel(take: String) -> void:
+	var t := feel_table(take)
+	Player.hit_stop_table = (t["stop"] as Dictionary).duplicate()
+	Player.knock_scale = float(t["knock_scale"])
+	Player.hit_shake = (t["shake"] as Dictionary).duplicate()
+	Enemy.flinch_time = float(t["flinch_time"])
+	Enemy.flinch_lean = float(t["flinch_lean"])
+	spark_life = float(t["spark_life"])
+	spark_fade_from = float(t["spark_fade_from"])
+	spark_fall = float(t["spark_fall"])
+	spark_count = float(t["spark_count"])
+	disc_life = float(t["disc_life"])
+
+## Live bursts whose streaks still show (alpha > 0.02), for the look takes and the rig.
+static func live_sparks(tree: SceneTree) -> int:
+	var n := 0
+	for b in tree.get_nodes_in_group(SPARK_GROUP):
+		var mi := (b as Node).get_node_or_null("Spark") as MeshInstance3D
+		if mi and (b as Node3D).visible and mi.material_override:
+			var a = mi.material_override.get_shader_parameter("alpha")
+			if a == null or float(a) > 0.02: # null = not tweened yet: the shader's default 1.0
+				n += 1
+	return n
+
 ## art18 P1a: the burst where blade meets body. pos = contact point, dir = Teo -> enemy (flat). kind 0 = light
 ## (8 cream streaks 0.5-0.75 m, 5 ink flecks, white disc 0.45 m; sized on look_hit 14:57), kind 1 = finisher / heavy (14 amber streaks x1.25,
 ## 8 flecks, disc 0.45 m). Full length in the first frame, 0.15 m out from the contact; they travel 0.9-1.3 m in 8
@@ -71,8 +132,8 @@ static func spark(parent: Node, pos: Vector3, dir: Vector3, kind: int = 0) -> No
 		side = Vector3.RIGHT
 	side = side.normalized()
 	var up2 := side.cross(axis).normalized()
-	var n_streak := 14 if heavy else 8
-	var n_fleck := 8 if heavy else 5
+	var n_streak := int(round((14 if heavy else 8) * spark_count))
+	var n_fleck := int(round((8 if heavy else 5) * spark_count))
 	var col := LAMP if heavy else CHALK
 	var lscale := 1.25 if heavy else 1.0
 	var st := SurfaceTool.new()
@@ -102,12 +163,14 @@ static func spark(parent: Node, pos: Vector3, dir: Vector3, kind: int = 0) -> No
 render_mode unshaded, fog_disabled, cull_disabled, shadows_disabled, blend_mix, depth_draw_never;
 uniform float travel_t = 0.0;
 uniform float alpha = 1.0;
-void vertex() { VERTEX += NORMAL * UV.x * travel_t; }
+uniform float fall = 0.0;
+void vertex() { VERTEX += NORMAL * UV.x * travel_t; VERTEX.y -= fall * travel_t * travel_t; }
 void fragment() { ALBEDO = COLOR.rgb; ALPHA = alpha; }
 """
 		_spark_mat = ShaderMaterial.new()
 		_spark_mat.shader = sh
 	var mat := _spark_mat.duplicate() as ShaderMaterial
+	mat.set_shader_parameter("fall", spark_fall)
 	mi.material_override = mat
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.extra_cull_margin = 1.0
@@ -138,9 +201,11 @@ void fragment() { ALBEDO = COLOR.rgb; ALPHA = alpha; }
 	var t := root.create_tween()
 	t.set_ignore_time_scale(true)
 	t.set_process_mode(Tween.TWEEN_PROCESS_IDLE)
-	t.tween_method(func(x: float): mat.set_shader_parameter("travel_t", x), 0.0, 1.0, 8.0 / 60.0).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
-	t.parallel().tween_method(func(x: float): mat.set_shader_parameter("alpha", x), 1.0, 0.0, 3.0 / 60.0).set_delay(5.0 / 60.0)
-	t.parallel().tween_callback(func(): disc.visible = false).set_delay(2.0 / 60.0)
+	var life := maxf(spark_life, 1.0 / 60.0)
+	var fade_from := clampf(spark_fade_from, 0.0, life - 0.5 / 60.0)
+	t.tween_method(func(x: float): mat.set_shader_parameter("travel_t", x), 0.0, 1.0, life).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+	t.parallel().tween_method(func(x: float): mat.set_shader_parameter("alpha", x), 1.0, 0.0, life - fade_from).set_delay(fade_from)
+	t.parallel().tween_callback(func(): disc.visible = false).set_delay(disc_life)
 	t.tween_interval(0.07)
 	t.tween_callback(root.queue_free)
 	root.set_meta("tween", t)

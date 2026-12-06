@@ -1,4 +1,4 @@
-## check-frames: 3000
+## check-frames: 3600
 ## art26 P0 (spec 26 MAIN P0 acceptance): stone salt. A cleared Downs pack leaves exactly one drop where its last member
 ## fell (inside the field, none while one member stands); walking over takes it (salt +1, one "Obtained" line, gone in
 ## <= 0.4 s); with 3 carried it stays and says nothing; the bite (R / D-pad up) heals 35 hp over 1.0 s with no input
@@ -149,6 +149,23 @@ func _ready() -> void:
 	var hit := player.health.hurt(8.0)
 	await _frames(45)
 	_check(hit and absf(player.health.hp - 77.0) <= 0.5, "hit of 8 during the bite: ends at %.1f (77)" % player.health.hp)
+	# art27 M0 (QA26-01): a mashed R does not eat a second salt while the first bite still fills the bar
+	await _frames(70)
+	Save.set_salt(3)
+	player.health.hp = 70.0
+	player.eat_salt()
+	await _frames(12)
+	player.eat_salt()
+	await _frames(54)
+	_check(Save.salt() == 2 and absf(player.health.hp - player.health.max_hp) < 0.5, "M0 hp 70, R twice 0.2 s apart: salt 3 -> %d (2), hp %.1f 1.1 s later (100)" % [Save.salt(), player.health.hp])
+	await _frames(30)
+	Save.set_salt(3)
+	player.health.hp = 40.0
+	player.eat_salt()
+	await _frames(12)
+	player.eat_salt()
+	await _frames(120)
+	_check(Save.salt() == 1 and absf(player.health.hp - player.health.max_hp) < 0.5, "M0 hp 40, R twice 0.2 s apart: salt 3 -> %d (1), hp %.1f 2.2 s later (100)" % [Save.salt(), player.health.hp])
 	# HUD pips: under the bars' left end, clear of the bars, the minimap and the Obtained plates
 	var sp: Control = hud.salt_pips
 	Save.set_salt(2)

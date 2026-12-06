@@ -850,7 +850,7 @@ func _apply_hits() -> void:
 		hit_ids[owner3d.get_instance_id()] = true
 		var kb := (owner3d.global_position - origin)
 		kb.y = 0.0
-		kb = kb.normalized() * float(attack[5])
+		kb = kb.normalized() * float(attack[5]) * knock_scale
 		if h.take_hit(float(attack[0]), kb, self, 1):
 			landed = true
 			# art18 P1a: the spark sits on the enemy's near side at chest height, so it never hides the body
@@ -866,13 +866,19 @@ func _apply_hits() -> void:
 		if shot and _in_arc(shot.global_position, origin, fwd, reach + 0.3, half_arc):
 			shot.cut()
 	if landed:
-		shake = 0.18 if attack_kind == "light" else 0.35
+		shake = float(hit_shake["light"]) if attack_kind == "light" else float(hit_shake["strong"])
 		Fx.hit_stop(get_tree(), hit_stop_ms(attack_kind, combo_step, killed))
 
 ## art18 P1d: the hit-stop says how big the hit was: light 55 ms, combo finisher 80, heavy 100, +35 on a kill.
+## art27 M2.1: the feel numbers are static vars (defaults = the shipped take) so a look take, the feel rig and the game
+## read one table; Fx.apply_feel(take) sets a whole take by name.
+static var hit_stop_table := {"light": 55, "finisher": 80, "heavy": 100, "kill": 35}
+static var knock_scale := 1.0
+static var hit_shake := {"light": 0.18, "strong": 0.35}
+
 static func hit_stop_ms(kind: String, step: int, kill: bool) -> int:
-	var ms := 100 if kind == "heavy" else (80 if step >= LIGHT.size() else 55)
-	return ms + (35 if kill else 0)
+	var key := "heavy" if kind == "heavy" else ("finisher" if step >= LIGHT.size() else "light")
+	return int(hit_stop_table[key]) + (int(hit_stop_table["kill"]) if kill else 0)
 
 func _in_arc(p: Vector3, origin: Vector3, fwd: Vector3, reach: float, half_arc: float) -> bool:
 	var d := p - origin
@@ -1031,7 +1037,8 @@ void fragment() {
 func eat_salt() -> bool:
 	if health == null or health.is_dead() or state == State.DEAD or input_locked or is_instance_valid(talk_focus):
 		return false
-	if Save.salt() <= 0 or health.hp >= health.max_hp - 0.01:
+	# art27 M0 (QA26-01): the heal still in flight counts, so a mashed R does not waste a second salt
+	if Save.salt() <= 0 or health.hp + heal_left >= health.max_hp - 0.01:
 		get_tree().call_group("hud", "salt_refused")
 		return false
 	Save.set_salt(Save.salt() - 1)

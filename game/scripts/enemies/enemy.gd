@@ -241,8 +241,12 @@ func cancel_tell() -> void:
 ## the top-down camera): y squash, an XZ punch of at least FLINCH_XZ and a lean of FLINCH_LEAN rad away from the
 ## blade, all back to rest in FLINCH_TIME. Replaces the plain squash tween of _on_hit for enemies that call it.
 const FLINCH_XZ := 1.15
-const FLINCH_LEAN := 0.25
-const FLINCH_TIME := 0.12
+## art27 M2.1: lean (rad) and time (s) of the flinch are static vars, set per take by Fx.apply_feel (defaults = shipped).
+static var flinch_lean := 0.25
+static var flinch_time := 0.12
+## art27 M1: dev / test only. True = no attack of its own starts (a hare stays in WANDER, a smudge's pattern countdown
+## does not run); the hit reaction (knock, flinch, RECOVER and its countdown) stays live. Never set by the game.
+var ai_hold := false
 
 func flinch(kb: Vector3, squash: float) -> void:
 	if health.is_dead():
@@ -253,12 +257,12 @@ func flinch(kb: Vector3, squash: float) -> void:
 	var d := Vector3(kb.x, 0.0, kb.z)
 	d = d.normalized().rotated(Vector3.UP, -body_root.rotation.y) if d.length() > 0.001 else Vector3.ZERO
 	# Euler YXZ: x and z act in the yawed frame; top of the body moves along d (the push), i.e. away from the hit
-	var rx := FLINCH_LEAN * d.z
-	var rz := -FLINCH_LEAN * d.x
+	var rx := flinch_lean * d.z
+	var rz := -flinch_lean * d.x
 	# in 0.03 s, held 0.025 s (so the full pose is on at least one rendered frame at 60 fps), out 0.065 s
-	var t_in := FLINCH_TIME * 0.25
-	var t_hold := FLINCH_TIME * 0.2
-	var t_out := FLINCH_TIME - t_in - t_hold
+	var t_in := flinch_time * 0.25
+	var t_hold := flinch_time * 0.2
+	var t_out := flinch_time - t_in - t_hold
 	_punch = create_tween()
 	_punch.tween_property(body_root, "scale", Vector3(xz, 1.0 - squash, xz), t_in)
 	_punch.parallel().tween_property(body_root, "rotation:x", rx, t_in)

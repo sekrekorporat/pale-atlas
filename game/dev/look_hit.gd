@@ -96,6 +96,9 @@ func _ready() -> void:
 		out_dir = a
 	DirAccess.make_dir_recursive_absolute(out_dir)
 	var motion := OS.get_environment("LOOK_HIT")
+	if motion == "takes":
+		await _takes()
+		return
 	if motion != "":
 		await _motion(motion)
 		return
@@ -220,7 +223,7 @@ func _head_top_off() -> float:
 	return maxf((top - head_rest.y) * hs, 0.05) * sk.global_transform.basis.get_scale().y
 
 func _grab(nm: String, write: bool) -> void:
-	if not write:
+	if not write or DisplayServer.get_name() == "headless":
 		return
 	if DisplayServer.get_name() != "headless":
 		await RenderingServer.frame_post_draw
@@ -359,3 +362,130 @@ func _motion(mode: String) -> void:
 		await _turn_take(true)
 	print("LOOKHIT motion done")
 	get_tree().quit()
+
+
+# ---------------------------------------------------------------- art27 M2.3 (spec 27 MAIN): five takes of ONE combo
+# LOOK_HIT=takes LOOK_TAKES=T0,T1,T2  -> <out>/<take>_<nnn>.png every rendered frame (640x360, --fixed-fps 30) from
+# 5 frames before the first press to 20 frames after the heavy's contact, and one line per frame:
+#   LOOKTAKE <take> f <n> ms <ms since the last event> ts <time_scale> ev <light1|light2|finisher|heavy|kill|-> hare_m <m> lean <deg> sparks <n>
+# Per take: Fx.apply_feel(take), Teo on (0, 1, -26), one fresh hare 2.0 m ahead, hp 74 (10+12+20+32: the heavy kills it),
+# AI held in WANDER (Enemy.ai_hold), hit reaction live; lock on, settle 20 frames; light x3, each 0.15 s (wall) after
+# the contact before it (a player mashing), the heavy 0.6 s after the finisher's contact. The game's own play camera.
+#   LIBGL_ALWAYS_SOFTWARE=1 LOOK_HIT=takes LOOK_TAKES=T0,T1,T2 xvfb-run -a -s "-screen 0 640x360x24" godot --path game \
+#     --rendering-driver opengl3 --resolution 640x360 --fixed-fps 30 res://dev/look_hit.tscn -- <out>
+var _tk_ev := "-"
+var _tk_ev_frame := -1
+var _tk_contacts := 0
+
+func _tk_on_damaged(_amount: float, _source: Node) -> void:
+	var nm := "heavy"
+	if player.attack_kind == "light":
+		nm = "light%d" % player.combo_step if player.combo_step < Player.LIGHT.size() else "finisher"
+	if hare.health.is_dead():
+		nm = "kill"
+	_tk_ev = nm
+	_tk_ev_frame = Engine.get_process_frames()
+	_tk_contacts += 1
+
+func _tk_lean() -> float:
+	if not is_instance_valid(hare) or hare.body_root == null:
+		return 0.0
+	return rad_to_deg(hare.body_root.transform.basis.y.normalized().angle_to(Vector3.UP))
+
+func _takes() -> void:
+	Save.path = "user://look_hit_save.json"
+	Save.delete()
+	Save.data = Save._fresh()
+	main = load("res://scenes/main.tscn").instantiate()
+	main.get_node("Arena").autostart = false
+	main.get_node("Arena").process_mode = Node.PROCESS_MODE_DISABLED
+	add_child(main)
+	player = main.get_node("Player") as Player
+	await _wait(15)
+	var box := get_tree().get_first_node_in_group("dialogue_box") as DialogueBox
+	if box:
+		box.queue.clear()
+		box._next()
+	var list := OS.get_environment("LOOK_TAKES")
+	if list == "":
+		list = "T0,T1,T2,T3,T4"
+	for take in list.split(","):
+		await _one_take(take.strip_edges())
+	Fx.apply_feel("T0")
+	print("LOOKHIT takes done")
+	get_tree().quit()
+
+func _one_take(take: String) -> void:
+	seed(27)
+	Fx.apply_feel(take)
+	if is_instance_valid(player.lock_target):
+		player.toggle_lock()
+	player.global_position = Vector3(0, 1, -26)
+	player.velocity = Vector3.ZERO
+	player.body.rotation.y = PI # face -z
+	player.health.hp = player.health.max_hp
+	await _wait(20)
+	if not _spot_ok():
+		return
+	hare = ChalkHare.new()
+	hare.max_hp = 74.0
+	hare.ai_hold = true
+	main.add_child(hare)
+	var hp := player.global_position + player._facing() * 2.0
+	hare.global_position = Vector3(hp.x, SaltgrassSet.height(hp.x, hp.z) + 0.3, hp.z)
+	hare.velocity = Vector3.ZERO
+	hare.health.damaged.connect(_tk_on_damaged)
+	await _wait(10)
+	player.toggle_lock()
+	await _wait(20)
+	var start := Vector3(hare.global_position.x, 0, hare.global_position.z)
+	_tk_ev = "-"
+	_tk_ev_frame = -1
+	_tk_contacts = 0
+	var plan := ["light", "light", "light", "heavy"]
+	var next_press := 5 # frame index of the first press
+	var pressed := 0
+	var last_contact_f := -1
+	var heavy_contact_f := -1
+	var f := 0
+	var last_ev_ms := 0.0
+	var seen := 0
+	while f < 400:
+		await get_tree().process_frame
+		# a press on this frame (the scheduled frame index)
+		if pressed < plan.size() and f == next_press:
+			player.press(plan[pressed])
+			pressed += 1
+			next_press = -1
+		var ev := "-"
+		if _tk_contacts > seen:
+			seen = _tk_contacts
+			ev = _tk_ev
+			last_ev_ms = 0.0
+			last_contact_f = f
+			if pressed < plan.size():
+				# 0.15 s after a light contact (5 frames at 30 fps); 0.6 s after the finisher's (18 frames) for the heavy
+				next_press = f + (18 if pressed == 3 else 5)
+			else:
+				heavy_contact_f = f
+		var cur := Vector3(hare.global_position.x, 0, hare.global_position.z) if is_instance_valid(hare) else start
+		var moved := cur.distance_to(start)
+		print("LOOKTAKE %s f %d ms %.0f ts %.2f ev %s hare_m %.3f lean %.1f sparks %d" % [take, f, last_ev_ms, Engine.time_scale, ev, moved, _tk_lean(), Fx.live_sparks(get_tree())])
+		await _grab("%s_%03d" % [take, f], true)
+		last_ev_ms += 1000.0 / 30.0
+		f += 1
+		if heavy_contact_f >= 0 and f > heavy_contact_f + 20:
+			break
+		# a press scheduled after a contact that never came: give up after 2 s
+		if last_contact_f >= 0 and f - last_contact_f > 60 and heavy_contact_f < 0:
+			print("LOOKTAKE %s note no contact for 2 s after press %d: take ends" % [take, pressed])
+			break
+		if last_contact_f < 0 and f > 60:
+			print("LOOKTAKE %s note light 1 never landed: take ends" % take)
+			break
+	print("LOOKTAKE %s end frames %d contacts %d" % [take, f, _tk_contacts])
+	if is_instance_valid(player.lock_target):
+		player.toggle_lock()
+	if is_instance_valid(hare):
+		hare.queue_free()
+	await _wait(10)

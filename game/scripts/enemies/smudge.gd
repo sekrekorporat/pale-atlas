@@ -130,6 +130,8 @@ func _think(delta: float) -> void:
 				var a := spiral_angle + k * PI
 				_fire(Vector3(cos(a), 0, sin(a)), GlyphShot.DARK, 4.5)
 		return
+	if ai_hold: # art27 M1: dev/test hold, see Enemy.ai_hold
+		return
 	cooldown -= delta
 	_update_ring()
 	if cooldown > 0.0:
