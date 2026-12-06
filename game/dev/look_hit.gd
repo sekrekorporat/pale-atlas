@@ -95,6 +95,10 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		out_dir = a
 	DirAccess.make_dir_recursive_absolute(out_dir)
+	var motion := OS.get_environment("LOOK_HIT")
+	if motion != "":
+		await _motion(motion)
+		return
 	seed(18)
 	Save.path = "user://look_hit_save.json"
 	Save.delete()
@@ -169,4 +173,170 @@ func _ready() -> void:
 	await _snap("lh_chase_heavy2", [])
 	_freeze(false)
 	Fx.debug_hide = []
+	get_tree().quit()
+
+
+# ---------------------------------------------------------------- art25 P1 (spec 25 MAIN): the raise and the turn SEEN
+# LOOK_HIT=raise,turn  -> rs_00..rs_09.png (light 1, 2, then 10 frames at 30 fps from the third press) and
+#                         tp_00..tp_09.png (run +x for 1 s, flip to -x, 10 frames at 30 fps from the flip);
+#                         side-on camera 4.5 m from Teo, HUD off. Prints LOOKRAISE / LOOKTURN per frame.
+# LOOK_HIT=clip        -> the same moves for a movie take (run with --write-movie, 640x360): three light cuts with the
+#                         raise, then one run-and-turn; no PNGs. Physics 60 Hz, a frame = 2 physics steps at 30 fps.
+var side_cam: Camera3D
+var _top_off := 0.0
+var _side_mode := "raise"
+
+func _release_all() -> void:
+	for a in ["move_left", "move_right", "move_forward", "move_back"]:
+		Input.action_release(a)
+
+func _phys(n: int) -> void:
+	for i in n:
+		await get_tree().physics_frame
+
+func _hide_hud() -> void:
+	for n in get_tree().root.find_children("*", "CanvasLayer", true, false):
+		(n as CanvasLayer).visible = false
+
+## The camera stands 4.5 m off Teo's side, perpendicular to `along` (his facing for the raise, the run line for the turn).
+func _place_side(along: Vector3) -> void:
+	var p := player.global_position
+	var side := along.cross(Vector3.UP).normalized()
+	side_cam.global_position = p + side * 4.5 + Vector3(0, 1.15, 0)
+	side_cam.look_at(p + Vector3(0, 1.0, 0), Vector3.UP)
+	side_cam.make_current()
+
+func _head_top_off() -> float:
+	var sk: Skeleton3D = player.model.skeleton
+	var head_rest: Vector3 = sk.get_bone_global_rest(sk.find_bone("Head")).origin
+	var top := -1e9
+	for m in sk.find_children("*", "MeshInstance3D", true, false):
+		var mi := m as MeshInstance3D
+		var ab := mi.mesh.get_aabb() if mi.mesh else AABB()
+		top = maxf(top, (sk.global_transform.affine_inverse() * mi.global_transform * ab).end.y)
+	var hs: float = sk.get_bone_pose_scale(sk.find_bone("Head")).x
+	return maxf((top - head_rest.y) * hs, 0.05) * sk.global_transform.basis.get_scale().y
+
+func _grab(nm: String, write: bool) -> void:
+	if not write:
+		return
+	if DisplayServer.get_name() != "headless":
+		await RenderingServer.frame_post_draw
+	var im := get_viewport().get_texture().get_image()
+	if im:
+		im.save_png("%s/%s.png" % [out_dir, nm])
+
+func _raise_row(f: int, write: bool, pf: int) -> void:
+	var sk: Skeleton3D = player.model.skeleton
+	var tip: Vector3 = player.sword.global_transform * Vector3(0, 0, Wickblade.TIP)
+	var head: Vector3 = (sk.global_transform * sk.get_bone_global_pose(sk.find_bone("Head"))).origin + Vector3(0, _top_off, 0)
+	var ts := side_cam.unproject_position(tip)
+	var hs := side_cam.unproject_position(head)
+	var st := "%s/p%d/w%.2f" % [Player.State.keys()[player.state], player.phase, player.raise_weight()]
+	print("LOOKRAISE %d tip_y %.0f head_y %.0f state %s clip %s pf %d tip_m %+.3f" % [f, ts.y, hs.y, st, player.anim_name(), pf, tip.y - head.y])
+	await _grab("rs_%02d" % f, write)
+
+func _turn_row(f: int, write: bool, pf: int) -> void:
+	var yaw := rad_to_deg(player.body.rotation.y)
+	var off := rad_to_deg(absf(angle_difference(player.body.rotation.y, atan2(-1.0, 0.0))))
+	var sp := Vector2(player.velocity.x, player.velocity.z).length()
+	print("LOOKTURN %d yaw %.1f off_negx %.1f speed %.2f clip %s plant %.3f pf %d" % [f, yaw, off, sp, player.anim_name(), player.plant_t, pf])
+	await _grab("tp_%02d" % f, write)
+
+func _light_until_idle() -> void:
+	player.press("light")
+	var n := 0
+	await _phys(2)
+	while player.state == Player.State.ATTACK and n < 90:
+		await _phys(1)
+		n += 1
+
+## The three light cuts; with `strip` the 10 frames from the third press are logged (and saved when `write`).
+func _raise_take(write: bool) -> void:
+	_place_side(player._facing())
+	await _light_until_idle()
+	await _light_until_idle()
+	if player.combo_step != 2:
+		print("LOOKRAISE note combo_step %d before the third press: forced to 2" % player.combo_step)
+		player.combo_step = 2
+	player.combo_timer = 1.0
+	player.press("light")
+	# frame k (30 fps) = physics frame 1 + 2k after the press (the press is consumed on the next physics frame)
+	var pf := 0
+	for k in 10:
+		var need := 1 + 2 * k
+		while pf < need:
+			await get_tree().process_frame
+			pf += 1
+		await _raise_row(k, write, pf)
+	while player.state == Player.State.ATTACK and pf < 60:
+		await get_tree().process_frame
+		pf += 1
+
+func _turn_take(write: bool) -> void:
+	_release_all()
+	player.global_position = Vector3(30, 1, 30)
+	player.velocity = Vector3.ZERO
+	await _phys(3)
+	Input.action_press("move_right")
+	for i in 60:
+		await get_tree().process_frame
+		var p := player.global_position
+		side_cam.global_position = Vector3(p.x, p.y + 1.15, p.z + 4.5)
+		side_cam.look_at(p + Vector3(0, 1.0, 0), Vector3.UP)
+	var run := Vector3(player.velocity.x, 0, player.velocity.z)
+	print("LOOKTURN run dir %s speed %.2f" % [str(run.normalized()), run.length()])
+	_place_side(run.normalized() if run.length() > 0.1 else Vector3.RIGHT)
+	Input.action_release("move_right")
+	Input.action_press("move_left")
+	var pf := 0
+	for k in 10:
+		var need := 1 + 2 * k
+		while pf < need:
+			await get_tree().process_frame
+			pf += 1
+		await _turn_row(k, write, pf)
+	for i in 24:
+		await get_tree().process_frame
+	_release_all()
+
+func _motion(mode: String) -> void:
+	seed(25)
+	Save.path = "user://look_hit_save.json"
+	Save.delete()
+	Save.data = Save._fresh()
+	main = load("res://scenes/main.tscn").instantiate()
+	main.get_node("Arena").autostart = false
+	main.get_node("Arena").process_mode = Node.PROCESS_MODE_DISABLED
+	add_child(main)
+	player = main.get_node("Player") as Player
+	await _wait(15)
+	var box := get_tree().get_first_node_in_group("dialogue_box") as DialogueBox
+	if box:
+		box.queue.clear()
+		box._next()
+	player.global_position = Vector3(30, 1, 30)
+	await _wait(30)
+	_hide_hud()
+	side_cam = Camera3D.new()
+	side_cam.fov = 50.0
+	add_child(side_cam)
+	_top_off = _head_top_off()
+	print("LOOKRAISE head_top_off %.3f" % _top_off)
+	_place_side(player._facing())
+	await _wait(10)
+	if mode.contains("clip"):
+		await _raise_take(false)
+		await _wait(20)
+		await _turn_take(false)
+		await _wait(15)
+		get_tree().quit()
+		return
+	if mode.contains("raise"):
+		await _raise_take(true)
+	if mode.contains("turn"):
+		await _wait(20)
+		_hide_hud()
+		await _turn_take(true)
+	print("LOOKHIT motion done")
 	get_tree().quit()
