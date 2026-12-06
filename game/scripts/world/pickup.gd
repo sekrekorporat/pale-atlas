@@ -104,12 +104,15 @@ const SALT_GLINT_UP := 0.9    # m above the ground
 const SALT_RISE := 0.3        # m the cluster rises when taken
 const SALT_FADE := 0.25       # s
 const SALT_LIGHT := 1.2
-## The three crystals: [offset x, offset z, size x, size y, size z, yaw deg, roll deg] (every edge <= 0.12 m).
+## The three crystals: [offset x, offset z, size x, size y, size z, yaw deg, roll deg] (every edge <= 0.24 m).
+## art27a A2.3 (spec 27 ADDENDUM 2): x2.0 in offsets and sizes (was <= 0.12 m, ~0.19 m wide: 8 px from the play camera
+## at 7 m); the cluster is ~0.38 m wide now, the ink hull (same mesh) and the contact shadow scale with it.
 const SALT_CRYSTALS := [
-	[0.0, 0.0, 0.07, 0.12, 0.07, 20.0, 6.0],
-	[0.075, 0.035, 0.055, 0.085, 0.055, 55.0, -14.0],
-	[-0.05, 0.06, 0.05, 0.065, 0.05, -30.0, 18.0],
+	[0.0, 0.0, 0.14, 0.24, 0.14, 20.0, 6.0],
+	[0.15, 0.07, 0.11, 0.17, 0.11, 55.0, -14.0],
+	[-0.10, 0.12, 0.10, 0.13, 0.10, -30.0, 18.0],
 ]
+const SALT_GLINT_SIZE := 1.0  # m, the salt's star quad (art27a A2.3: was 0.6; the baton's glint keeps add_glint's 0.6)
 
 var kind := ""
 var age := 0.0
@@ -158,9 +161,9 @@ func _build_salt() -> void:
 	var sh := MeshInstance3D.new()
 	sh.name = "ContactShadow"
 	var pm := PlaneMesh.new()
-	pm.size = Vector2(0.34, 0.3)
+	pm.size = Vector2(0.68, 0.6) # art27a A2.3: x2 with the crystals (was 0.34 x 0.3 at (0.01, 0.006, 0.03))
 	sh.mesh = pm
-	sh.position = Vector3(0.01, 0.006, 0.03)
+	sh.position = Vector3(0.02, 0.006, 0.06)
 	var sm := shader_mat(SHADOW_SHADER)
 	sm.set_shader_parameter("ink", INK)
 	sm.set_shader_parameter("alpha", 0.7)
@@ -168,7 +171,7 @@ func _build_salt() -> void:
 	sh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(sh)
 	_mats.append(sm)
-	var g := add_glint(self, CREAM, SALT_GLINT_UP, 0.6, 3.0, 1.6, SALT_LIGHT)
+	var g := add_glint(self, CREAM, SALT_GLINT_UP, SALT_GLINT_SIZE, 3.0, 1.6, SALT_LIGHT)
 	_glint_mat = g["mat"]
 	_glint_light = g["light"]
 
