@@ -69,16 +69,17 @@ func _make_plan() -> void:
 		["pk_e1_wait", STONE_EYE, Vector3(20, 0.7, -16), 6, ""],
 		["pk_w1_12m", _w1_at(12.0), W1_AIM, 6, ""],
 		["pk_w1_6m", _w1_at(6.0), W1_AIM, 6, ""],
-		["pk_hud_minimap", STONE_EYE, W1_AIM, 8, "hud"],
 		["pk_perf_waystone", Vector3(1.5, 2.6, -1.5), Vector3(0, 1.6, -8), 6, ""],
 	]
 	if vi == 0:
 		plan += [
-			["pk_perf_waystone_lodoff", Vector3(1.5, 2.6, -1.5), Vector3(0, 1.6, -8), 5, "lodoff"],
-			["pk_perf_waystone_lod18", Vector3(1.5, 2.6, -1.5), Vector3(0, 1.6, -8), 5, "lod18"],
+			["pk_perf_waystone_lodoff", Vector3(1.5, 2.6, -1.5), Vector3(0, 1.6, -8), 6, "lodoff"],
+			["pk_perf_waystone_lod30", Vector3(1.5, 2.6, -1.5), Vector3(0, 1.6, -8), 6, "lod30"],
 			["pk_perf_waystone_nopacks", Vector3(1.5, 2.6, -1.5), Vector3(0, 1.6, -8), 5, "nopacks"],
 			["pk_perf_waystone_nohud", Vector3(1.5, 2.6, -1.5), Vector3(0, 1.6, -8), 5, "nohud"],
 		]
+	# the forced minimap last: its fade-out drew into the next perf frame (09:44 render: 358 calls, rings alpha 0.20)
+	plan += [["pk_hud_minimap", STONE_EYE, W1_AIM, 8, "hud"]]
 	if vi == variants.size() - 1:
 		plan += [
 			["pk_s1_wake", Vector3(1.0, 2.6, 11.5), Vector3(-9, 0.8, 18), WAKE_FRAMES + 1, "wake"],
@@ -97,19 +98,21 @@ func _apply_variant() -> void:
 			(e as ChalkHare).sentinel = sent
 	_say("LOOKPACKS variant lift %.2f sentinel %s far_lod_m %.0f" % [lift, str(sent), Enemy.far_lod_m])
 
+var _lod0: float = Enemy.far_lod_m # the shipped threshold, restored after a perf config
+
 func _cfg(cfg: String, on: bool) -> void:
 	match cfg:
 		"lodoff":
-			Enemy.far_lod_m = -1.0 if on else 30.0
-		"lod18":
-			Enemy.far_lod_m = 18.0 if on else 30.0
+			Enemy.far_lod_m = -1.0 if on else _lod0
+		"lod30":
+			Enemy.far_lod_m = 30.0 if on else _lod0 # round 24's first threshold, for the before / after
 		"nopacks":
 			for e in _members():
 				(e as Node3D).visible = not on
 		"nohud":
 			if hud:
 				(hud as CanvasLayer).visible = not on
-	if cfg in ["lodoff", "lod18"]:
+	if cfg in ["lodoff", "lod30"]:
 		for e in _members():
 			(e as Enemy).set("_lod_tick", 0) # re-check on the next physics frame
 

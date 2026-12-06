@@ -298,8 +298,10 @@ func set_dissolve(v: float) -> void:
 ## mesh parts, every part drawn with its chalk pass + ink outline pass + shadow passes). One farther than far_lod_m
 ## from the camera draws as ONE merged body (a snapshot of its idle pose, chalk + outline from the first part's
 ## material, so tell / flash / dissolve / lift still act on it); the parts come back when it is nearer or wakes.
-## The idle sway it loses is under a pixel past 30 m (an ear tip moves 4 cm). < 0 = off (a look render's "before").
-static var far_lod_m := 30.0
+## The idle sway it loses is about 2 px at 18 m (an ear tip moves 4 cm). < 0 = off (a look render's "before").
+## 18 m, not 30 (art24 P0.4, look_packs render 09:44): from the waystone the packs sit 21-24 m away, so 30 m merged
+## only S2 (3 of 12); waystone view draw calls: LOD off 330, LOD 18 m 287 (12 of 12 merged), packs hidden 282.
+static var far_lod_m := 18.0
 var _lod: MeshInstance3D
 var _lod_parts: Array = []
 var _lod_tick := 0
