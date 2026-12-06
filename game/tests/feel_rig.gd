@@ -1,9 +1,10 @@
-## check-frames: 9000
+## check-frames: 20000
 ## art27 M1: the feel rig, part A — every attack x every enemy, measured through the player's own entry
 ## (`Player.press()`), on the real main scene (arena off), Teo on the fighting ground at (0, 1, -26).
 ## One fresh enemy per cell, its AI held (`Enemy.ai_hold` / the Cantor's `hold`) but its hit reaction live, hp 999,
 ## 1.6 m ahead (ember: 6 m). Prints `RIG hit ...` (15), `RIG chain ...` (3), `RIG kill ...` (1) and `RIG FINDING ...`
-## lines; PASSes when the matrix ran completely (the numbers are reported, not asserted, this round).
+## lines, then part B (M3): `RIG move / dodge / window` for the hare's lunge, the Smudge's fan, the Cantor's fan and
+## dive against a sideways roll k = 18..0 frames before the hit; PASSes when the matrix ran completely (the numbers are reported, not asserted, this round).
 ## `PA_FEEL_TAKE=T4` (env) measures a look take instead of the shipped defaults.
 extends Node
 
@@ -11,6 +12,8 @@ const ATTACKS := ["light1", "light2", "finisher", "heavy", "ember"]
 const ENEMIES := ["hare", "smudge", "cantor"]
 const TABLE := {"light1": 10.0, "light2": 12.0, "finisher": 20.0, "heavy": 32.0, "ember": 8.0}
 const SPOT := Vector3(0, 1, -26)
+const MOVES := [["hare", "lunge"], ["smudge", "fan"], ["cantor", "fan"], ["cantor", "dive"]]
+const ROLL_K := [18, 15, 12, 9, 6, 3, 0]
 
 var main: Node
 var player: Player
@@ -19,6 +22,10 @@ var hits := 0
 var chains := 0
 var kills := 0
 var findings := 0
+var moves := 0
+var _hurt := 0
+var _hurt_in_iframes := 0
+var _iframes_at_hit := -1.0
 var _dmg := 0.0
 var _events := 0
 
@@ -41,6 +48,7 @@ func _ready() -> void:
 	main.get_node("Arena").process_mode = Node.PROCESS_MODE_DISABLED
 	add_child(main)
 	player = main.get_node("Player") as Player
+	player.health.damaged.connect(_on_teo_damaged)
 	await _wait(2)
 	for e in ENEMIES:
 		for a in ATTACKS:
@@ -48,9 +56,13 @@ func _ready() -> void:
 	for e in ENEMIES:
 		await _chain(e)
 	await _kill()
+	# part B (M3): every enemy move against a sideways roll (cut this round: the Smudge's ring + spiral, the Cantor's
+	# bell ring + spiral — spec 27 M3's inner cut list)
+	for mv in MOVES:
+		await _move(mv[0], mv[1])
 	Engine.time_scale = 1.0
-	var ok := hits == 15 and chains == 3 and kills == 1
-	print("RIG done hits %d chains %d kills %d findings %d" % [hits, chains, kills, findings])
+	var ok := hits == 15 and chains == 3 and kills == 1 and moves == MOVES.size()
+	print("RIG done hits %d chains %d kills %d moves %d findings %d" % [hits, chains, kills, moves, findings])
 	print("PASS" if ok else "FAIL feel rig incomplete")
 	get_tree().quit(0 if ok else 1)
 
@@ -280,3 +292,134 @@ func _kill() -> void:
 	kills += 1
 	print("RIG kill hare light1 stop_ms %d dissolve_s %s" % [roundi(stop_f * 16.7), ("%.2f" % ((gone_f - kill_f) / 60.0)) if gone_f >= 0 else "-"])
 	enemy = null
+
+# ---------------------------------------------------------------- part B (M3): enemy moves vs a roll
+func _on_teo_damaged(_amount: float, _source: Node) -> void:
+	_hurt += 1
+	if _iframes_at_hit < 0.0:
+		_iframes_at_hit = player.iframes
+	if player.iframes > 0.0:
+		_hurt_in_iframes += 1
+
+## One run of a move: k < 0 = Teo stands; else he rolls sideways k frames before `reach_ref`.
+func _move_run(kind: String, mv: String, k: int, reach_ref: int) -> Dictionary:
+	await _reset()
+	var e: Enemy
+	match kind:
+		"hare":
+			e = ChalkHare.new()
+		"smudge":
+			e = Smudge.new()
+		_:
+			var m := ChoirMoth.new()
+			m.center = Vector3(SPOT.x, SaltgrassSet.height(SPOT.x, SPOT.z), SPOT.z)
+			m.dive_cd = 99.0
+			m.beat = 9.0
+			e = m
+	e.max_hp = 999.0
+	e.ai_hold = true
+	main.add_child(e)
+	var dist := 2.4 if kind == "hare" else (5.0 if kind == "smudge" else 7.0)
+	var p := player.global_position + player._facing() * dist
+	var y := SaltgrassSet.height(p.x, p.z)
+	e.global_position = Vector3(p.x, y + (3.2 if kind == "cantor" else 0.3), p.z)
+	enemy = e
+	if kind == "smudge":
+		(e as Smudge).cooldown = 99.0
+	await _wait(15)
+	player.toggle_lock()
+	await _wait(10)
+	player.iframes = 0.0
+	player.health.hp = player.health.max_hp
+	_hurt = 0
+	_hurt_in_iframes = 0
+	_iframes_at_hit = -1.0
+	var shots0 := get_tree().get_nodes_in_group("glyph_shots").size()
+	var perfect0: int = player.perfect_dodges
+	# the move starts on frame 0
+	e.ai_hold = false
+	match mv:
+		"lunge":
+			(e as ChalkHare).state = ChalkHare.CHASE
+		"fan":
+			if e is Smudge:
+				(e as Smudge).pattern = 0
+				(e as Smudge).cooldown = 0.8
+			else:
+				(e as ChoirMoth).beat = ChoirMoth.FAN_TELL + 0.3
+		"dive":
+			(e as ChoirMoth)._start_dive()
+	var r := {"tell": -1, "fire": -1, "reach": -1, "events": 0, "hurt": 0, "perfect": 0, "ifl": -1.0, "through": 0, "side": 0.0}
+	var roll_f := reach_ref - k if k >= 0 else -1
+	var to_e := Vector3.FORWARD
+	for f in range(1, 151):
+		if f == roll_f:
+			to_e = e.global_position - player.global_position
+			to_e.y = 0.0
+			Input.action_press("move_left")
+			player.press("dodge")
+		await _frame()
+		if f == roll_f + 2:
+			Input.action_release("move_left")
+			r["side"] = absf(player.dodge_dir.dot(to_e.normalized()))
+		if not is_instance_valid(e):
+			break
+		var told := e.tell_amount() >= 0.5
+		if e is ChalkHare:
+			told = told or (e as ChalkHare).lane.visible
+		elif e is Smudge:
+			told = told or (e as Smudge).warn_ring.visible
+		if r["tell"] < 0 and told:
+			r["tell"] = f
+		if r["fire"] < 0:
+			if e is ChalkHare and (e as ChalkHare).state == ChalkHare.LUNGE:
+				r["fire"] = f
+			elif mv == "dive" and (e as ChoirMoth).dive <= 0.9:
+				r["fire"] = f
+			elif mv == "fan" and get_tree().get_nodes_in_group("glyph_shots").size() > shots0:
+				r["fire"] = f
+		if r["reach"] < 0 and _hurt > 0:
+			r["reach"] = f
+		if r["fire"] >= 0 and f > r["fire"] + 90:
+			break
+		if mv == "fan" and r["fire"] >= 0:
+			e.ai_hold = true # one fan only
+	Input.action_release("move_left")
+	r["events"] = _hurt
+	r["hurt"] = 1 if _hurt > 0 else 0
+	r["perfect"] = 1 if player.perfect_dodges > perfect0 else 0
+	r["through"] = _hurt_in_iframes
+	r["ifl"] = _iframes_at_hit
+	return r
+
+func _move(kind: String, mv: String) -> void:
+	var st := await _move_run(kind, mv, -1, -1)
+	var fstr := func(x): return str(x) if x >= 0 else "-"
+	print("RIG move %s %s tell_f %s fire_f %s reach_f %s dmg %s events %d" % [kind, mv, fstr.call(st["tell"]), fstr.call(st["fire"]), fstr.call(st["reach"]), "%.0f" % (player.health.max_hp - player.health.hp), st["events"]])
+	if st["tell"] < 0 or (st["fire"] >= 0 and st["tell"] >= st["fire"]):
+		_finding("%s %s: no tell before fire_f (tell_f %s, fire_f %s)" % [kind, mv, fstr.call(st["tell"]), fstr.call(st["fire"])])
+	if mv in ["lunge", "dive"] and st["events"] > 1:
+		_finding("%s %s: %d damage events from one single-hit move" % [kind, mv, st["events"]])
+	var safe: Array[int] = []
+	var through := 0
+	if st["reach"] < 0:
+		_finding("%s %s: never reached a standing Teo (no roll runs)" % [kind, mv])
+		moves += 1
+		return
+	for k in ROLL_K:
+		var r := await _move_run(kind, mv, k, st["reach"])
+		print("RIG dodge %s %s k %d hurt %d perfect %d iframes_left %s side_dot %.2f" % [kind, mv, k, r["hurt"], r["perfect"], ("%.2f" % r["ifl"]) if r["hurt"] == 1 else "-", r["side"]])
+		through += r["through"]
+		if r["hurt"] == 0:
+			safe.append(k)
+		if r["side"] > 0.5:
+			_finding("%s %s k %d: the roll was not sideways (|dodge_dir . to_enemy| %.2f)" % [kind, mv, k, r["side"]])
+	var width := 0
+	if safe.size() > 0:
+		width = roundi((safe.max() - safe.min() + 3) * 16.7)
+	print("RIG window %s %s first_k %s last_k %s width_ms %d through_iframes %d" % [kind, mv, str(safe.max()) if safe.size() else "-", str(safe.min()) if safe.size() else "-", width, through])
+	if through > 0:
+		_finding("%s %s: %d damage events through the roll's i-frames" % [kind, mv, through])
+	if width < 100:
+		_finding("%s %s: roll window %d ms (< 6 physics frames)" % [kind, mv, width])
+	moves += 1
