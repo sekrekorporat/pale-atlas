@@ -36,6 +36,9 @@ const PACKS := [
 	{"id": "s2", "c": Vector2(0, 42), "hares": 3, "smudges": 0, "face": Vector2(0, 30), "lane": true},
 ]
 
+## art24 P0.3: member 0 of every pack sits up as a look-out (ChalkHare.sentinel). See look_packs / pack_seen.py.
+static var SENTINEL := false
+
 var player: Node3D
 var _age := 0.0
 ## id -> {"members": Array[Enemy], "woken": bool, "spawned": bool}
@@ -137,6 +140,8 @@ func _spawn(id: String, delay: float) -> void:
 		var sp: Vector2 = pk["spots"][k]
 		var e: Enemy = Smudge.new() if pk["kinds"][k] == "smudge" else ChalkHare.new()
 		e.dormant = true
+		if k == 0 and e is ChalkHare:
+			(e as ChalkHare).sentinel = SENTINEL
 		e.name = "Pack_%s_%d" % [id, k]
 		host.add_child(e)
 		e.global_position = Vector3(sp.x, SaltgrassSet.height(sp.x, sp.y) + 0.3, sp.y)

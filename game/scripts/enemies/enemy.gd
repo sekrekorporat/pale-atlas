@@ -182,7 +182,10 @@ func _physics_process(delta: float) -> void:
 		velocity.z = 0.0
 		_idle(delta)
 		move_and_slide()
+		_update_far_lod()
 		return
+	if _lod != null and _lod.visible:
+		set_far_lod(false)
 	if stagger > 0.0:
 		stagger -= delta
 		velocity.x = knock.x
@@ -201,6 +204,7 @@ func wake() -> bool:
 	if not dormant or health == null or health.is_dead():
 		return false
 	dormant = false
+	set_far_lod(false) # art24 P0.4: every part back the moment it wakes
 	_set_lift(1.0)
 	if is_in_group("pale_waiting"):
 		remove_from_group("pale_waiting")
@@ -285,3 +289,105 @@ func set_dissolve(v: float) -> void:
 	dissolve = v
 	for m in _mats:
 		m.set_shader_parameter("dissolve", v)
+	# art24 P0.4: a fully dissolved WAITING Pale (a pack drawn in) is not drawn at all (it cost its draw calls while
+	# invisible); the death dissolve of a fighting Pale keeps its own path (it is freed at the end).
+	if dormant and body_root:
+		body_root.visible = v < 0.999
+
+## art24 P0.4 (spec 24 MAIN P0.4): the WAITING Pale cost about 100-127 draw calls on the waystone view (each is 8-13
+## mesh parts, every part drawn with its chalk pass + ink outline pass + shadow passes). One farther than far_lod_m
+## from the camera draws as ONE merged body (a snapshot of its idle pose, chalk + outline from the first part's
+## material, so tell / flash / dissolve / lift still act on it); the parts come back when it is nearer or wakes.
+## The idle sway it loses is under a pixel past 30 m (an ear tip moves 4 cm). < 0 = off (a look render's "before").
+static var far_lod_m := 30.0
+var _lod: MeshInstance3D
+var _lod_parts: Array = []
+var _lod_tick := 0
+
+func _update_far_lod() -> void:
+	_lod_tick += 1
+	if _lod_tick % 6 != 1:
+		return
+	var want := false
+	if far_lod_m >= 0.0 and not health.is_dead() and is_inside_tree():
+		var cam := get_viewport().get_camera_3d()
+		if cam:
+			want = cam.global_position.distance_to(global_position) > far_lod_m
+	set_far_lod(want)
+
+func far_lod_on() -> bool:
+	return _lod != null and _lod.visible
+
+func set_far_lod(on: bool) -> void:
+	if on == far_lod_on():
+		return
+	if on:
+		_lod = _build_lod()
+		if _lod == null:
+			return
+		for mi in _lod_parts:
+			(mi as MeshInstance3D).visible = false
+	else:
+		for mi in _lod_parts:
+			if is_instance_valid(mi):
+				(mi as MeshInstance3D).visible = true
+		_lod_parts.clear()
+		if _lod:
+			_lod.queue_free()
+			_lod = null
+
+## Every visible part's mesh in body_root space, as one surface (vertex, normal, uv, colour: PaleMesh's arrays).
+func _build_lod() -> MeshInstance3D:
+	var inv := body_root.global_transform.affine_inverse()
+	var V := PackedVector3Array()
+	var N := PackedVector3Array()
+	var UV := PackedVector2Array()
+	var C := PackedColorArray()
+	var I := PackedInt32Array()
+	var mat: Material = null
+	_lod_parts.clear()
+	for node in body_root.find_children("*", "MeshInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		if mi.mesh == null or not mi.is_visible_in_tree() or mi.name == "FarLOD":
+			continue
+		if mat == null:
+			mat = mi.material_override
+		var xf := inv * mi.global_transform
+		for si in mi.mesh.get_surface_count():
+			var a := mi.mesh.surface_get_arrays(si)
+			var vv: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+			var base := V.size()
+			var nn = a[Mesh.ARRAY_NORMAL]
+			var uu = a[Mesh.ARRAY_TEX_UV]
+			var cc = a[Mesh.ARRAY_COLOR]
+			for k in vv.size():
+				V.append(xf * vv[k])
+				N.append((xf.basis * (nn[k] as Vector3)).normalized() if nn != null else Vector3.UP)
+				UV.append(uu[k] if uu != null else Vector2.ZERO)
+				C.append(cc[k] if cc != null else Color.WHITE)
+			var ii = a[Mesh.ARRAY_INDEX]
+			if ii != null:
+				for k in (ii as PackedInt32Array).size():
+					I.append(base + ii[k])
+			else:
+				for k in vv.size():
+					I.append(base + k)
+		_lod_parts.append(mi)
+	if V.is_empty() or mat == null:
+		_lod_parts.clear()
+		return null
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = V
+	arr[Mesh.ARRAY_NORMAL] = N
+	arr[Mesh.ARRAY_TEX_UV] = UV
+	arr[Mesh.ARRAY_COLOR] = C
+	arr[Mesh.ARRAY_INDEX] = I
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	var lod := MeshInstance3D.new()
+	lod.name = "FarLOD"
+	lod.mesh = m
+	lod.material_override = mat
+	body_root.add_child(lod)
+	return lod

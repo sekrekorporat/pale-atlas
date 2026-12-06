@@ -33,6 +33,10 @@ var hindleg: MeshInstance3D
 var scribble: MeshInstance3D
 var _gait := 0.0
 const TORSO_Y := 0.46
+## art24 P0.3 (spec 24 MAIN P0.3): a waiting pack's look-out: member 0 sits up on its haunches, ears up, so the
+## pack reads above the knee-high saltgrass at 20+ m (Replicant's Shades stand upright in the plains grass). Idle
+## sway stays; the fight pose on wake is unchanged. Set by FieldPacks (FieldPacks.SENTINEL).
+var sentinel := false
 
 func _build_body() -> Shape3D:
 	var mat := chalk()
@@ -246,6 +250,13 @@ func _process(delta: float) -> void:
 	var ex := -0.25 - 0.5 * k + cos(_gait - 0.9) * 0.22 * k + sin(_gait * 0.47) * 0.08 * (1.0 - k)
 	var fx := hop * 0.75 * k
 	var bx := -sin(_gait + 0.7) * 0.85 * k
+	if dormant and sentinel:
+		ty = TORSO_Y + 0.12
+		tx = -0.9
+		hx = 0.72 + sin(_gait * 0.31) * 0.05
+		ex = 0.18 + sin(_gait * 0.47) * 0.08
+		fx = 0.0
+		bx = 0.35
 	match state:
 		WINDUP:
 			ty = TORSO_Y - 0.1

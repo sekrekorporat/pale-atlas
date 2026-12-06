@@ -44,6 +44,19 @@ func _members(id := "") -> Array:
 				out.append(e)
 	return out
 
+func _posed_top(e: Enemy) -> float:
+	var top := -99.0
+	for m in e.body_root.find_children("*", "VisualInstance3D", true, false):
+		var vi := m as VisualInstance3D
+		if not vi.is_visible_in_tree():
+			continue
+		var b := vi.global_transform * vi.get_aabb()
+		if b.size.length() > 6.0:
+			continue
+		top = maxf(top, b.end.y)
+	var p := e.global_position
+	return top - SaltgrassSet.height(p.x, p.z)
+
 func _put(x: float, z: float) -> void:
 	player.global_position = Vector3(x, 1.0, z)
 	player.velocity = Vector3.ZERO
@@ -189,6 +202,7 @@ func _ready() -> void:
 	# (g) art23 P1.1: the run home from the Belfry arrival (a scene arrival: the calm starts again)
 	main.queue_free()
 	await _frames(2)
+	FieldPacks.SENTINEL = true # art24 P0.3: measure the look-out pose too (pose only; the run home is unchanged)
 	await _load()
 	await _frames(2)
 	# art24 P0.1 (QA23-01): counted dissolve, not live members only (that is how the draw-in on every load passed two rounds)
@@ -197,6 +211,21 @@ func _ready() -> void:
 		dmax = maxf(dmax, float((e as Enemy).dissolve))
 	_check(_members().size() == total and dmax <= 0.02, "(g) a load with downs_cleared stands every member at once: %d of %d at frame 5, max dissolve %.2f (<= 0.02)" % [_members().size(), total, dmax])
 	await _frames(8)
+	# (h) art24 P0.3: how tall each waiting Pale stands above its own ground (posed body: every visible mesh part)
+	var low := 99.0
+	var sent := 99.0
+	var tops := []
+	for e in _members():
+		var top := _posed_top(e as Enemy)
+		tops.append("%s%s %.2f" % [e.name, "*" if (e is ChalkHare and (e as ChalkHare).sentinel) else "", top])
+		if e is ChalkHare and (e as ChalkHare).sentinel:
+			sent = minf(sent, top)
+		elif e is ChalkHare:
+			low = minf(low, top)
+	print("PACKTOPS ", ", ".join(tops))
+	_check(sent >= 1.15, "(h) every pack's look-out (member 0) tops >= 1.15 m above the ground (lowest %.2f)" % sent)
+	_check(low >= 0.75, "(h) every other waiting hare tops >= 0.75 m (lowest %.2f)" % low)
+	FieldPacks.SENTINEL = false
 	_check(_members().size() == total, "(g) arrival with the arena done: %d of %d members stand at once" % [_members().size(), total])
 	var fp2: FieldPacks = pro.field_packs
 	var ar2: Arena = pro.arena
