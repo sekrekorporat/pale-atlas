@@ -106,7 +106,9 @@ func _ready() -> void:
 
 ## art23 P1.6: the packs belong to the Downs after the arena (Mirela's wave_3 line announces them).
 static func arena_done() -> bool:
-	return bool(Save.flag("saltgrass_lit")) and bool(Save.flag("downs_cleared"))
+	# art24 P2.1 (QA23-03): a player who walked past the arena to the Belfry (flag belfry_reached, set on arrival there)
+	# gets the packs too, and the arena does not start behind him on the walk home (prologue.gd)
+	return bool(Save.flag("saltgrass_lit")) and (bool(Save.flag("downs_cleared")) or bool(Save.flag("belfry_reached")))
 
 var arena: Arena
 

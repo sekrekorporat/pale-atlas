@@ -84,6 +84,12 @@ func _process(_delta: float) -> void:
 		if p == null or p.global_position.distance_to(global_position) < wake_distance:
 			_next_wave_later(4.0)
 
+## art24 P2.2 (QA23-04): a reload after wave `w` was cleared (Save "arena_wave"): no wave is up, the next one is w + 1
+## and wakes like any next wave (Teo within wake_distance, after 4 s); wave_cleared is not sent again for w.
+func resume_at(w: int) -> void:
+	wave = w
+	_cleared = w
+
 func _next_wave_later(t: float) -> void:
 	_pending = true
 	await get_tree().create_timer(t).timeout

@@ -258,5 +258,17 @@ func _ready() -> void:
 		_check(gap >= 20.0, "(g) %.1f m of road between the first two wake points (>= 20)" % gap)
 	_check(not calm_wake, "(g) nothing wakes in the arrival calm (%.0f s)" % FieldPacks.ARRIVAL_CALM)
 	_check(ar2.wave == 0 and ar2.alive_count() == 0, "(g) passing the arena after its third wave starts no wave (wave %d)" % ar2.wave)
+	# (i) art24 P2.1 (QA23-03): the arena skipped, the Belfry reached: the packs stand at once on the next arrival
+	main.queue_free()
+	await _frames(2)
+	Save.set_flag("downs_cleared", false)
+	Save.set_flag("belfry_reached")
+	await _load()
+	await _frames(2)
+	var d3 := 0.0
+	for e in _members():
+		d3 = maxf(d3, float((e as Enemy).dissolve))
+	_check(FieldPacks.arena_done() and _members().size() == total and d3 <= 0.02 and not pro.arena.autostart, "(i) belfry_reached without downs_cleared: arena_done %s, %d of %d members stand (max dissolve %.2f), arena autostart %s" % [FieldPacks.arena_done(), _members().size(), total, d3, pro.arena.autostart])
+	Save.set_flag("belfry_reached", false)
 	print("PASS" if fails.is_empty() else "FAIL (%d): %s" % [fails.size(), ", ".join(fails)])
 	get_tree().quit(0 if fails.is_empty() else 1)

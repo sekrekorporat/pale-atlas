@@ -45,7 +45,7 @@ func _ready() -> void:
 	if player:
 		player.died.connect(func(): beat("first_fall"))
 	if arena:
-		arena.wave_cleared.connect(func(w: int): beat("wave_%d" % w))
+		arena.wave_cleared.connect(_on_wave_cleared)
 	SaltgrassSet.build(get_parent() as Node3D) # World B set: terrain, walls, ruin, grass, sky (before the wash-out copies the sky)
 	field_packs = FieldPacks.new() # art22 P1: after the set (its spots read SaltgrassSet), before the kindle check below
 	get_parent().add_child(field_packs)
@@ -60,11 +60,19 @@ func _ready() -> void:
 		# Loaded game: the stone is already lit, colour is back, no kindling dialogue again.
 		done["waystone"] = true
 		_kindle_waystone(true)
-	if arena and Save.flag("downs_cleared"):
+	if arena and (Save.flag("downs_cleared") or Save.flag("belfry_reached")):
 		# art23 P1.6: the arena's three waves are done; the field packs (FieldPacks) are the Downs' fights now
+		# art24 P2.1 (QA23-03): or Teo has been to the Belfry already (he skipped the arena): no wave 1 on the walk home
 		arena.autostart = false
 		done["wave_1"] = true
 		done["wave_3"] = true
+	elif arena and int(Save.flag("arena_wave", 0)) > 0:
+		# art24 P2.2 (QA23-04): the arena wave survives a scene change: back after wave 2, the next wave is 3 (it wakes
+		# as before when Teo comes near), and Mirela's lines for the waves already done do not play again
+		var w0 := int(Save.flag("arena_wave", 0))
+		arena.resume_at(w0)
+		for k in range(1, w0 + 1):
+			done["wave_%d" % k] = true
 	if Arena._qa_flag("waystone") and player:
 		# QA shortcut: ?qa=waystone starts next to the waystone so the first dialogue plays at once.
 		var w := get_tree().get_first_node_in_group("waystones") as Node3D
@@ -251,6 +259,11 @@ func _place_mirela() -> void:
 		coat.position.y = 0.85
 		m.add_child(coat)
 	m.add_child(NameTag.make("Mirela", 2.0, Color(0.2, 0.16, 0.12)))
+
+func _on_wave_cleared(w: int) -> void:
+	if w > int(Save.flag("arena_wave", 0)):
+		Save.set_flag("arena_wave", w) # art24 P2.2: kept beside downs_cleared
+	beat("wave_%d" % w)
 
 func beat(id: String) -> void:
 	if done.has(id) or not LINES.has(id):

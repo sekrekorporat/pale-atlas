@@ -112,6 +112,7 @@ func _ready() -> void:
 	if player:
 		player.global_position = ENTRANCE
 		player.spawn_point = ENTRANCE
+	Save.set_flag("belfry_reached") # art24 P2.1 (QA23-03): the Downs' arena is behind him (FieldPacks.arena_done)
 	if Save.flag("belfry_water_low"):
 		_drain(true)
 	if Save.flag("belfry_moth_down"):
