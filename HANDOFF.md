@@ -1,5 +1,28 @@
 # PALE ATLAS — handoff (newest session on top)
 
+## Session art25 — ART loop iteration 25 (MAIN BUILDER, Opus, 6 Dec 11:47–~13:25; side 25a, no side b)
+Brief: `/work/pale-atlas-ops/loop/iter_25/spec.md` (LEAD 24). Report: `iter_25/dev.md` ("Calls I made", numbers,
+what is still landing). Theme "something to carry out of the Belfry + the strips that prove Teo's raise".
+- **Cantor's baton** (story/belfry.gd): at `_end_beat` + `BATON_AFTER` 0.6 s a code-built rod (`_baton_rod_parts`: wood +
+  bone cap, ink hull `BATON_INK_SHADER`, contact shadow) + a 4-point cream glint (`GLINT_SHADER`, billboard, gain 3.0,
+  pulse 1.6 s) + an OmniLight lies on the shaft lane at `baton_spot()` (nearest flat in `BATON_FLATS` ≥ 2 m from Teo and
+  his drop; saved as `baton_x`, default 2.0). One F (`nearest_use()` "baton"; `_input` takes it even while a strip line
+  plays) → flag `cantor_baton`, `hud.obtained("the Cantor's baton")`, Teo's line, rise/turn/fade gone at 1.45 s,
+  input locked 0.25 s. Card third line "Carried out: the Cantor's baton." with the flag; the +12 s hint skips Teo on
+  the east step (`on_east_step()`). A load without the flag puts the rod back at the saved x. tests/baton_test (new).
+- **HUD** (hud.gd): `obtained(text)` = small plate right-aligned with the minimap, 158 px above the bottom, max 2 rows,
+  hidden with the minimap (dialogue box / map / menu / boss intro); `obtained_rects()` for tests (hud_test P0.3).
+- **Sound proof** (qa/demo_driver.gd): `tell <enemy> f<N> <t>` lines + `<take>.tells.json` next to `--write-movie`
+  (tell_frame at 30 fps); `packs2` runs 13 s past the last kill. Master bus AudioEffectHardLimiter ceiling −1.0
+  (`default_bus_layout.tres`, bus_layout_test).
+- **Teo** (player.gd): `PLANT_CLIP_FLOOR` 0.2 / `PLANT_CLIP_GAP` 0.1 = after a plant the clip stays ≥ Walk with the
+  stick held, at most one switch per 0.1 s (turn_test f1/f2). field_packs_test measures the shipped pose (h2 = sentinel).
+- **Look scripts**: dev/look_hit.gd `LOOK_HIT=raise,turn,clip` (strips: `LOOKRAISE`/`LOOKTURN` lines); dev/look_wayout.gd
+  rw_wait / rw_got (`LOOKREWARD item x y`) and `LOOK_WAYOUT=card` (card frame only, 3D off). Ruler
+  `iter_25/visual/reward_seen.py wait|got`.
+- Open: doorway box luma 0.734 (< 0.80, the box takes the recess), P0.6 shaft bottom, P1.2 raise clip, P3.2 band vs
+  minimap, P3.4 QA22-04 fade; turn strip / wo_card / field take land in iter_25/shots + clips if the queue allowed.
+
 ## Session art24 — ART loop iteration 24 (MAIN BUILDER, Opus, 6 Dec 08:28–~10:10; side 24a, no side b)
 Brief: `/work/pale-atlas-ops/loop/iter_24/spec.md` (LEAD 23). Report: `iter_24/dev.md` ("Calls I made", numbers,
 what is still landing). Theme "round 23 live + packs you can see + Teo's raise and plant + the way out".

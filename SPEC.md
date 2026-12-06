@@ -228,6 +228,11 @@ Still open: by-eye tuning on a real GPU (SwiftShader runs ~2 fps). Skeletal anim
         arena wave saved (resume at wave 3); Belfry doorway dark stone, death lines in ink. (art24a) Downs air
         0.0095 / 0.40, townsfolk own idles + Garrow's hat + coats, music fade-out 4 s equal-power. [ ] sentinel /
         lift 1.6 render, P3 web arena frames, P2.5 field cam fade.
+  - [x] (art25) Something to carry out: the Cantor's baton on the shaft lane after the death beat (glint, one F, flag
+        `cantor_baton`, "obtained" line above the minimap, card third line, reload at the saved x; ruler wait 4/4, got
+        3/3); raise strip (tip above the head f1–f7); demo tell lines + tells.json, Master limiter −1 dB; clip floor after
+        a plant (QA24-01); field_packs_test on the shipped pose (QA24-03). (art25a) Downs air 0.0065 / 0.45, look_people
+        clear-line test, Mirela's baton line. [ ] doorway box ≥ 0.80, shaft bottom, raise clip, band vs minimap, QA22-04.
   - [x] (art12a) Title at dusk (`TitleBackdrop`: dusk sun/sky/haze, flame core in glass + glow, embers, muted Downs
         grass, far hills, tree clear of the lantern, heavier wordmark; credits in a rolling box, hover focuses: QA11-08/09).
   - [x] (art12b) First AI ambience: Downs + hub beds, bell + shimmer stingers (Stable Audio Open Small, CPU; autoload
