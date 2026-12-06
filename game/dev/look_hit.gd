@@ -112,6 +112,8 @@ func _ready() -> void:
 	if box:
 		box.queue.clear()
 		box._next()
+	if not _spot_ok():
+		return
 	hare = ChalkHare.new()
 	hare.max_hp = 200.0
 	main.add_child(hare)
@@ -275,9 +277,11 @@ func _raise_take(write: bool) -> void:
 
 func _turn_take(write: bool) -> void:
 	_release_all()
-	player.global_position = Vector3(30, 1, 30)
+	player.global_position = Vector3(-7, 1, -26) # LEAD 25: (30, 1, 30) lies outside SaltgrassSet.FIELD (z > 22): the collider is flat at y 0 there but the drawn bank is 1.7 m+ higher, so Teo was buried to the neck in rs_* and out of sight in tp_*
 	player.velocity = Vector3.ZERO
 	await _phys(3)
+	if not _spot_ok():
+		return
 	Input.action_press("move_right")
 	for i in 60:
 		await get_tree().process_frame
@@ -300,6 +304,19 @@ func _turn_take(write: bool) -> void:
 		await get_tree().process_frame
 	_release_all()
 
+## art26 P1 (QA25-01): refuse a spot outside the fighting ground. Teo must stand inside SaltgrassSet.FIELD shrunk by
+## 2 m (round 25 stood him at (30, 1, 30), in the drawn bank: buried to the neck on the strips). Prints
+## "LOOKHIT spot ok <x> <z>", else "LOOKHIT spot BAD <x> <z>" and quits with code 3 before any frame is written.
+func _spot_ok() -> bool:
+	var p := player.global_position
+	var f: Rect2 = SaltgrassSet.FIELD.grow(-2.0)
+	if f.has_point(Vector2(p.x, p.z)):
+		print("LOOKHIT spot ok %.2f %.2f" % [p.x, p.z])
+		return true
+	print("LOOKHIT spot BAD %.2f %.2f" % [p.x, p.z])
+	get_tree().quit(3)
+	return false
+
 func _motion(mode: String) -> void:
 	seed(25)
 	Save.path = "user://look_hit_save.json"
@@ -315,8 +332,10 @@ func _motion(mode: String) -> void:
 	if box:
 		box.queue.clear()
 		box._next()
-	player.global_position = Vector3(30, 1, 30)
+	player.global_position = Vector3(0, 1, -26) # LEAD 25: the fighting ground's centre (flat, inside FIELD; the Arena node is disabled in this mode)
 	await _wait(30)
+	if not _spot_ok():
+		return
 	_hide_hud()
 	side_cam = Camera3D.new()
 	side_cam.fov = 50.0
