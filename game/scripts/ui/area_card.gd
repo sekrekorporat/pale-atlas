@@ -122,9 +122,13 @@ static func show(host: Node, text: String, delay := 0.0) -> CanvasLayer:
 	var t := ui.create_tween()
 	if delay > 0.0:
 		ui.visible = false
+		# art26 P3.2 (QA25-05): a delayed card is "pending" from show() on, so the Wayfinder keeps the minimap down
+		# until it has come and gone (the first walk onto the Downs: no minimap at 4 s, then the band over it at 9.3 s)
+		ui.add_to_group("area_card_pending")
 		t.tween_interval(delay)
 		var on := func() -> void:
 			ui.visible = true
+			ui.remove_from_group("area_card_pending")
 			ui.add_to_group("area_card")
 			AreaCard._chime()
 		t.tween_callback(on)

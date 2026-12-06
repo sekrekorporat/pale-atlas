@@ -318,10 +318,18 @@ func menu_open() -> bool:
 	return hud != null and hud.has_method("is_menu_open") and hud.is_menu_open()
 
 func area_card_showing() -> bool:
-	if _age < CARD_TIME or get_tree().get_first_node_in_group("area_card") != null:
+	var on := _age < CARD_TIME or get_tree().get_first_node_in_group("area_card") != null \
+			or get_tree().get_first_node_in_group("area_card_pending") != null
+	if not on:
+		var b := belfry_node() # the Belfry makes its own card layer (belfry.gd `_card_ui`, not in the group)
+		on = b != null and is_instance_valid(b.get("_card_ui"))
+	# art26 P3.2: the minimap comes back CARD_AFTER s after the band has left (one fade-in, never under the band)
+	if on:
+		_card_off_at = _age
 		return true
-	var b := belfry_node() # the Belfry makes its own card layer (belfry.gd `_card_ui`, not in the group)
-	return b != null and is_instance_valid(b.get("_card_ui"))
+	return _card_off_at >= 0.0 and _age - _card_off_at < CARD_AFTER
+const CARD_AFTER := 0.4
+var _card_off_at := -1.0
 
 ## art16 P4g: a living, non-boss enemy within `r` m of Teo (a fight is on around him).
 func _enemy_within(r: float) -> bool:
