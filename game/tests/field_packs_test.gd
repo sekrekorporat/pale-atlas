@@ -190,7 +190,13 @@ func _ready() -> void:
 	main.queue_free()
 	await _frames(2)
 	await _load()
-	await _frames(10)
+	await _frames(2)
+	# art24 P0.1 (QA23-01): counted dissolve, not live members only (that is how the draw-in on every load passed two rounds)
+	var dmax := 0.0
+	for e in _members():
+		dmax = maxf(dmax, float((e as Enemy).dissolve))
+	_check(_members().size() == total and dmax <= 0.02, "(g) a load with downs_cleared stands every member at once: %d of %d at frame 5, max dissolve %.2f (<= 0.02)" % [_members().size(), total, dmax])
+	await _frames(8)
 	_check(_members().size() == total, "(g) arrival with the arena done: %d of %d members stand at once" % [_members().size(), total])
 	var fp2: FieldPacks = pro.field_packs
 	var ar2: Arena = pro.arena

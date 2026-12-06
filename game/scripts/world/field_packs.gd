@@ -91,12 +91,15 @@ func _ready() -> void:
 	add_to_group("field_packs") # art23 P1.2: the minimap draws a ring per waiting pack (Minimap.pack_marks)
 	for pk in layout():
 		state[pk["id"]] = {"members": [], "woken": false, "spawned": false, "pk": pk}
+	# art24 P0.1 (QA23-01): decide BEFORE the await. _process runs in the frame this awaits, and with _lit_seen still
+	# false it took a loaded game with the arena done for "the third wave just fell" and drew every pack in (dissolve
+	# 1.00 for 1.6-3.6 s after every load or arrival: the from-the-stone frames of rounds 22-23 showed no hares).
+	_lit_seen = arena_done()
 	await get_tree().process_frame
 	player = get_tree().get_first_node_in_group("player") as Node3D
 	arena = get_tree().get_first_node_in_group("arena") as Arena
-	if arena_done():
-		_lit_seen = true
-		spawn_all(false)
+	if _lit_seen:
+		spawn_all(false) # a load / arrival with the arena done: they stand at once (dissolve 0)
 
 ## art23 P1.6: the packs belong to the Downs after the arena (Mirela's wave_3 line announces them).
 static func arena_done() -> bool:
