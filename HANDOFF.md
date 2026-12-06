@@ -1,6 +1,7 @@
 # PALE ATLAS — handoff (newest session on top)
 
-## Session art27 — ART loop iteration 27 (MAIN BUILDER, Opus, 6 Dec 21:50–~23:30; side 27a)
+## Session art27 — ART loop iteration 27 (MAIN BUILDER, Opus, 6 Dec 21:50–22:55; side 27a)
+**Live: 81c0339** (gh-pages dbe287c, version.txt 22:45; check.sh green on 397cddf, 41 tests; first load 38.41 MB).
 Brief: `/work/pale-atlas-ops/loop/iter_27/spec.md` (LEAD 26, PLATEAU focus "a sword hit that lands"). Report:
 `iter_27/dev.md` (numbers, what I see, Calls I made). Rig numbers: `iter_27/rig.txt`.
 - **Feel numbers are tunable**: `Player.hit_stop_table` / `knock_scale` / `hit_shake`, `Enemy.flinch_lean` /
