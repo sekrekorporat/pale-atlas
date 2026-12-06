@@ -133,6 +133,42 @@ func _ready() -> void:
 	check("heavy clip", p.anim_name() == "Sword_Attack")
 	await frames(80)
 	check("sword idle after the swing", p.state == Player.State.MOVE and p.anim_name() == "Sword_Idle")
+	# art24 P1.1: light 3 raises the blade over Teo's head before it falls (2B holds the raise 2 frames at 30 fps,
+	# lands 0.20 s after it). In play: tip above the top of the head >= 6 physics frames before contact, press -> contact
+	# 0.24-0.27 s, contact (fastest tip) in the active phase.
+	p.combo_step = 2
+	p.combo_timer = 1.0
+	p.press("light")
+	var head_i := sk.find_bone("Head")
+	var top_off := _head_top_off(p)
+	var rows := []
+	var prev3: Vector3 = p.sword.global_transform * Vector3(0, 0, Wickblade.TIP)
+	for i in 30:
+		await frames(1)
+		var tip3: Vector3 = p.sword.global_transform * Vector3(0, 0, Wickblade.TIP)
+		var head_y: float = (sk.global_transform * sk.get_bone_global_pose(head_i)).origin.y + top_off
+		rows.append([i + 1, tip3.y - head_y, tip3.distance_to(prev3) * 60.0, p.state == Player.State.ATTACK, p.phase, p.anim_name()])
+		prev3 = tip3
+	var ci := -1
+	for i in rows.size():
+		# the fastest tip after the 0.06 s blend into the clip (frames 1-4 carry the blend from the idle pose)
+		if i >= 4 and rows[i][5] == "Sword_Regular_C" and rows[i][3] and (ci < 0 or float(rows[i][2]) > float(rows[ci][2])):
+			ci = i
+	var run := 0
+	var best_run := 0
+	for i in maxi(ci, 0):
+		run = run + 1 if float(rows[i][1]) > 0.0 else 0
+		best_run = maxi(best_run, run)
+	var trace := ""
+	for i in rows.size():
+		trace += "%d:%+.2f/%.1f/p%d " % [rows[i][0], rows[i][1], rows[i][2], rows[i][4]]
+	print("RAISE head_top_off %.2f contact frame %d  %s" % [top_off, rows[ci][0] if ci >= 0 else -1, trace])
+	var t_contact: float = float(rows[ci][0]) / 60.0 if ci >= 0 else -1.0
+	check("light 3: blade tip above the top of the head for %d frames (%.2f s) before contact (>= 6)" % [best_run, best_run / 60.0], best_run >= 6)
+	check("light 3: press -> contact %.3f s (0.24-0.27)" % t_contact, t_contact >= 0.24 - 0.001 and t_contact <= 0.27 + 0.001)
+	check("light 3: contact inside the active phase (phase %d)" % (rows[ci][4] if ci >= 0 else -1), ci >= 0 and int(rows[ci][4]) == 1)
+	check("light 3: the raise was applied on top of the clip (%d frames)" % p.blade_raise.applied_frames, p.blade_raise.applied_frames >= 6)
+	await frames(40)
 	p.sword_out_t = 0.05
 	await frames(20)
 	check("sheathed again after a quiet moment", not p.sword_in_hand() and p.anim_name() == "Idle")
@@ -191,3 +227,16 @@ func _ready() -> void:
 	check("Teo's proportions survive every clip (head scale %.2f)" % head_scale, absf(head_scale - float(Player.PROPORTIONS["Head"])) < 0.001)
 	print("PASS" if fails.is_empty() else "FAIL %s" % [fails])
 	get_tree().quit(0 if fails.is_empty() else 1)
+
+## How far the top of Teo's head sits above his Head bone (rest pose, his own head scale).
+func _head_top_off(p: Player) -> float:
+	var sk: Skeleton3D = p.model.skeleton
+	var head_rest: Vector3 = sk.get_bone_global_rest(sk.find_bone("Head")).origin
+	var top := -1e9
+	for m in sk.find_children("*", "MeshInstance3D", true, false):
+		var mi := m as MeshInstance3D
+		var ab := mi.mesh.get_aabb() if mi.mesh else AABB()
+		top = maxf(top, (sk.global_transform.affine_inverse() * mi.global_transform * ab).end.y)
+	var hs: float = sk.get_bone_pose_scale(sk.find_bone("Head")).x
+	return maxf((top - head_rest.y) * hs, 0.05) * sk.global_transform.basis.get_scale().y
+

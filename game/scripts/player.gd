@@ -15,7 +15,7 @@ enum State { MOVE, AIR, ATTACK, DODGE, HURT, DEAD }
 const LIGHT := [
 	[10.0, 0.08, 0.10, 0.20, 3.5, 3.0, 120.0, 2.1],
 	[12.0, 0.08, 0.10, 0.22, 3.5, 3.0, 130.0, 2.1],
-	[20.0, 0.14, 0.12, 0.36, 6.0, 9.0, 200.0, 2.4],
+	[20.0, 0.20, 0.12, 0.30, 6.0, 9.0, 200.0, 2.4], # art24 P1.1: wind-up 0.14 -> 0.20, recover 0.36 -> 0.30 (still 0.62 s)
 ]
 const HEAVY := [32.0, 0.34, 0.14, 0.48, 4.0, 12.0, 160.0, 2.7]
 const BUFFER_TIME := 0.25
@@ -114,6 +114,8 @@ const ATTACK_CLIPS := {
 	"light3": ["Sword_Regular_C", 1.3, 0.646], "heavy": ["Sword_Attack", 1.0, 0.396],
 }
 const CONTACT_AT := 0.35
+# art24 P1.1: light 3's clip now starts 0.331 s in (was 0.409: 0.646 - 1.3 x (0.20 + 0.35 x 0.12)), so the raise over
+# the head is played, not skipped; contact lands 0.242 s after the swing starts (anim_test measures it in play).
 ## Dodge: the Roll clip from the moment he leaves the ground, at this speed; the dive covers the 0.32 s of the dodge
 ## and the get-up plays on for ROLL_TAIL before locomotion blends back in.
 const ROLL_FROM := 0.26
@@ -218,6 +220,10 @@ func _build_model() -> void:
 	head_look.name = "HeadLook"
 	head_look.speed = 4.0
 	model.skeleton.add_child(head_look)
+	blade_raise = BladeRaise.new() # art24 P1.1: light 3 lifts the blade over the head before it falls
+	blade_raise.name = "BladeRaise"
+	blade_raise.grip = Wickblade.hand_xf(model)
+	model.skeleton.add_child(blade_raise)
 	body.add_child(model)
 	sword_pivot.visible = false
 	sword = Wickblade.build()
@@ -322,6 +328,54 @@ func press(action: String) -> void:
 var talk_focus: Node3D
 ## Teo's own head and eyes: on the person he talks to, or on the locked enemy while he is not mid-swing.
 var head_look: HeadLook
+var blade_raise: BladeRaise
+
+## art24 P1.1 (NieR gap 6.1): 2B's third light cut holds the blade raised over her head 2 frames at 30 fps and lands
+## 0.20 s after the raise; the Sword_Regular_C clip never takes the tip above Teo's head before its swing (probe: 0.17-
+## 0.34 m below the top of the head from 0.33 s to 0.60 s). On top of the clip, this lifts the whole right arm about
+## the shoulder toward skeleton up by `w` x MAX (never closer than 15 deg to straight up), so the tip clears the head.
+## A SkeletonModifier3D like HeadLook: the clip's pose comes back every frame; the BoneAttachment (the blade) follows.
+class BladeRaise extends SkeletonModifier3D:
+	const MAX := deg_to_rad(46.0)
+	var w := 0.0
+	var grip := Transform3D()
+	var applied_frames := 0
+	func _process_modification_with_delta(_delta: float) -> void:
+		if w <= 0.001:
+			return
+		var sk := get_skeleton()
+		if sk == null:
+			return
+		var ua := sk.find_bone("upperarm_r")
+		var hand := sk.find_bone("hand_r")
+		if ua < 0 or hand < 0:
+			return
+		var g := sk.get_bone_global_pose(ua)
+		var tip: Vector3 = sk.get_bone_global_pose(hand) * grip * Vector3(0, 0, Wickblade.TIP)
+		var v := tip - g.origin
+		var axis := v.cross(Vector3.UP)
+		if axis.length() < 0.001:
+			return
+		var ang := minf(w * MAX, maxf(v.angle_to(Vector3.UP) - deg_to_rad(15.0), 0.0))
+		if ang <= 0.0:
+			return
+		applied_frames += 1
+		sk.set_bone_global_pose(ua, Transform3D(Basis(axis.normalized(), ang) * g.basis, g.origin))
+
+## How far light 3's raise is up (0-1) at `e` s into the swing: up over the first 0.08 s, held, let go from 0.17 s to
+## 0.235 s (just before the contact at 0.242 s) so the clip's own swing carries the blade down through the hit.
+func raise_weight() -> float:
+	if state != State.ATTACK or attack_kind != "light" or attack != LIGHT[2]:
+		return 0.0
+	var e := float(attack[1]) - phase_t if phase == 0 else (float(attack[1]) + float(attack[2]) - phase_t if phase == 1 else 9.0)
+	return smoothstep(0.0, 0.08, e) * (1.0 - smoothstep(0.17, 0.235, e))
+	if phase == 0:
+		var t := float(attack[1]) - phase_t
+		return smoothstep(0.0, 0.08, t)
+	if phase == 1:
+		var t1 := float(attack[2]) - phase_t
+		return 1.0 - smoothstep(0.0, 0.05, t1)
+	return 0.0
 
 ## Called every frame from _animate. Returns what he looks at (null = nothing), for tests.
 func _update_gaze() -> Node3D:
@@ -588,15 +642,61 @@ func _input_dir() -> Vector3:
 	dir.y = 0.0
 	return dir.normalized() * minf(input.length(), 1.0)
 
+## art24 P1.2 (NieR gap 6.2): the turn plant. Input reversed by more than PLANT_ANGLE while running faster than
+## PLANT_MIN_SPEED on the ground (not attacking, dodging or locked on): for PLANT_TIME Teo keeps his facing, brakes to
+## PLANT_END_SPEED x run speed, leans back PLANT_LEAN and holds the run clip; then his speed turns to the new way (the
+## planted foot pushes off), he turns at PLANT_TURN_RATE for PLANT_TURN_TIME and accelerates as before. A dodge or
+## attack press cancels the plant at once. 2B: 6-8 frames at 30 fps (LgRIzMbgv38 @ 0:44:30-0:45:10).
+const PLANT_ANGLE := deg_to_rad(120.0)
+const PLANT_MIN_SPEED := 4.0
+const PLANT_TIME := 0.12
+const PLANT_END_SPEED := 0.4
+const PLANT_LEAN := 0.15
+const PLANT_TURN_RATE := 24.0
+const PLANT_TURN_TIME := 0.25
+var plant_t := 0.0
+var plant_count := 0
+var _plant_dir := Vector3.ZERO
+var _plant_turn := 0.0
+
+func _plant_wanted(dir: Vector3) -> bool:
+	if plant_t > 0.0 or state != State.MOVE or not is_on_floor() or is_instance_valid(lock_target) or dir.length() < 0.5:
+		return false
+	var v := Vector2(velocity.x, velocity.z)
+	return v.length() > PLANT_MIN_SPEED and absf(v.angle_to(Vector2(dir.x, dir.z))) > PLANT_ANGLE
+
 func _state_move(delta: float) -> void:
 	var dir := _input_dir()
+	if _plant_wanted(dir):
+		plant_t = PLANT_TIME
+		plant_count += 1
+	if plant_t > 0.0:
+		if buffered != "" or state != State.MOVE or not is_on_floor():
+			plant_t = 0.0 # a dodge / attack press (or a fall) cancels the plant at once, nothing is eaten
+		else:
+			plant_t -= delta
+			if dir.length() > 0.1:
+				_plant_dir = dir.normalized()
+			var v := Vector2(velocity.x, velocity.z)
+			var sp := move_toward(v.length(), run_speed * PLANT_END_SPEED, run_speed * (1.0 - PLANT_END_SPEED) / (PLANT_TIME - 0.01) * delta)
+			v = v.normalized() * sp
+			velocity.x = v.x
+			velocity.z = v.y
+			if plant_t <= 0.0:
+				plant_t = 0.0
+				_plant_turn = PLANT_TURN_TIME
+				if _plant_dir.length() > 0.1: # push off the planted foot: the speed he kept now goes the new way
+					velocity.x = _plant_dir.x * sp
+					velocity.z = _plant_dir.z * sp
+			return
+	_plant_turn = maxf(_plant_turn - delta, 0.0)
 	var target := dir * run_speed
 	var k := accel * (1.0 if is_on_floor() else air_control) * delta
 	var flat := Vector2(velocity.x, velocity.z).lerp(Vector2(target.x, target.z), clampf(k, 0.0, 1.0))
 	velocity.x = flat.x
 	velocity.z = flat.y
 	if dir.length() > 0.1:
-		_face(dir, delta, 12.0)
+		_face(dir, delta, PLANT_TURN_RATE if _plant_turn > 0.0 else 12.0)
 	if buffered == "dodge":
 		_start_dodge()
 	elif buffered == "light" or buffered == "heavy":
@@ -945,6 +1045,8 @@ func _animate(delta: float) -> void:
 				_sheathe_sword()
 		_oneshot_t = maxf(_oneshot_t - delta, 0.0)
 		_animate_model(flat_speed)
+		if blade_raise:
+			blade_raise.w = raise_weight()
 		_feed_trail(delta)
 		if scarf: # hold the tail along his back through the roll (and its get-up), let it go again after
 			var rolling := state == State.DODGE or (model.current == "Roll" and _oneshot_t > 0.0)
@@ -969,6 +1071,8 @@ func _animate(delta: float) -> void:
 	if model: # the clips carry the motion; keep only a hint of the lean so swings still read from far away
 		lean *= 0.25
 		bob = 0.0
+	if plant_t > 0.0 and state == State.MOVE:
+		lean = -PLANT_LEAN # art24 P1.2: weight back onto the planted foot
 	body.rotation.x = lerpf(body.rotation.x, lean, clampf(18.0 * delta, 0.0, 1.0))
 	if _land_dip_t > 0.0:
 		_land_dip_t = maxf(_land_dip_t - delta, 0.0)
@@ -988,6 +1092,8 @@ func _animate_model(flat_speed: float) -> void:
 			if was_air and flat_speed < 2.5: # touch-down: knees give; skipped when he lands running
 				model.play("Jump_Land", 0.06, 1.7, 0.08, true)
 				_oneshot_t = LAND_TIME
+			if plant_t > 0.0:
+				return # art24 P1.2: the run clip holds through the plant
 			if _oneshot_t > 0.0:
 				if flat_speed > 3.0 and model.current != "Roll":
 					_oneshot_t = 0.0 # he is off again: do not hold a landing or cast pose while sliding
