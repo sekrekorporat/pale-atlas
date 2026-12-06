@@ -654,6 +654,13 @@ const PLANT_END_SPEED := 0.4
 const PLANT_LEAN := 0.15
 const PLANT_TURN_RATE := 24.0
 const PLANT_TURN_TIME := 0.25
+## art25 P3.1 (QA24-01): a second flick right after the push-off lerped the kept speed through zero and the clip ran
+## Sprint -> Jog -> Walk -> Idle -> Walk -> Jog in 5 frames. For PLANT_CLIP_FLOOR s after a plant the locomotion clip
+## may not fall below Walk while the stick is held, and it switches at most once per PLANT_CLIP_GAP s.
+const PLANT_CLIP_FLOOR := 0.2
+const PLANT_CLIP_GAP := 0.1
+var _plant_floor := 0.0
+var _loco_gap := 0.0
 var plant_t := 0.0
 var plant_count := 0
 var _plant_dir := Vector3.ZERO
@@ -685,11 +692,14 @@ func _state_move(delta: float) -> void:
 			if plant_t <= 0.0:
 				plant_t = 0.0
 				_plant_turn = PLANT_TURN_TIME
+				_plant_floor = PLANT_CLIP_FLOOR
 				if _plant_dir.length() > 0.1: # push off the planted foot: the speed he kept now goes the new way
 					velocity.x = _plant_dir.x * sp
 					velocity.z = _plant_dir.z * sp
 			return
 	_plant_turn = maxf(_plant_turn - delta, 0.0)
+	_plant_floor = maxf(_plant_floor - delta, 0.0)
+	_loco_gap = maxf(_loco_gap - delta, 0.0)
 	var target := dir * run_speed
 	var k := accel * (1.0 if is_on_floor() else air_control) * delta
 	var flat := Vector2(velocity.x, velocity.z).lerp(Vector2(target.x, target.z), clampf(k, 0.0, 1.0))
@@ -1098,6 +1108,23 @@ func _animate_model(flat_speed: float) -> void:
 				if flat_speed > 3.0 and model.current != "Roll":
 					_oneshot_t = 0.0 # he is off again: do not hold a landing or cast pose while sliding
 				else:
+					return
+			if _plant_floor > 0.0:
+				# art25 P3.1: just after a plant, with the stick held: no Idle, and one clip change per PLANT_CLIP_GAP
+				var want := "Walk" if flat_speed < 2.0 else ("Jog_Fwd" if flat_speed < 6.0 else "Sprint")
+				var held := _input_dir().length() > 0.1
+				if held and want != model.current:
+					if _loco_gap > 0.0 and model.current in ["Walk", "Jog_Fwd", "Sprint"]:
+						return
+					_loco_gap = PLANT_CLIP_GAP
+				if held:
+					match want:
+						"Walk":
+							model.play("Walk", 0.2, clampf(flat_speed / STRIDE_WALK, 0.7, 1.9))
+						"Jog_Fwd":
+							model.play("Jog_Fwd", 0.18, clampf(flat_speed / STRIDE_JOG, 0.55, 1.2))
+						_:
+							model.play("Sprint", 0.18, clampf(flat_speed / STRIDE_SPRINT, 0.8, 1.2))
 					return
 			if flat_speed < 0.35:
 				model.play("Sword_Idle" if sword_out_t > 0.0 else "Idle", 0.25)

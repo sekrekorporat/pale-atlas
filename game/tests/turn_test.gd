@@ -91,6 +91,34 @@ func _ready() -> void:
 	Input.action_press("move_forward")
 	await frames(20)
 	check("(e) a 90 deg turn does not plant (%d)" % (p.plant_count - count1), p.plant_count == count1)
+	# --- (f) art25 P3.1 (QA24-01): a fast double reversal just after the push-off: <= 2 clip switches in the 15 physics
+	# frames after the plant, never Idle. f1 = right -> left -> right (QA 24's case, the second flick 0.15 s later);
+	# f2 = right -> left -> right -> left inside 0.25 s.
+	for case in [["f1", [[0, "move_left"], [9, "move_right"]]], ["f2", [[0, "move_left"], [8, "move_right"], [14, "move_left"]]]]:
+		await _run(p, "move_right", 60)
+		var flips: Array = case[1]
+		var cl: Array[String] = []
+		var idle := false
+		var tr := ""
+		var plant_end := -1
+		for fr in 31:
+			for fl in flips:
+				if fl[0] == fr:
+					_release()
+					Input.action_press(fl[1])
+			await frames(1)
+			var an := p.anim_name()
+			if plant_end < 0 and fr > 0 and p.plant_t <= 0.0:
+				plant_end = fr
+			if plant_end >= 0 and fr < plant_end + 15 and (cl.is_empty() or an != cl[cl.size() - 1]):
+				cl.append(an)
+			if an.contains("Idle"):
+				idle = true
+			tr += "%d:%.2f/%s " % [fr, Vector2(p.velocity.x, p.velocity.z).length(), an.left(6)]
+		print("     (%s) %s" % [case[0], tr])
+		check("(%s) double reversal: %d clip switches in the 15 frames after the plant (<= 2) %s, never Idle (%s)" % [case[0], cl.size() - 1, str(cl), idle], cl.size() - 1 <= 2 and not idle)
+		_release()
+		await frames(30)
 	_release()
 	print("PASS" if fails.is_empty() else "FAIL %s" % [fails])
 	get_tree().quit(0 if fails.is_empty() else 1)
