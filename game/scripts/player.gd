@@ -882,7 +882,7 @@ func _on_hit(_amount: float, kb: Vector3, _source: Node) -> void:
 		_draw_sword()
 	iframes = maxf(0.6, state_t + 0.15) # short mercy window after a hit
 	# art18 P1d: Teo's own hit gets a 70 ms hit-stop, at most once per 0.5 s
-	var now := Time.get_ticks_msec()
+	var now := Fx.game_ms() # art24 P-1: physics frames on the frame clock (headless tests), wall time in play
 	if now - _hurt_stop_ms >= 500:
 		_hurt_stop_ms = now
 		Fx.hit_stop(get_tree(), 70)

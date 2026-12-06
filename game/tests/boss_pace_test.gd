@@ -25,6 +25,7 @@ func frames(n: int) -> void:
 		await get_tree().physics_frame
 
 func _ready() -> void:
+	Fx.frame_clock = true # art24 P-1: game-time gates on physics frames (repeatable lines)
 	Save.path = "user://boss_pace_test_save.json"
 	var hps: Array[float] = []
 	for dx in [0.0, -0.3, 0.3]:

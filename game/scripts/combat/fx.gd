@@ -4,6 +4,23 @@ extends RefCounted
 
 static var _stop_token := 0
 
+## art24 P-1: game-time gates (Teo's "one hurt hit-stop per 0.5 s") count PHYSICS FRAMES instead of wall milliseconds
+## when the game runs on a fixed frame step: headless runs (--fixed-fps 60, every test) or a test that sets this true.
+## A wall-clock gate made boss_pace_test give 18/18/27 and 24/38/38 on the same commit minutes apart (a loaded machine
+## does 60 simulated frames in more or less than a real second, so a second hurt did or did not get its stop). The
+## browser and the native game keep real time. (hit_stop's own timer is unscaled process time, which --fixed-fps
+## already advances by exactly 1/60 per frame: it was never the noise.)
+static var frame_clock := false
+
+static func uses_frame_clock() -> bool:
+	return frame_clock or DisplayServer.get_name() == "headless"
+
+## Milliseconds for game-time gates: physics frames x 1000 / ticks per second on the frame clock, else wall time.
+static func game_ms() -> int:
+	if uses_frame_clock():
+		return int(Engine.get_physics_frames() * 1000 / maxi(1, Engine.physics_ticks_per_second))
+	return Time.get_ticks_msec()
+
 ## Freeze the game for `ms` unscaled milliseconds (hit-stop). A newer call takes over from an older one.
 ## Uses a token, not the wall clock, so it also behaves under --fixed-fps (headless tests).
 static func hit_stop(tree: SceneTree, ms := 60, scale := 0.05) -> void:
