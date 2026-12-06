@@ -210,9 +210,27 @@ func _on_member_defeated(_e: Enemy, id: String) -> void:
 	Save.set_flag(flag_name(id))
 	st["spawned"] = false
 	print("FieldPacks: %s cleared" % id)
+	_drop_salt(_e.global_position if is_instance_valid(_e) else Vector3.ZERO, id)
+
+## art26 P0: a cleared pack leaves one stone-salt drop where its last member fell (1 m inside the field, on the
+## ground), glinting from 0.5 s after the kill; walked over, it is taken (Pickup). A rest or leaving the Downs drops it.
+func _drop_salt(at: Vector3, id: String) -> void:
+	var f: Rect2 = SaltgrassSet.FIELD.grow(-1.0)
+	var x := clampf(at.x, f.position.x, f.end.x)
+	var z := clampf(at.z, f.position.y, f.end.y)
+	var p := Vector3(x, SaltgrassSet.height(x, z), z)
+	var host: Node = get_parent() if get_parent() else self
+	var d := Pickup.salt_drop(host, p)
+	d.blocked = _arena_fighting
+	d.set_meta("pack", id)
+	print("FieldPacks: %s salt at %.2f %.2f" % [id, x, z])
 
 ## The waystone rest (Prologue.rest): every cleared pack comes back, drawn in where it stood.
 func reset_cleared() -> void:
+	for d in get_tree().get_nodes_in_group("salt_drop"):
+		if not (d as Pickup).taken:
+			d.remove_from_group("salt_drop")
+			d.queue_free()
 	for id in state:
 		if Save.flag(flag_name(id)):
 			Save.set_flag(flag_name(id), false)

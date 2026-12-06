@@ -111,6 +111,16 @@ func _ready() -> void:
 		for i in 3:
 			await get_tree().process_frame
 	Engine.time_scale = 1.0
+	# art26 P0: stone salt carried survives a save -> load; an old save without the key has none
+	_clean()
+	Save.set_salt(2)
+	Save.data = Save._fresh()
+	Save.data = Save._load_valid()
+	check("art26: salt 2 written and read back (%d)" % Save.salt(), Save.salt() == 2)
+	_clean()
+	_put("{\"version\": 1, \"scene\": \"res://scenes/main.tscn\", \"flags\": {}}")
+	Save.data = Save._load_valid()
+	check("art26: an old save without salt has 0 (%d)" % Save.salt(), Save.salt() == 0)
 	_clean()
 	Save.path = "user://pale_atlas_save.json"
 	if fails.is_empty():

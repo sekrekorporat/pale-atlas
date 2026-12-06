@@ -17,6 +17,7 @@ const KEYS := {
 	"lock_on": [KEY_TAB],
 	"lock_switch": [KEY_Q],
 	"interact": [KEY_F],
+	"heal": [KEY_R],
 }
 const MOUSE := {
 	"attack_light": MOUSE_BUTTON_LEFT,
@@ -42,6 +43,7 @@ const PAD_BUTTONS := {
 	"magic": JOY_BUTTON_RIGHT_SHOULDER,
 	"lock_on": JOY_BUTTON_RIGHT_STICK,
 	"lock_switch": JOY_BUTTON_LEFT_SHOULDER,
+	"heal": JOY_BUTTON_DPAD_UP,
 }
 
 static func ensure() -> void:

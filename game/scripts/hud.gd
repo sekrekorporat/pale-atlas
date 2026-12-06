@@ -157,6 +157,9 @@ func _ready() -> void:
 	_build_toast()
 	_build_prompt()
 	_build_obtained()
+	salt_pips = SaltPips.new()
+	salt_pips.name = "SaltPips"
+	add_child(salt_pips)
 	combat_marks = CombatMarks.new()
 	add_child(combat_marks)
 	boss_bar = BossBar.new()
@@ -664,6 +667,11 @@ func _process(delta: float) -> void:
 	if _bars_box:
 		_bars_box.modulate.a = bars_a * hub_a
 		_bars_box.visible = bars_a * hub_a > 0.001
+	if salt_pips:
+		salt_pips.position = Vector2(_bars_box.position.x + 1.0 if _bars_box else BARS_RIGHT - BAR_W, SaltPips.TOP)
+		salt_pips.modulate.a = bars_a * hub_a
+		salt_pips.visible = Save.flag("salt_seen") and bars_a * hub_a > 0.001 and not obtained_hidden() and not _on_title()
+		salt_pips.count = Save.salt()
 	status.modulate.a = bars_a
 	if boss_bar:
 		boss_bar.self_modulate.a = bars_a
@@ -679,6 +687,8 @@ func _process(delta: float) -> void:
 		if _last_hp >= 0.0 and player.health.hp < _last_hp - 0.5:
 			hurt_flash.color.a = 0.2
 			hp_chunk.hit(_last_hp / player.health.max_hp)
+		if _last_hp >= 0.0 and player.health.hp > _last_hp + 0.001:
+			hp_chunk.grew()
 		hp_chunk.frac = float(hp_bar.value)
 		_last_hp = player.health.hp
 		hurt_flash.color.a = maxf(hurt_flash.color.a - delta * 1.2, 0.0)
@@ -717,10 +727,24 @@ class HpChunk extends Control:
 	var flash := 0.0
 	var hold := 0.0
 	var speed := 0.0
+	## art26 P0: the part a salt bite gives back shows chalk cream on the bar, GAIN_SHOW s after it last grew.
+	const GAIN_SHOW := 0.3
+	const GAIN := Color(1.0, 0.97, 0.84)
+	var gain_lo := -1.0
+	var gain_t := 0.0
 
 	func _ready() -> void:
 		set_anchors_preset(Control.PRESET_FULL_RECT)
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func bite(from: float) -> void:
+		if gain_lo < 0.0 or gain_t <= 0.0:
+			gain_lo = from
+		gain_t = GAIN_SHOW
+
+	func grew() -> void:
+		if gain_lo >= 0.0:
+			gain_t = GAIN_SHOW
 
 	func hit(before: float) -> void:
 		lag = maxf(lag, before)
@@ -730,6 +754,10 @@ class HpChunk extends Control:
 
 	func _process(delta: float) -> void:
 		flash = maxf(flash - delta, 0.0)
+		if gain_t > 0.0:
+			gain_t = maxf(gain_t - delta, 0.0)
+			if gain_t <= 0.0:
+				gain_lo = -1.0
 		if hold > 0.0:
 			hold = maxf(hold - delta, 0.0)
 		elif lag > frac:
@@ -747,6 +775,11 @@ class HpChunk extends Control:
 			draw_rect(Rect2(w * frac, 0.0, w * (lag - frac), size.y), HURT)
 		if flash > 0.0:
 			draw_rect(Rect2(0.0, 0.0, w * frac, size.y), Color(1, 1, 1, 0.9))
+		if gain_t > 0.0 and gain_lo >= 0.0 and frac > gain_lo:
+			var c := GAIN
+			c.a = clampf(gain_t / GAIN_SHOW, 0.0, 1.0)
+			draw_rect(Rect2(w * gain_lo, 0.0, w * (frac - gain_lo), size.y), c)
+			draw_rect(Rect2(w * gain_lo, 0.0, w * (frac - gain_lo), 1.0), Color(1, 1, 1, 0.6 * c.a))
 
 
 # ---------------------------------------------------------------- art25 P0.3: "Obtained" lines above the minimap
@@ -764,9 +797,70 @@ const OBTAINED_RIGHT := 20.0      # = Minimap.MARGIN: the plate's right edge is 
 const OBTAINED_BOTTOM := 158.0    # 720 - 562: 6 px above the minimap's top (568)
 const OBTAINED_H := 30.0
 const OBTAINED_GAP := 6.0
-const OBTAINED_INK := Color(0.07, 0.07, 0.09, 0.8)
+const OBTAINED_INK := Color(0.07, 0.07, 0.09, 0.9) # art26 P0: 0.9 for every use (was 0.8)
 const OBTAINED_AMBER := Color(1.0, 0.72, 0.36)
 const OBTAINED_CREAM := Color(0.97, 0.95, 0.88)
+## art26 P0: stone salt carried, as up to 3 small chalk-cream diamonds under the hp bar's left end (y 44-52 at 720 high);
+## empty ones are a faint ink outline. Hidden until the first salt is taken (flag salt_seen) and whenever the bars are.
+var salt_pips: SaltPips
+class SaltPips extends Control:
+	const TOP := 44.0
+	const SIZE := 8.0
+	const GAP := 6.0
+	const SHAKE_PX := 3.0
+	const SHAKE_T := 0.15
+	const CREAM := Color(0.97, 0.95, 0.88)
+	const INK := Color(0.07, 0.07, 0.09)
+	var count := 0
+	var shake_t := -1.0
+	var shakes := 0 # tests
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		size = Vector2(3.0 * SIZE + 2.0 * GAP, SIZE)
+
+	func shake() -> void:
+		shake_t = 0.0
+		shakes += 1
+
+	func _process(delta: float) -> void:
+		if shake_t >= 0.0:
+			shake_t += delta
+			if shake_t >= SHAKE_T:
+				shake_t = -1.0
+		queue_redraw()
+
+	func _draw() -> void:
+		var dx := 0.0
+		if shake_t >= 0.0:
+			dx = SHAKE_PX * sin(shake_t / SHAKE_T * TAU * 2.0) * (1.0 - shake_t / SHAKE_T)
+		for i in 3:
+			var c := Vector2(SIZE * 0.5 + float(i) * (SIZE + GAP) + dx, SIZE * 0.5)
+			var h := SIZE * 0.5
+			var pts := PackedVector2Array([c + Vector2(0, -h), c + Vector2(h, 0), c + Vector2(0, h), c + Vector2(-h, 0)])
+			if i < count:
+				draw_colored_polygon(pts, CREAM)
+				var ol := pts.duplicate()
+				ol.append(pts[0])
+				draw_polyline(ol, Color(INK, 0.85), 1.0)
+			else:
+				var ol2 := pts.duplicate()
+				ol2.append(pts[0])
+				draw_polyline(ol2, Color(INK, 0.5), 1.0)
+
+	func screen_rect() -> Rect2:
+		return get_global_rect()
+
+## Player.eat_salt: a bite started (`from` = hp fraction before it).
+func salt_bitten(from: float) -> void:
+	if hp_chunk:
+		hp_chunk.bite(from)
+
+## Player.eat_salt refused (full hp or no salt): the pips give a small shake.
+func salt_refused() -> void:
+	if salt_pips:
+		salt_pips.shake()
+
 var _obtained_root: Control
 var obtained_rows: Array = [] # [{"plate": PanelContainer, "t": float, "text": String}], oldest first
 var obtained_shown := 0       # tests: lines shown so far in this scene

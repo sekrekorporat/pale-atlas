@@ -60,7 +60,7 @@ func _bus_db(bus: String, db: float) -> void:
 		AudioServer.set_bus_volume_db(i, db)
 
 func _fresh() -> Dictionary:
-	return {"version": VERSION, "scene": HUB, "flags": {}, "saved_at": ""}
+	return {"version": VERSION, "scene": HUB, "flags": {}, "saved_at": "", "salt": 0}
 
 ## True only for a save that Continue can really load (QA11-04: an empty, broken or non-object file used to count).
 ## A file that is there but cannot be loaded is moved aside to `<path>.bad` here, so nothing writes over it.
@@ -146,6 +146,22 @@ func set_flag(name: String, value = true) -> void:
 	if data["flags"].get(name) == value:
 		return
 	data["flags"][name] = value
+	write()
+
+## art26 P0: stone salt carried (0..SALT_MAX), written on every take and bite; an old save without it has none.
+const SALT_MAX := 3
+func salt() -> int:
+	var v = data.get("salt", 0)
+	if not (v is int or v is float):
+		return 0
+	return clampi(int(v), 0, SALT_MAX)
+
+func set_salt(n: int) -> void:
+	n = clampi(n, 0, SALT_MAX)
+	var cur = data.get("salt", -1)
+	if (cur is int or cur is float) and int(cur) == n:
+		return
+	data["salt"] = n
 	write()
 
 func enter_area(scene_path: String) -> void:

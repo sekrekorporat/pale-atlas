@@ -303,6 +303,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		toggle_lock()
 	elif event.is_action_pressed("lock_switch"):
 		switch_lock(1)
+	elif event.is_action_pressed("heal"):
+		press("heal")
 
 ## Single entry point for actions (keyboard, pad and tests all go through here).
 func press(action: String) -> void:
@@ -315,6 +317,8 @@ func press(action: String) -> void:
 			buffer_t = BUFFER_TIME
 		"magic":
 			_try_magic()
+		"heal":
+			eat_salt()
 		"jump":
 			if state == State.MOVE and is_on_floor():
 				velocity.y = jump_velocity
@@ -584,6 +588,7 @@ func _physics_process(delta: float) -> void:
 	_perfect_cd = maxf(_perfect_cd - delta, 0.0)
 	iframes = maxf(iframes - delta, 0.0)
 	health.invulnerable = iframes > 0.0 or state == State.DEAD
+	_heal_tick(delta)
 	if Input.is_action_just_pressed("jump") and not _talking_calm():
 		press("jump")
 
@@ -998,6 +1003,89 @@ func _on_hit(_amount: float, kb: Vector3, _source: Node) -> void:
 		Fx.hit_stop(get_tree(), 70)
 	velocity.x = kb.x
 	velocity.z = kb.z
+
+## art26 P0: stone salt (R / D-pad up). One bite: salt -1, +HEAL_HP over HEAL_TIME s; Teo keeps moving and fighting, a
+## hit does not stop it. A soft chalk-cream rim on Teo for HEAL_RIM s (an overlay on his meshes; never pink, never a
+## white-out). Full hp or no salt: nothing happens but the HUD's pips give a small shake.
+const HEAL_HP := 35.0
+const HEAL_TIME := 1.0
+const HEAL_RIM := 0.4
+const HEAL_CREAM := Color(0.97, 0.95, 0.88)
+var heal_left := 0.0          # hp still to come from the bites in progress
+var _heal_rate := 0.0
+var _rim_t := -1.0
+var _rim_mat: ShaderMaterial
+var _rim_meshes: Array = []
+const RIM_SHADER := """
+shader_type spatial;
+render_mode unshaded, blend_mix, cull_back, depth_draw_never, shadows_disabled, fog_disabled;
+uniform vec3 tint : source_color = vec3(0.97, 0.95, 0.88);
+uniform float alpha = 0.0;
+void fragment() {
+	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.0);
+	ALBEDO = tint;
+	ALPHA = alpha * rim;
+}
+"""
+
+func eat_salt() -> bool:
+	if health == null or health.is_dead() or state == State.DEAD or input_locked or is_instance_valid(talk_focus):
+		return false
+	if Save.salt() <= 0 or health.hp >= health.max_hp - 0.01:
+		get_tree().call_group("hud", "salt_refused")
+		return false
+	Save.set_salt(Save.salt() - 1)
+	heal_left += HEAL_HP
+	_heal_rate = HEAL_HP / HEAL_TIME
+	if has_node("/root/Sfx"):
+		get_node("/root/Sfx").play("flare", 1.6, -8.0)
+	_rim_start()
+	get_tree().call_group("hud", "salt_bitten", health.hp / health.max_hp)
+	print("Player: salt eaten (%d left), hp %.1f" % [Save.salt(), health.hp])
+	return true
+
+func _heal_tick(delta: float) -> void:
+	if heal_left > 0.0:
+		if health.is_dead():
+			heal_left = 0.0
+		else:
+			var a := minf(heal_left, _heal_rate * delta)
+			heal_left -= a
+			health.heal(a)
+			if heal_left < 0.0001:
+				heal_left = 0.0
+	if _rim_t >= 0.0:
+		_rim_t += delta
+		var k := clampf(1.0 - _rim_t / HEAL_RIM, 0.0, 1.0)
+		if _rim_mat:
+			_rim_mat.set_shader_parameter("alpha", 0.85 * k)
+		if _rim_t >= HEAL_RIM:
+			_rim_t = -1.0
+			for mi in _rim_meshes:
+				if is_instance_valid(mi) and (mi as GeometryInstance3D).material_overlay == _rim_mat:
+					(mi as GeometryInstance3D).material_overlay = null
+			_rim_meshes.clear()
+
+func rim_on() -> bool:
+	return _rim_t >= 0.0
+
+func _rim_start() -> void:
+	if _rim_mat == null:
+		var sh := Shader.new()
+		sh.code = RIM_SHADER
+		_rim_mat = ShaderMaterial.new()
+		_rim_mat.shader = sh
+		_rim_mat.set_shader_parameter("tint", HEAL_CREAM)
+	_rim_mat.set_shader_parameter("alpha", 0.85)
+	_rim_t = 0.0
+	if model == null:
+		return
+	_rim_meshes.clear()
+	for n in model.find_children("*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D
+		if mi.material_overlay == null or mi.material_overlay == _rim_mat:
+			mi.material_overlay = _rim_mat
+			_rim_meshes.append(mi)
 
 const HURT_LEN := {"Hit_Chest": 0.333, "Hit_Head": 0.433, "Hit_Knockback": 0.8}
 var _hurt_stop_ms := -100000

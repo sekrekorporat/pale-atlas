@@ -169,6 +169,8 @@ func _ready() -> void:
 				(e as Enemy).health.hurt(9999.0)
 			await _frames(4)
 			_check(Save.flag(FieldPacks.flag_name(id)), "(f) pack %s cleared -> flag %s" % [id, FieldPacks.flag_name(id)])
+			var sd := get_tree().get_nodes_in_group("salt_drop").filter(func(n): return str(n.get_meta("pack", "")) == id)
+			_check(sd.size() == 1, "(art26) pack %s cleared -> one stone-salt drop (%d)" % [id, sd.size()])
 	# (e) rest with a woken pack 22 m away, then one of it 8 m away
 	_put(0, -6)
 	await _frames(30)
@@ -188,6 +190,7 @@ func _ready() -> void:
 	await _load()
 	await _frames(30)
 	_check(_members().is_empty(), "(f) reload: %d pack members up (0, all cleared)" % _members().size())
+	_check(get_tree().get_nodes_in_group("salt_drop").is_empty(), "(art26) reload: no stone-salt drop left from before (%d)" % get_tree().get_nodes_in_group("salt_drop").size())
 	_put(0, -6)
 	pro.done["waystone"] = true
 	await _frames(30)

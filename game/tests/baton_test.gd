@@ -4,6 +4,11 @@
 ## press -> flag, "Obtained" once, Teo's line once, node gone <= 1.6 s later, input_locked <= 0.4 s; the card has 3
 ## lines + hint with the flag and 2 + hint without; the east-wall hint is skipped with the flag on the east step; the
 ## reload cases of item 5 (saved x back, gone with the flag).
+## art26 P1b (QA 25): the prompt shows in the first frame the baton is in range, strip line or not (sampled every 0.25 s
+## from the beat: 0 samples in range with the prompt hidden); deaths at x -6 / 0 / +6 with Teo at 0 -> the rod 2-5 m
+## from Teo and its screen x inside 160-1120 at 1280 wide; walking into the cut without F -> exactly one rod in the
+## nave, >= 2 m from Teo, >= 1.5 m from any collider, on the line to the south door, and the take works there; a load
+## in the nave without the flag -> the rod in the nave; with the flag -> none anywhere.
 extends Node
 
 var fails: Array[String] = []
@@ -82,6 +87,9 @@ func _ready() -> void:
 	Save.path = "user://baton_test_save.json"
 	await get_tree().process_frame
 	await _take_run()
+	await _prompt_run()
+	await _spot_runs()
+	await _nave_run()
 	await _card_runs()
 	await _hint_run()
 	await _reload_runs()
@@ -156,6 +164,130 @@ func _take_run() -> void:
 	check("a second press: nothing more (%d obtained)" % (hud.obtained_shown - shown0), hud.obtained_shown - shown0 == 1 and batons().is_empty())
 	await close(scene)
 
+func _prompt_run() -> void:
+	fresh_flags()
+	var scene := await open_belfry()
+	var bel := scene.get_node("Belfry")
+	var player := scene.get_node("Player") as Player
+	bel._qa_wayout_start(false)
+	var t := 0.0
+	var samples := 0
+	var in_range := 0
+	var bad := 0
+	var strip_samples := 0
+	var first_in := -1.0
+	var first_shown := -1.0
+	var placed := false
+	var k := 0
+	while t < 12.0:
+		await get_tree().process_frame
+		t += get_process_delta_time()
+		if not placed and is_instance_valid(bel.baton):
+			placed = true
+			player.global_position = Vector3(bel.baton.global_position.x - 1.0, player.global_position.y, bel.LANE.z)
+			player.velocity = Vector3.ZERO
+		k += 1
+		if k % 15 != 0:
+			continue
+		samples += 1
+		if bel.nearest_use() == "baton":
+			in_range += 1
+			if first_in < 0.0:
+				first_in = t
+			var box := get_tree().get_first_node_in_group("dialogue_box") as DialogueBox
+			if box != null and box.panel.visible and box.strip:
+				strip_samples += 1
+			if bel.prompt.visible and first_shown < 0.0:
+				first_shown = t
+			if not bel.prompt.visible:
+				bad += 1
+	check("prompt every 0.25 s from the beat: %d samples, %d with the baton in range (%d of them under a strip line), %d with the prompt hidden (first in range %.2f s, first shown %.2f s)" % [samples, in_range, strip_samples, bad, first_in, first_shown], in_range > 10 and strip_samples > 0 and bad == 0)
+	await close(scene)
+
+func _spot_runs() -> void:
+	fresh_flags()
+	var scene := await open_belfry()
+	var bel := scene.get_node("Belfry")
+	var player := scene.get_node("Player") as Player
+	bel._qa_wayout_start(false)
+	player.global_position = Vector3(0, bel.LANE.y + 1.0, bel.LANE.z)
+	await frames(45)
+	var cam := get_viewport().get_camera_3d()
+	var vw := float(get_viewport().get_visible_rect().size.x)
+	for dx in [-6.0, 0.0, 6.0]:
+		bel._beat_at = Vector3(dx, bel.LANE.y, bel.LANE.z)
+		bel._drop_px = 0.0
+		player.global_position = Vector3(0, bel.LANE.y + 1.0, bel.LANE.z)
+		var x: float = bel.baton_spot()
+		var sx := -1.0
+		if cam:
+			sx = cam.unproject_position(Vector3(x, bel.LANE.y + bel.GLINT_UP, bel.LANE.z)).x / vw * 1280.0
+		check("death at x %+.0f, Teo at 0: the rod at x %.2f = %.2f m from Teo (2-5), screen x %.0f of 1280 (160-1120)" % [dx, x, absf(x), sx], absf(x) >= 2.0 and absf(x) <= 5.0 and sx >= 160.0 and sx <= 1120.0)
+	await close(scene)
+
+func _collider_clear(scene: Node, pos: Vector3, r: float, exclude: Array) -> float:
+	# smallest horizontal clearance to any collider between 0.2 and 2.2 m above the floor (cylinder query, r = radius)
+	var space := (scene as Node).get_viewport().world_3d.direct_space_state
+	var q := PhysicsShapeQueryParameters3D.new()
+	var cyl := CylinderShape3D.new()
+	cyl.radius = r
+	cyl.height = 2.0
+	q.shape = cyl
+	q.transform = Transform3D(Basis(), pos + Vector3(0, 1.2, 0))
+	q.exclude = exclude
+	q.collide_with_areas = false
+	var hits := space.intersect_shape(q, 16)
+	return -1.0 if hits.size() > 0 else r
+
+func _nave_run() -> void:
+	fresh_flags()
+	var scene := await open_belfry()
+	var bel := scene.get_node("Belfry")
+	var player := scene.get_node("Player") as Player
+	var hud := get_tree().get_first_node_in_group("hud")
+	bel._qa_wayout_start(false)
+	await frames(45)
+	check("nave run: the rod lies in the shaft first (%d, in nave %s)" % [batons().size(), bel.baton_in_nave], batons().size() == 1 and not bel.baton_in_nave)
+	# walk on without F: straight into the cut
+	bel._start_cut()
+	var t := 0.0
+	while t < 2.0:
+		await get_tree().physics_frame
+		t += DT
+	var bs := batons()
+	var ok_one: bool = bs.size() == 1 and bel.baton_in_nave
+	var bp: Vector3 = bs[0].global_position if bs.size() > 0 else Vector3.ZERO
+	var teo := player.global_position
+	var d_teo := Vector2(bp.x - teo.x, bp.z - teo.z).length()
+	var clear := _collider_clear(scene, bp, 1.5, [player.get_rid()])
+	var door: Vector3 = bel.SOUTH_DOOR
+	var ns: Vector3 = bel.NAVE_SPOT
+	var on_line := absf(bp.x - ns.x) < 0.3 and bp.z > ns.z and bp.z < door.z
+	check("after the cut without F: exactly one rod in the nave (%d, in nave %s) at (%.2f, %.2f, %.2f)" % [bs.size(), bel.baton_in_nave, bp.x, bp.y, bp.z], ok_one)
+	check("it lies %.2f m from Teo (>= 2), no collider within 1.5 m (%s), on the line NAVE_SPOT -> south door (%s)" % [d_teo, "clear" if clear > 0.0 else "HIT", on_line], d_teo >= 2.0 and clear > 0.0 and on_line)
+	# the floor under it
+	var space := player.get_world_3d().direct_space_state
+	var rq := PhysicsRayQueryParameters3D.create(bp + Vector3(0, 2.0, 0), bp + Vector3(0, -2.0, 0))
+	rq.exclude = [player.get_rid()]
+	var hit := space.intersect_ray(rq)
+	check("on the nave floor (rod y %.3f, floor y %s)" % [bp.y, str(snappedf(float(hit["position"].y), 0.001)) if hit.size() > 0 else "-"], hit.size() > 0 and absf(float(hit["position"].y) - bp.y) < 0.06)
+	# take it there
+	player.global_position = Vector3(bp.x, teo.y, bp.z - 1.0)
+	player.velocity = Vector3.ZERO
+	await frames(3)
+	check("in the nave nearest_use() = baton (%s), prompt shown %s" % [bel.nearest_use(), bel.prompt.visible], bel.nearest_use() == "baton" and bel.prompt.visible)
+	var shown0: int = hud.obtained_shown
+	await press_interact()
+	t = 0.0
+	var gone := false
+	while t < 2.0:
+		await get_tree().physics_frame
+		t += DT
+		if batons().is_empty():
+			gone = true
+	check("taken in the nave: flag %s, obtained %d, node gone %s" % [Save.flag("cantor_baton"), hud.obtained_shown - shown0, gone], Save.flag("cantor_baton") and hud.obtained_shown - shown0 == 1 and gone)
+	await close(scene)
+
 func _card_runs() -> void:
 	for with_flag in [true, false]:
 		fresh_flags(["cantor_baton"] if with_flag else [])
@@ -202,14 +334,17 @@ func _reload_runs() -> void:
 	var bel := scene.get_node("Belfry")
 	await frames(10)
 	var bs := batons()
-	check("load after the card without the flag: the rod back at its saved x (%d, x %s)" % [bs.size(), str(bs[0].global_position.x) if bs.size() > 0 else "-"], bs.size() == 1 and absf(bs[0].global_position.x + 11.5) < 0.01)
+	var np: Vector3 = bel.baton_nave_pos()
+	check("load after the card without the flag (saved shaft x -11.5): the rod in the nave, not in the plugged shaft (%d, at %s, nave spot %s)" % [bs.size(), str(bs[0].global_position) if bs.size() > 0 else "-", str(np)], bs.size() == 1 and bs[0].global_position.distance_to(np) < 0.01)
 	await close(scene)
-	fresh_flags(["belfry_moth_down", "mirela_joined", "chapter1_done", "belfry_way_out"])
+	fresh_flags(["belfry_moth_down", "mirela_joined", "belfry_way_out"])
 	scene = await open_belfry()
 	bel = scene.get_node("Belfry")
+	var pl := scene.get_node("Player") as Player
 	await frames(10)
 	bs = batons()
-	check("no saved x: at the default x 2.0 (%s)" % (str(bs[0].global_position.x) if bs.size() > 0 else "-"), bs.size() == 1 and absf(bs[0].global_position.x - 2.0) < 0.01)
+	np = bel.baton_nave_pos()
+	check("load in the nave before the card without the flag: the rod in the nave (%d, at %s), Teo in the nave %s, %.2f m away" % [bs.size(), str(bs[0].global_position) if bs.size() > 0 else "-", str(pl.global_position), Vector2(np.x - pl.global_position.x, np.z - pl.global_position.z).length()], bs.size() == 1 and bs[0].global_position.distance_to(np) < 0.01 and pl.global_position.y > -5.0)
 	await close(scene)
 	fresh_flags(["belfry_moth_down", "mirela_joined", "chapter1_done", "belfry_way_out", "cantor_baton"])
 	scene = await open_belfry()

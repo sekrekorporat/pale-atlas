@@ -63,13 +63,31 @@ var _clip_fps := 30.0
 var _tell_hooked := {}
 
 func _tells_setup() -> void:
+	# art26 P2 (QA25-06): on Godot 4.7.2 OS.get_cmdline_args() holds no engine options, so the take never wrote its
+	# tells.json. The path comes from the Movie Maker itself; the clip fps from a user arg `-- clip_fps=15`, else
+	# editor/movie_writer/fps. The old reading stays as a fallback.
+	var mp := Engine.get_write_movie_path()
+	if mp != "":
+		_tells_path = mp.get_basename() + ".tells.json"
+		_clip_fps = maxf(float(ProjectSettings.get_setting("editor/movie_writer/fps", 60)), 1.0)
 	var args := OS.get_cmdline_args()
 	for i in args.size():
 		if args[i] == "--fixed-fps" and i + 1 < args.size():
 			_clip_fps = maxf(float(args[i + 1]), 1.0)
-		elif args[i] == "--write-movie" and i + 1 < args.size():
+		elif args[i] == "--write-movie" and i + 1 < args.size() and _tells_path == "":
 			_tells_path = args[i + 1].get_basename() + ".tells.json"
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("clip_fps="):
+			_clip_fps = maxf(float(a.trim_prefix("clip_fps=")), 1.0)
 	get_tree().node_added.connect(_on_node_added_tell)
+
+## art26 P2 (QA25 addendum 2 item 5): Teo's hits in the take log, so a take shows tell -> hit pairs.
+var _hit_hooked := false
+func _hook_teo_hits() -> void:
+	if _hit_hooked or player == null or player.health == null:
+		return
+	_hit_hooked = true
+	player.health.damaged.connect(func(_a, _s): note("Teo hit %.0f" % player.health.hp))
 
 func _on_node_added_tell(n: Node) -> void:
 	if n is Enemy and not _tell_hooked.has(n.get_instance_id()):
@@ -168,6 +186,7 @@ func find_player() -> void:
 	for i in 240:
 		player = get_tree().get_first_node_in_group("player") as Player
 		if is_instance_valid(player):
+			_hook_teo_hits()
 			return
 		await get_tree().process_frame
 

@@ -122,8 +122,8 @@ func _ready() -> void:
 		# loads into the drained nave with the stair plugged and the south door lit (goal: the south door), no card;
 		# after the card (chapter1_done) the chamber stays fallen and Teo starts at the entrance as before.
 		_apply_way_out()
-		if not Save.flag("cantor_baton"): # art25 P0.5: not taken = it still lies where it fell
-			_spawn_baton(float(Save.data.get("baton_x", BATON_DEFAULT_X)))
+		if not Save.flag("cantor_baton"): # art26 P1b.2: not taken = it lies in the nave on the way out (the shaft is plugged)
+			_spawn_baton(0.0, true)
 		if not Save.flag("chapter1_done"):
 			Save.set_flag("belfry_way_out")
 			if player:
@@ -634,6 +634,7 @@ func _exit_tree() -> void:
 		Engine.time_scale = 1.0
 	_fight_camera(false)
 
+const SHAFT_STILL := Color(0.10, 0.115, 0.13)
 func _build_shaft() -> void:
 	# Phase 3: the lane in the tower shaft below the chamber, over the flooded nave.
 	_box(self, LANE + Vector3(0, -0.5, 0), Vector3(30, 1, 4), DARK_STONE)
@@ -645,7 +646,14 @@ func _build_shaft() -> void:
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(60, 30)
 	deep.mesh = pm
-	deep.material_override = BelfrySet.water(true)
+	# art26 P3.1 (NieR gap 7.5, no sky under a floor): the open water mirrored the grey sky and the sun under the lane;
+	# now dark still water that mirrors nothing (matte, near no specular), so the floor ends on a readable edge.
+	var still := StandardMaterial3D.new()
+	still.albedo_color = SHAFT_STILL
+	still.roughness = 0.9
+	still.metallic_specular = 0.05
+	deep.material_override = still
+	deep.name = "ShaftStill"
 	deep.position = LANE + Vector3(0, -1.6, 6)
 	add_child(deep)
 	var zone := CameraZone.new()
@@ -785,15 +793,27 @@ func _dialogue_busy() -> bool:
 	var box := get_tree().get_first_node_in_group("dialogue_box") as DialogueBox
 	return box != null and box.panel.visible
 
-## art25 P0.2: one press takes the baton even while a 'down' strip line plays (strip lines never hold Teo; the box
-## would otherwise take that F to skip a line). A BOX line or a choice still comes first.
+## art26 P1b.1 (QA25-02, spec 26 ADDENDUM 1): what blocks a use press and hides the [F] prompt is a BOX line or an open
+## choice, never a strip line (Replicant shows the context prompt while a companion line is on screen). Round 25 hid
+## the prompt for 11.75 s of 'down' strip lines while F already worked.
+func _box_blocks_use() -> bool:
+	var box := get_tree().get_first_node_in_group("dialogue_box") as DialogueBox
+	return box != null and box.panel.visible and (not box.strip or box.choosing)
+
+## art25 P0.2 / art26 P1b.1: one press uses the nearest thing even while a strip line plays (strip lines never hold
+## Teo; the box would otherwise take that F to skip a line). A BOX line or a choice still comes first. With no line on
+## screen the baton is taken here and everything else goes through _unhandled_input as before.
 func _input(event: InputEvent) -> void:
-	if not event.is_action_pressed("interact") or not baton_ready() or nearest_use() != "baton":
+	if not event.is_action_pressed("interact") or player == null or end_card != null or reveal_running():
+		return
+	var u := nearest_use()
+	if u == "" or _box_blocks_use():
 		return
 	var box := get_tree().get_first_node_in_group("dialogue_box") as DialogueBox
-	if box != null and box.panel.visible and (not box.strip or box.choosing):
+	var strip_on := box != null and box.panel.visible
+	if u != "baton" and not strip_on:
 		return
-	take_baton()
+	use(u)
 	get_viewport().set_input_as_handled()
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -1547,7 +1567,7 @@ func _process(_delta: float) -> void:
 	update_nave_fade(_delta)
 	_qa_top_lines()
 	var u := nearest_use() if end_card == null else ""
-	prompt.visible = u != "" and not _dialogue_busy()
+	prompt.visible = u != "" and not _box_blocks_use() # art26 P1b.1 (QA25-02): a strip line no longer hides it
 	if u == "baton":
 		prompt.text = "[F]  take the baton"
 	else:
@@ -2006,6 +2026,7 @@ func _cut_step(delta: float) -> void:
 			_set_flag("belfry_way_out")
 			_apply_way_out()
 			_place_in_nave(true)
+			_baton_to_nave() # art26 P1b.2: not taken in the shaft -> it waits in the nave on the way out
 		return
 	var a := clampf(1.0 - (cut_t - CUT_IN) / CUT_OUT, 0.0, 1.0)
 	_flash.color.a = a
@@ -2200,77 +2221,43 @@ var _glint_mat: ShaderMaterial
 var _glint: MeshInstance3D
 var _glint_light: OmniLight3D
 
-const BATON_INK_SHADER := """
-shader_type spatial;
-render_mode unshaded, cull_front, fog_disabled, shadows_disabled;
-uniform vec3 ink : source_color = vec3(0.07, 0.07, 0.09);
-uniform float width = 0.006;
-uniform float min_px = 1.3;
-uniform float alpha = 1.0;
-void vertex() {
-	float dist = -(MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).z;
-	float px_m = 2.0 * dist / (PROJECTION_MATRIX[1][1] * VIEWPORT_SIZE.y);
-	VERTEX += NORMAL * max(width, min_px * px_m);
-}
-void fragment() {
-	ALBEDO = ink;
-	if (alpha < 0.999) { ALPHA = alpha; }
-}
-"""
-const BATON_SHADOW_SHADER := """
-shader_type spatial;
-render_mode unshaded, fog_disabled, shadows_disabled, depth_draw_never, cull_disabled;
-uniform vec3 ink : source_color = vec3(0.07, 0.07, 0.09);
-uniform float alpha = 0.88;
-void fragment() {
-	vec2 d = (UV - vec2(0.5)) * 2.0;
-	float r = length(d);
-	ALBEDO = ink;
-	ALPHA = alpha * (1.0 - smoothstep(0.35, 1.0, r));
-}
-"""
-const GLINT_SHADER := """
-shader_type spatial;
-render_mode unshaded, fog_disabled, shadows_disabled, depth_draw_never, cull_disabled, blend_mix;
-uniform vec3 col : source_color = vec3(0.97, 0.95, 0.88);
-uniform float gain = 3.0;
-uniform float alpha = 1.0;
-uniform float pulse_s = 1.6;
-void vertex() {
-	float k = 0.85 + 0.15 * cos(TIME * 6.2831853 / pulse_s); // 0.7 <-> 1.0 of the full size
-	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0] * k, INV_VIEW_MATRIX[1] * k, INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
-}
-void fragment() {
-	vec2 d = abs((UV - vec2(0.5)) * 2.0);
-	// two crossed arms, thin and tapering to their tips, plus a small disc
-	float arm_h = (1.0 - smoothstep(0.0, 0.9, d.x)) * (1.0 - smoothstep(0.06, 0.11, d.y * (1.0 + 1.5 * d.x)));
-	float arm_v = (1.0 - smoothstep(0.0, 0.9, d.y)) * (1.0 - smoothstep(0.06, 0.11, d.x * (1.0 + 1.5 * d.y)));
-	float disc = 1.0 - smoothstep(0.16, 0.24, length(d));
-	float a = clamp(max(max(arm_h, arm_v), disc), 0.0, 1.0);
-	ALBEDO = col * gain;
-	ALPHA = a * alpha;
-}
-"""
+## art26 P0: the hull, contact shadow and star glint are shared with the stone-salt drop (scripts/world/pickup.gd).
+const BATON_INK_SHADER := Pickup.INK_SHADER
+const BATON_SHADOW_SHADER := Pickup.SHADOW_SHADER
+const GLINT_SHADER := Pickup.GLINT_SHADER
 
 ## Where the baton falls: under where he unravelled (x of _beat_at on the lane), moved to the nearest flat spot when
 ## that lands on a rubble step or ramp or within BATON_CLEAR of Teo or of his drop point; ties go toward the doorway.
+## art26 P1b.3 (QA25-04): the rod could land 10 m from Teo at the frame's edge (death at x -6, Teo at 0 -> -9.95). Now
+## the first pass keeps flats within BATON_NEAR of Teo on his door side (toward the doorway at CUT_X), the second
+## any side within BATON_NEAR, the third the round-25 rule; inside a pass: nearest to the death point, ties to the door.
+const BATON_NEAR := 5.0
 func baton_spot() -> float:
 	var want := clampf(_beat_at.x, -14.3, 14.3)
 	var teo_x := player.global_position.x if player else 0.0
-	var best := BATON_DEFAULT_X
-	var best_d := INF
-	for f in BATON_FLATS:
-		var r: Vector2 = f
-		var steps := 60
-		for i in steps + 1:
-			var x := lerpf(r.x, r.y, float(i) / float(steps))
-			if absf(x - teo_x) < BATON_CLEAR or absf(x - _drop_px) < BATON_CLEAR:
-				continue
-			var d := absf(x - want) - (0.001 if x > want else 0.0) # toward the door (+x) on a tie
-			if d < best_d:
-				best_d = d
-				best = x
-	return best
+	var door_x := (CUT_X.x + CUT_X.y) * 0.5
+	var door_side := 1.0 if door_x >= teo_x else -1.0
+	for pass_i in 3:
+		var best := INF
+		var best_d := INF
+		for f in BATON_FLATS:
+			var r: Vector2 = f
+			var steps := 60
+			for i in steps + 1:
+				var x := lerpf(r.x, r.y, float(i) / float(steps))
+				if absf(x - teo_x) < BATON_CLEAR or absf(x - _drop_px) < BATON_CLEAR:
+					continue
+				if pass_i < 2 and absf(x - teo_x) > BATON_NEAR:
+					continue
+				if pass_i == 0 and (x - teo_x) * door_side <= 0.0:
+					continue
+				var d := absf(x - want) - (0.001 if x > want else 0.0) # toward the door (+x) on a tie
+				if d < best_d:
+					best_d = d
+					best = x
+		if best < INF:
+			return best
+	return BATON_DEFAULT_X
 
 func baton_ready() -> bool:
 	return is_instance_valid(baton) and _baton_taken_t < 0.0 and not _beat_on and _beat_cam_hold < 0.0 \
@@ -2282,9 +2269,12 @@ func _baton_step(delta: float) -> void:
 		if _baton_t >= BATON_AFTER:
 			_baton_t = -1.0
 			if not Save.flag("cantor_baton") and not is_instance_valid(baton):
-				var x := baton_spot()
-				Save.data["baton_x"] = x # art25 P0.5: a load puts it back here until it is taken
-				_spawn_baton(x)
+				if _cut_swapped:
+					_spawn_baton(0.0, true) # art26 P1b.2: he was quicker than the fall: it waits in the nave
+				else:
+					var x := baton_spot()
+					Save.data["baton_x"] = x # art25 P0.5 (art26: only while Teo is in the shaft)
+					_spawn_baton(x)
 	if _baton_lock_t >= 0.0:
 		_baton_lock_t += delta
 		baton_lock_s = _baton_lock_t
@@ -2325,15 +2315,39 @@ func _baton_rod_parts(root: Node3D, ink_mat: ShaderMaterial, wood: StandardMater
 		k.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(k)
 
-func _spawn_baton(x: float) -> void:
+## art26 P1b.2 (QA25-03, LEAD 25's option b): walking on into the cut no longer loses the baton. If it was not taken
+## when the cut to the nave starts it lies in the nave on the way out: BATON_NAVE_BACK m from NAVE_SPOT toward the lit
+## south door (x -2..2 at z 2.3), same rod, glint, prompt and take. A load with belfry_moth_down and no flag always
+## puts it there too (the shaft is plugged; round 25's reload spawned a rod nobody could reach). `baton_x` keeps its
+## meaning only while Teo is in the shaft.
+const BATON_NAVE_BACK := 2.0
+const NAVE_FLOOR_Y := 0.0
+const SOUTH_DOOR := Vector3(0, 0, 2.3)
+var baton_in_nave := false
+
+func baton_nave_pos() -> Vector3:
+	var d := SOUTH_DOOR - NAVE_SPOT
+	d.y = 0.0
+	var p := NAVE_SPOT + d.normalized() * BATON_NAVE_BACK
+	p.y = NAVE_FLOOR_Y
+	return p
+
+func _baton_to_nave() -> void:
+	_baton_t = -1.0
+	if Save.flag("cantor_baton"):
+		return
+	_spawn_baton(0.0, true)
+
+func _spawn_baton(x: float, in_nave := false) -> void:
 	if is_instance_valid(baton):
 		baton.queue_free()
 	baton_x = x
+	baton_in_nave = in_nave
 	_baton_mats.clear()
 	baton = Node3D.new()
 	baton.name = "CantorBaton"
 	add_child(baton)
-	baton.global_position = Vector3(x, LANE.y, LANE.z)
+	baton.global_position = baton_nave_pos() if in_nave else Vector3(x, LANE.y, LANE.z)
 	baton.add_to_group("cantor_baton")
 	var rod := Node3D.new()
 	rod.name = "Rod"
@@ -2363,27 +2377,10 @@ func _spawn_baton(x: float) -> void:
 	sh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	baton.add_child(sh)
 	_baton_mats.append(sm)
-	_glint = MeshInstance3D.new()
-	_glint.name = "Glint"
-	var qm := QuadMesh.new()
-	qm.size = Vector2(GLINT_SIZE, GLINT_SIZE)
-	_glint.mesh = qm
-	_glint.position = Vector3(0, GLINT_UP, 0)
-	_glint_mat = _shader_mat(GLINT_SHADER)
-	_glint_mat.set_shader_parameter("col", BATON_BONE)
-	_glint_mat.set_shader_parameter("gain", GLINT_GAIN)
-	_glint_mat.set_shader_parameter("pulse_s", GLINT_PULSE)
-	_glint.material_override = _glint_mat
-	_glint.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	baton.add_child(_glint)
-	_glint_light = OmniLight3D.new()
-	_glint_light.name = "GlintLight"
-	_glint_light.light_color = BATON_BONE
-	_glint_light.light_energy = GLINT_LIGHT
-	_glint_light.omni_range = 3.0
-	_glint_light.shadow_enabled = false
-	_glint_light.position = Vector3(0, GLINT_UP, 0)
-	baton.add_child(_glint_light)
+	var g := Pickup.add_glint(baton, BATON_BONE, GLINT_UP, GLINT_SIZE, GLINT_GAIN, GLINT_PULSE, GLINT_LIGHT)
+	_glint = g["mesh"]
+	_glint_mat = g["mat"]
+	_glint_light = g["light"]
 
 ## One press within USE_RANGE: flag + the "Obtained" line + Teo's line; the rod rises to his chest 0.6 m in front of
 ## him, turns once in 1.2 s on its own (he can walk away) and fades over 0.25 s; Teo stands BATON_LOCK s.
@@ -2392,7 +2389,8 @@ func take_baton() -> void:
 		return
 	_baton_taken_t = 0.0
 	_set_flag("cantor_baton")
-	_sfx("pickup") # only if such a sound exists (no new audio this round)
+	if has_node("/root/Sfx"): # art26 P0.2: the area chime a major third up (no new audio file)
+		get_node("/root/Sfx").play("area", 1.26, -4.0)
 	get_tree().call_group("hud", "obtained", "the Cantor's baton")
 	say("baton")
 	if player:
