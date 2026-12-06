@@ -1340,7 +1340,9 @@ func _beat_line(k: float) -> void:
 	tw.set_parallel(true)
 	tw.tween_property(m, "global_position", to, BEAT_FLIGHT).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
 	tw.tween_property(m, "rotation:y", m.rotation.y + randf_range(-BEAT_SPIN, BEAT_SPIN), BEAT_FLIGHT)
+	tw.tween_property(mat, "albedo_color", Color(BEAT_INK.r, BEAT_INK.g, BEAT_INK.b, 0.9), BEAT_INK_TIME).set_delay(BEAT_INK_AT) # up past the roof line: ink on the sky
 	tw.tween_property(mat, "albedo_color:a", 0.0, BEAT_FLIGHT * BEAT_FADE).set_delay(BEAT_FLIGHT * (1.0 - BEAT_FADE))
+	m.set_meta("y0", m.global_position.y)
 	tw.chain().tween_callback(m.queue_free)
 
 ## The drawn lines don't vanish: they drift up and away, like seeds. (Kept for callers; the death beat uses _beat_line.)
@@ -1695,11 +1697,21 @@ uniform vec3 core : source_color = vec3(1.0, 0.93, 0.78);
 uniform float k = 1.0;
 uniform float gain = 1.6;
 uniform vec2 core_at = vec2(0.5, 0.62);
+uniform vec3 base : source_color = vec3(0.0);
 void fragment() {
 	float c = 1.0 - smoothstep(0.0, 0.8, distance(UV, core_at));
-	ALBEDO = mix(col, core, c) * gain * k;
+	// art24 P2.3 (QA22-02): with the light still off (k 0, the death beat) the opening reads as the nave's dark stone
+	// receding (base, a touch lighter at the core), never as a pure-black hole beside the dying Cantor
+	ALBEDO = max(mix(col, core, c) * gain * k, base * (0.8 + 0.4 * c));
 }
 """
+## art24 P2.3: the unlit doorway (sRGB; luma ~0.13, the shadowed nave stone beside it in end_2.2 reads 0.12-0.2)
+const DOOR_DARK := Color(0.135, 0.125, 0.115)
+## art24 P2.4 (QA22-03): the drifting lines turn to ink once they are up in the white sky (they were 1 px grey on
+## near-white, noise); ink as everywhere else (spec 24 P2.4)
+const BEAT_INK := Color(0.07, 0.07, 0.09)
+const BEAT_INK_AT := 0.45
+const BEAT_INK_TIME := 0.35
 ## art21 P1.1 (owner msg 37892: on the chapter card Teo stood on a glowing white slab, luma 0.92-0.96 over 36 % of the
 ## lower frame): OutsideDay draws with this. `a` 1 = the old white ground (gain DAY_GAIN, hard edges), seen from inside
 ## over the low south wall; `a` OUT_POOL_ALPHA = a soft cream pool on the paving (gain 1.0, edges and the far end fade),
@@ -1816,12 +1828,13 @@ func _build_back_wall() -> void:
 	_door_mat.set_shader_parameter("core", DOOR_CORE)
 	_door_mat.set_shader_parameter("gain", DOOR_GAIN)
 	_door_mat.set_shader_parameter("k", 0.0)
+	_door_mat.set_shader_parameter("base", DOOR_DARK)
 	q.material_override = _door_mat
 	q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_door_root.add_child(q)
 	var ink := StandardMaterial3D.new()
 	ink.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	ink.albedo_color = Color(0.05, 0.05, 0.06)
+	ink.albedo_color = BEAT_INK # art24 P2.3: was (0.05, 0.05, 0.06), the doorway box's p01 must stay >= 0.06
 	ink.disable_fog = true
 	for j in [[Vector3(x0 + 0.03, DOOR_SILL + DOOR_H * 0.5, DOOR_Z - DOOR_RECESS * 0.5), Vector3(0.1, DOOR_H, DOOR_RECESS + 0.02)],
 			[Vector3(x1 - 0.03, DOOR_SILL + DOOR_H * 0.5, DOOR_Z - DOOR_RECESS * 0.5), Vector3(0.1, DOOR_H, DOOR_RECESS + 0.02)],

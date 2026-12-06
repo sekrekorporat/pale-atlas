@@ -153,6 +153,9 @@ func _main_run() -> void:
 	var mm_off_at := -1.0
 	var ramps_at := -1.0
 	var toast_early := false
+	var ink_hi := 0.0
+	var white_lo := 1.0
+	var door_dark_seen := false
 	var hud := get_tree().get_first_node_in_group("hud")
 	while rt < 3.4:
 		await get_tree().process_frame
@@ -167,6 +170,15 @@ func _main_run() -> void:
 			ramps_at = rt
 		if bel._beat_on and hud != null and str(hud.toast_text).begins_with("Quest updated: Leave"):
 			toast_early = true
+		for ln in get_tree().get_nodes_in_group("beat_lines"): # art24 P2.4: white low, ink up in the sky
+			var lm := (ln as MeshInstance3D).material_override as StandardMaterial3D
+			var rise: float = (ln as Node3D).global_position.y - float(ln.get_meta("y0", (ln as Node3D).global_position.y))
+			if rise >= 5.0:
+				ink_hi = maxf(ink_hi, lm.albedo_color.get_luminance())
+			elif rise < 0.5:
+				white_lo = minf(white_lo, lm.albedo_color.get_luminance())
+		if bel._door_root.visible and bel.door_k <= 0.0:
+			door_dark_seen = true
 	print("     kill -> free %.2f s, ramps %.2f s, door light %.2f s, minimap frame off %.2f s" % [free_at, ramps_at, light_at, mm_off_at])
 	check("input free at 2.8 +- 0.2 s (%.2f)" % free_at, absf(free_at - 2.8) <= 0.2)
 	check("the 4 ramps are built while the camera is on the sky (1.5..2.8 s: %.2f)" % ramps_at, ramps_at >= 1.4 and ramps_at <= 2.85)
@@ -174,6 +186,10 @@ func _main_run() -> void:
 	check("minimap fight frame off by +2.6 s (%.2f)" % mm_off_at, mm_off_at >= 0.0 and mm_off_at <= 2.6)
 	check("goal = the lit doorway (%s)" % target_id(), target_id() == "shaft_door")
 	check("no 'Quest updated' toast during the locked beat", not toast_early)
+	# art24 P2.3 (QA22-02): the opened doorway before its light is dark stone, not pure black (sRGB luma >= 0.06)
+	var dd: Color = bel._door_mat.get_shader_parameter("base")
+	check("the unlit doorway reads as dark stone (seen %s, luma %.3f, jambs %.3f; >= 0.06)" % [door_dark_seen, dd.get_luminance() * 0.8, bel.BEAT_INK.get_luminance()], dd.get_luminance() * 0.8 >= 0.06 and bel.BEAT_INK.get_luminance() >= 0.06)
+	check("death lines: white near him (min luma %.2f >= 0.8), ink once 5 m up in the sky (max luma %.2f <= 0.12)" % [white_lo, ink_hi], white_lo >= 0.8 and ink_hi > 0.0 and ink_hi <= 0.12)
 	var qa_seen := false
 	for i in 120:
 		await get_tree().process_frame
