@@ -255,11 +255,16 @@ func _shoot(n: int, set_k: Callable, k0: float, settle := 3) -> void:
 	var k := k0
 	var m := {}
 	var tries := 0
+	var k_used := k0 # the exposure of the last frame shot (k itself is already re-graded for a next try)
 	for t in 3:
 		tries = t + 1
 		set_k.call(k)
+		k_used = k
 		words.visible = false
+		_hide_ui(get_tree().root)
 		await _frames(settle)
+		_hide_ui(get_tree().root)
+		await _frames(1)
 		if dry:
 			_log("LOOKTITLE opt %d dry ok (scene built, k %.3f)" % [n, k])
 			return
@@ -278,7 +283,7 @@ func _shoot(n: int, set_k: Callable, k0: float, settle := 3) -> void:
 			k *= clampf(pow(mid / maxf(m["mean"], 0.01), 1.4), 0.5, 2.2)
 		else:
 			break
-	_log("LOOKTITLE opt %d mean_luma %.3f bright_share %.1f name_contrast %.3f cap_px %d exposure %.3f tries %d name_luma %.3f ring_luma %.3f name_box %s" % [n, m.get("mean", -1.0), 100.0 * m.get("bright", -1.0), m.get("contrast", -1.0), m.get("cap", -1), k, tries, m.get("name", -1.0), m.get("ring", -1.0), str(m.get("box", []))])
+	_log("LOOKTITLE opt %d mean_luma %.3f bright_share %.1f name_contrast %.3f cap_px %d exposure %.3f tries %d name_luma %.3f ring_luma %.3f name_box %s" % [n, m.get("mean", -1.0), 100.0 * m.get("bright", -1.0), m.get("contrast", -1.0), m.get("cap", -1), k_used, tries, m.get("name", -1.0), m.get("ring", -1.0), str(m.get("box", []))])
 
 func _clear() -> void:
 	if is_instance_valid(scene_root):
@@ -322,6 +327,9 @@ func _hide_ui(root: Node) -> void:
 		for c in r.find_children("*", "CanvasLayer", true, false):
 			if c != words_layer and not is_ancestor_of(c):
 				(c as CanvasLayer).visible = false
+				# art27a A0 (hold 1 caught the hp bar + the area-name card in opts 2 and 4: the HUD shows itself again
+				# after the hide): a hidden layer is also frozen, and _shoot hides again right before each capture
+				c.process_mode = Node.PROCESS_MODE_DISABLED
 	words_layer.visible = true
 
 func _night_sky(top: Color, horizon: Color, curve := 0.15) -> void:
