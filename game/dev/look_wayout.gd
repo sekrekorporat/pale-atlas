@@ -7,6 +7,8 @@ extends Node
 ##   wo_out.png    art21: Teo just outside the south door, before the card's white wash (player camera)
 ##   wo_card.png   the chapter card one step outside the south door
 ##   wo_hub.png    F -> Thistlecombe at the west gate, facing in
+##   rw_wait.png   art25 P0: the baton on the lane at beat + 4.3 s (prints LOOKREWARD item <x> <y>); rw_got.png 0.8 s
+##                 after the one F (the "Obtained" line above the minimap). The card then has its third line.
 ## + boxes.json (pixel rects = Camera3D.unproject_position of the world corners, min/max, rounded; BRIEF.md §1) and
 ## wo_log.txt. Measure: python3 /work/pale-atlas-ops/loop/iter_19/visual/wayout_measure.py <out_dir>
 ## Run: tools/look_wayout.sh <out_dir> (xvfb + llvmpipe, ~2 min; through heavyq).
@@ -59,6 +61,47 @@ func _ready() -> void:
 	var water_y := cam.unproject_position(Vector3(player.global_position.x, -14.0, -31.0)).y
 	boxes["field"] = [0, clampi(roundi(sky_y) + 2, 0, 720), 1280, clampi(roundi(water_y), 0, 720)]
 	_log("goal %s, minimap locked %s" % [hud.wayfinder.target.get("id", "") if hud else "?", hud.wayfinder.minimap.locked if hud else "?"])
+	# art25 P0: the Cantor's baton. rw_wait = the follow camera back, beat + 4.3 s (the door's clock starts at
+	# _end_beat), LOOKREWARD item <x> <y> = the rod's centre on screen; one F; rw_got 0.8 s after the press.
+	w = 0.0
+	while bel._door_t < 4.3 and w < 8.0:
+		await _secs(1.0 / 60.0)
+		w += 1.0 / 60.0
+	var rod: Node3D = bel.get("baton")
+	await _shot("rw_wait")
+	if is_instance_valid(rod):
+		var rs := cam.unproject_position(rod.global_position + Vector3(0, 0.02, 0)) * (720.0 / maxf(get_viewport().get_visible_rect().size.y, 1.0))
+		var gs := cam.unproject_position(rod.global_position + Vector3(0, bel.GLINT_UP, 0)) * (720.0 / maxf(get_viewport().get_visible_rect().size.y, 1.0))
+		var px_m := absf(cam.unproject_position(rod.global_position + Vector3(0.5, 0, 0)).x - cam.unproject_position(rod.global_position - Vector3(0.5, 0, 0)).x) * (720.0 / maxf(get_viewport().get_visible_rect().size.y, 1.0))
+		print("LOOKREWARD item %d %d" % [roundi(rs.x), roundi(rs.y)])
+		_log("LOOKREWARD item %d %d glint %d %d px_per_m %.1f rod x %.2f Teo x %.2f door_t %.2f hold %.2f prompt '%s'" % [roundi(rs.x), roundi(rs.y), roundi(gs.x), roundi(gs.y), px_m, rod.global_position.x, player.global_position.x, bel._door_t, bel._beat_cam_hold, bel.nearest_use()])
+		boxes["reward_item"] = [roundi(rs.x), roundi(rs.y)]
+	else:
+		_log("LOOKREWARD none: no baton at beat + %.2f s" % bel._door_t)
+	# walk up to it if it is out of reach, then one F
+	var dir := "move_right" if is_instance_valid(rod) and rod.global_position.x > player.global_position.x else "move_left"
+	w = 0.0
+	while is_instance_valid(rod) and bel.nearest_use() != "baton" and w < 4.0:
+		Input.action_press(dir)
+		await _secs(1.0 / 60.0)
+		w += 1.0 / 60.0
+	Input.action_release(dir)
+	var ev := InputEventAction.new()
+	ev.action = "interact"
+	ev.pressed = true
+	Input.parse_input_event(ev)
+	await _secs(1.0 / 60.0)
+	ev = InputEventAction.new()
+	ev.action = "interact"
+	ev.pressed = false
+	Input.parse_input_event(ev)
+	await _secs(0.8)
+	_log("rw_got: flag %s, obtained rows %d, locked %s, prompt '%s'" % [Save.flag("cantor_baton"), hud.obtained_rows.size() if hud else -1, player.input_locked, bel.nearest_use()])
+	if hud and hud.obtained_rows.size() > 0:
+		var orr: Rect2 = hud.obtained_rects()[0]
+		var sc2 := 720.0 / maxf(get_viewport().get_visible_rect().size.y, 1.0)
+		boxes["obtained"] = [roundi(orr.position.x * sc2), roundi(orr.position.y * sc2), roundi(orr.end.x * sc2), roundi(orr.end.y * sc2)]
+	await _shot("rw_got")
 	# walk right into the doorway: the white cut
 	Input.action_press("move_right")
 	w = 0.0

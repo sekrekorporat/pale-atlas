@@ -40,6 +40,7 @@ const LINES := {
 	],
 	"boss": [["Teo", "...It's drawing itself. Every eye on that stole is looking at the lantern."]],
 	"phase2": [["The Cantor", "Again. From the top. The water keeps time."]],
+	"baton": [["Teo", "His baton. Real wood. Not one line of it drawn."]],
 	"down": [
 		["Teo", "Its lines aren't fading. They're drifting. Out through the roof. Toward the white."],
 		["Mirela", "...Write that down."],
@@ -64,6 +65,7 @@ var _auto_lock := false # art05: the boss intro puts the lock-on on the Moth onc
 var collapsed := false
 var prompt: Label
 var end_card: CanvasLayer
+var card_texts: Array = [] # art25 P0.4: the card's lines as shown (tests)
 var _said := {}
 var _flash: ColorRect
 var _teo_key: OmniLight3D
@@ -120,6 +122,8 @@ func _ready() -> void:
 		# loads into the drained nave with the stair plugged and the south door lit (goal: the south door), no card;
 		# after the card (chapter1_done) the chamber stays fallen and Teo starts at the entrance as before.
 		_apply_way_out()
+		if not Save.flag("cantor_baton"): # art25 P0.5: not taken = it still lies where it fell
+			_spawn_baton(float(Save.data.get("baton_x", BATON_DEFAULT_X)))
 		if not Save.flag("chapter1_done"):
 			Save.set_flag("belfry_way_out")
 			if player:
@@ -759,6 +763,9 @@ func nearest_use() -> String:
 				return "brazier%d" % i
 	if satchel.visible and p.distance_to(Vector3(SATCHEL_POS.x, 0, SATCHEL_POS.z)) < USE_RANGE:
 		return "satchel"
+	if baton_ready() and absf(player.global_position.y - baton.global_position.y) < 2.5 \
+			and p.distance_to(Vector3(baton.global_position.x, 0, baton.global_position.z)) < USE_RANGE:
+		return "baton"
 	return ""
 
 func use(what: String) -> void:
@@ -766,6 +773,8 @@ func use(what: String) -> void:
 		light(int(what.substr(7)))
 	elif what == "satchel":
 		pick_up_satchel()
+	elif what == "baton":
+		take_baton()
 
 var _dlg_frame := -10 # last frame a dialogue line was on screen (QA12-09)
 ## art13 (QA12-13): F on the card only travels once it is opaque + 1.5 s (_card_ready). art19 P1d: the card no
@@ -775,6 +784,17 @@ var _card_ready := false
 func _dialogue_busy() -> bool:
 	var box := get_tree().get_first_node_in_group("dialogue_box") as DialogueBox
 	return box != null and box.panel.visible
+
+## art25 P0.2: one press takes the baton even while a 'down' strip line plays (strip lines never hold Teo; the box
+## would otherwise take that F to skip a line). A BOX line or a choice still comes first.
+func _input(event: InputEvent) -> void:
+	if not event.is_action_pressed("interact") or not baton_ready() or nearest_use() != "baton":
+		return
+	var box := get_tree().get_first_node_in_group("dialogue_box") as DialogueBox
+	if box != null and box.panel.visible and (not box.strip or box.choosing):
+		return
+	take_baton()
+	get_viewport().set_input_as_handled()
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not event.is_action_pressed("interact"):
@@ -1107,6 +1127,7 @@ func _drop_into_shaft() -> void:
 	var px := 0.0
 	if player:
 		px = clampf(player.global_position.x, -11.0, 11.0)
+		_drop_px = px
 		player.global_position = Vector3(px, LANE.y + 1.0, LANE.z)
 		player.velocity = Vector3.ZERO
 		player.spawn_point = Vector3(-10, LANE.y + 1.0, LANE.z)
@@ -1274,6 +1295,8 @@ func _end_beat() -> void:
 		m.auto = false
 		m.play("end")
 	say("down")
+	if not Save.flag("cantor_baton") and not is_instance_valid(baton):
+		_baton_t = 0.0 # art25 P0.1: the baton lies there BATON_AFTER s later, with the door's fade
 	_open_way() # art19 P1b-d: the doorway's light fades in, the goal + quest line appear; no card by itself any more
 
 ## One drawn line leaving him: `k` 0..1 = how far the unravelling is (hem first: low lines early, high ones late).
@@ -1387,6 +1410,11 @@ func chapter_end() -> void:
 		["Where the grey figure stood on the horizon, it is white now, all the way to the ground.", 22, 366],
 		["[F]  return to Thistlecombe", 18, 520],
 	]
+	if Save.flag("cantor_baton"): # art25 P0.4: what he carried out
+		lines.insert(3, ["Carried out: the Cantor's baton.", 18, 410])
+	card_texts.clear()
+	for l in lines:
+		card_texts.append(l[0])
 	var hint: Label
 	for l in lines:
 		var lab := Label.new()
@@ -1508,6 +1536,7 @@ func _process(_delta: float) -> void:
 		if _beat_cam_hold < 0.0 and player and end_card == null:
 			player.clear_stage_cam(BEAT_CAM_BACK)
 	_watch_respawn()
+	_baton_step(_delta)
 	if _dialogue_busy():
 		_dlg_frame = Engine.get_process_frames()
 	if player == null:
@@ -1519,7 +1548,10 @@ func _process(_delta: float) -> void:
 	_qa_top_lines()
 	var u := nearest_use() if end_card == null else ""
 	prompt.visible = u != "" and not _dialogue_busy()
-	prompt.text = "[F]  pick up the satchel" if u == "satchel" else "[F]  light the brazier (%s)" % (MARKS[int(u.substr(7))] if u.begins_with("brazier") else "")
+	if u == "baton":
+		prompt.text = "[F]  take the baton"
+	else:
+		prompt.text = "[F]  pick up the satchel" if u == "satchel" else "[F]  light the brazier (%s)" % (MARKS[int(u.substr(7))] if u.begins_with("brazier") else "")
 	if _auto_lock and is_instance_valid(moth) and player.cam_mode == CameraZone.Mode.ORBIT:
 		# eval 04 MUST 2: without this a player who never presses Tab fights with the Moth above the frame
 		_auto_lock = false
@@ -1942,7 +1974,8 @@ func _wayout_step(delta: float) -> void:
 			_qa_say("shaft")
 		if hint_shown == 0 and not _cut_swapped and cut_t < 0.0 and _door_t >= HINT_AFTER and end_card == null:
 			hint_shown += 1
-			get_tree().call_group("hud", "toast", HINT_TEXT)
+			if not (Save.flag("cantor_baton") and on_east_step()): # art25 P0.4: he found the way already
+				get_tree().call_group("hud", "toast", HINT_TEXT)
 	if cut_t >= 0.0:
 		_cut_step(delta)
 	elif not _cut_swapped and end_card == null and _in_cut_box():
@@ -2124,3 +2157,294 @@ func _qa_wayout_start(wait_snapshot := true) -> void:
 		player.input_locked = true
 		await get_tree().create_timer(QA_WAYOUT_WAIT).timeout
 	_end_beat()
+
+
+# ---------- art25 P0: the Cantor's baton (spec 25 MAIN P0, brief iter_25/visual/BRIEF.md) ----------
+## The one thing of him that was never drawn: when his lines leave through the roof, the baton he conducted every fan
+## with falls and stays on the shaft's lane floor. One object, one flag (`cantor_baton`, read by the hub), one
+## "Obtained" line. Real game: Replicant leaves ONE small white star glint on the altar step after a boss and names the
+## item in a band (KHq3bFyyPtw @ 8:31:30-8:32:30); Automata prints "obtained" lines above the minimap while play goes on
+## (LgRIzMbgv38 @ 1:27:00). No result banner, no loot screen, no pause, no camera move for the pick-up.
+## Code-built, no new file: a turned rod 0.55 m (radius 0.018 -> 0.012 -> 0.003, his own proportions from
+## choir_moth.gd), pale wood with an ink hull that never thins under ~1.3 px, a chalk-cream bone knob, a soft contact
+## shadow, and a 4-point cream star 0.45 m above it with one small cream light. Not on the Pale shader: it is real.
+const BATON_LEN := 0.55
+const BATON_WOOD := Color(0.77, 0.67, 0.50)
+const BATON_BONE := Color(0.97, 0.95, 0.88)
+const BATON_INK := Color(0.07, 0.07, 0.09)
+const BATON_AFTER := 0.6          # s after _end_beat (with the door's fade)
+const BATON_DEFAULT_X := 2.0
+const BATON_CLEAR := 2.0          # from Teo and from his drop point
+const BATON_YAW := 8.0            # deg off the lane axis: not ruler-straight
+const BATON_LIFT := 0.6           # m in front of Teo, chest height
+const BATON_RISE := 0.35
+const BATON_TURN := 1.2
+const BATON_FADE := 0.25
+const BATON_LOCK := 0.25          # s Teo stands for the take (spec: <= 0.4)
+const GLINT_UP := 0.45
+const GLINT_SIZE := 0.6           # m: the star's quad; the arms reach ~0.9 of it (23-33 px at 62 px/m with the pulse)
+const GLINT_GAIN := 3.0           # filmic, white 5: cream x 1.6 maps to luma ~0.89; x 3.0 to ~0.96 (ruler W1 >= 0.92)
+const GLINT_PULSE := 1.6
+const GLINT_LIGHT := 1.5
+## Flat stretches of the lane (x ranges of the rod's centre): clear of both rubble steps and their ramps by a rod-half.
+const BATON_FLATS := [Vector2(-14.3, -9.95), Vector2(-2.05, 2.05), Vector2(9.95, 14.3)]
+var baton: Node3D
+var baton_x := 0.0
+var _baton_t := -1.0
+var _baton_taken_t := -1.0
+var _baton_lock_t := -1.0
+var baton_lock_s := 0.0           # tests: how long the take held Teo
+var _drop_px := 0.0
+var _baton_mats: Array = []       # StandardMaterial3D / ShaderMaterial of the rod (for the fade)
+var _glint_mat: ShaderMaterial
+var _glint: MeshInstance3D
+var _glint_light: OmniLight3D
+
+const BATON_INK_SHADER := """
+shader_type spatial;
+render_mode unshaded, cull_front, fog_disabled, shadows_disabled;
+uniform vec3 ink : source_color = vec3(0.07, 0.07, 0.09);
+uniform float width = 0.006;
+uniform float min_px = 1.3;
+uniform float alpha = 1.0;
+void vertex() {
+	float dist = -(MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).z;
+	float px_m = 2.0 * dist / (PROJECTION_MATRIX[1][1] * VIEWPORT_SIZE.y);
+	VERTEX += NORMAL * max(width, min_px * px_m);
+}
+void fragment() {
+	ALBEDO = ink;
+	if (alpha < 0.999) { ALPHA = alpha; }
+}
+"""
+const BATON_SHADOW_SHADER := """
+shader_type spatial;
+render_mode unshaded, fog_disabled, shadows_disabled, depth_draw_never, cull_disabled;
+uniform vec3 ink : source_color = vec3(0.07, 0.07, 0.09);
+uniform float alpha = 0.88;
+void fragment() {
+	vec2 d = (UV - vec2(0.5)) * 2.0;
+	float r = length(d);
+	ALBEDO = ink;
+	ALPHA = alpha * (1.0 - smoothstep(0.35, 1.0, r));
+}
+"""
+const GLINT_SHADER := """
+shader_type spatial;
+render_mode unshaded, fog_disabled, shadows_disabled, depth_draw_never, cull_disabled, blend_mix;
+uniform vec3 col : source_color = vec3(0.97, 0.95, 0.88);
+uniform float gain = 3.0;
+uniform float alpha = 1.0;
+uniform float pulse_s = 1.6;
+void vertex() {
+	float k = 0.85 + 0.15 * cos(TIME * 6.2831853 / pulse_s); // 0.7 <-> 1.0 of the full size
+	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0] * k, INV_VIEW_MATRIX[1] * k, INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
+}
+void fragment() {
+	vec2 d = abs((UV - vec2(0.5)) * 2.0);
+	// two crossed arms, thin and tapering to their tips, plus a small disc
+	float arm_h = (1.0 - smoothstep(0.0, 0.9, d.x)) * (1.0 - smoothstep(0.06, 0.11, d.y * (1.0 + 1.5 * d.x)));
+	float arm_v = (1.0 - smoothstep(0.0, 0.9, d.y)) * (1.0 - smoothstep(0.06, 0.11, d.x * (1.0 + 1.5 * d.y)));
+	float disc = 1.0 - smoothstep(0.16, 0.24, length(d));
+	float a = clamp(max(max(arm_h, arm_v), disc), 0.0, 1.0);
+	ALBEDO = col * gain;
+	ALPHA = a * alpha;
+}
+"""
+
+## Where the baton falls: under where he unravelled (x of _beat_at on the lane), moved to the nearest flat spot when
+## that lands on a rubble step or ramp or within BATON_CLEAR of Teo or of his drop point; ties go toward the doorway.
+func baton_spot() -> float:
+	var want := clampf(_beat_at.x, -14.3, 14.3)
+	var teo_x := player.global_position.x if player else 0.0
+	var best := BATON_DEFAULT_X
+	var best_d := INF
+	for f in BATON_FLATS:
+		var r: Vector2 = f
+		var steps := 60
+		for i in steps + 1:
+			var x := lerpf(r.x, r.y, float(i) / float(steps))
+			if absf(x - teo_x) < BATON_CLEAR or absf(x - _drop_px) < BATON_CLEAR:
+				continue
+			var d := absf(x - want) - (0.001 if x > want else 0.0) # toward the door (+x) on a tie
+			if d < best_d:
+				best_d = d
+				best = x
+	return best
+
+func baton_ready() -> bool:
+	return is_instance_valid(baton) and _baton_taken_t < 0.0 and not _beat_on and _beat_cam_hold < 0.0 \
+		and cut_t < 0.0 and end_card == null and not Save.flag("cantor_baton")
+
+func _baton_step(delta: float) -> void:
+	if _baton_t >= 0.0:
+		_baton_t += delta
+		if _baton_t >= BATON_AFTER:
+			_baton_t = -1.0
+			if not Save.flag("cantor_baton") and not is_instance_valid(baton):
+				var x := baton_spot()
+				Save.data["baton_x"] = x # art25 P0.5: a load puts it back here until it is taken
+				_spawn_baton(x)
+	if _baton_lock_t >= 0.0:
+		_baton_lock_t += delta
+		baton_lock_s = _baton_lock_t
+		if _baton_lock_t >= BATON_LOCK:
+			_baton_lock_t = -1.0
+			if player and cut_t < 0.0 and end_card == null:
+				player.input_locked = false
+
+func _baton_rod_parts(root: Node3D, ink_mat: ShaderMaterial, wood: StandardMaterial3D, bone: StandardMaterial3D) -> void:
+	# the rod lies along +x from its handle (x 0) to its tip (x BATON_LEN); CylinderMesh is along y: turn it onto x
+	var segs := [[0.05, 0.30, 0.018, 0.012], [0.30, BATON_LEN, 0.012, 0.003]]
+	for sg in segs:
+		var cm := CylinderMesh.new()
+		cm.bottom_radius = sg[2]
+		cm.top_radius = sg[3]
+		cm.height = float(sg[1]) - float(sg[0])
+		cm.radial_segments = 8
+		cm.rings = 1
+		for pass_ink in [false, true]:
+			var mi := MeshInstance3D.new()
+			mi.mesh = cm
+			mi.rotation.z = -PI * 0.5 # +y -> +x
+			mi.position = Vector3((float(sg[0]) + float(sg[1])) * 0.5, 0, 0)
+			mi.material_override = ink_mat if pass_ink else wood
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			root.add_child(mi)
+	var knob := SphereMesh.new()
+	knob.radius = 0.022
+	knob.height = 0.05
+	knob.radial_segments = 10
+	knob.rings = 5
+	for pass_ink in [false, true]:
+		var k := MeshInstance3D.new()
+		k.mesh = knob
+		k.position = Vector3(0.03, 0, 0)
+		k.scale = Vector3(1.3, 1.0, 1.0)
+		k.material_override = ink_mat if pass_ink else bone
+		k.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(k)
+
+func _spawn_baton(x: float) -> void:
+	if is_instance_valid(baton):
+		baton.queue_free()
+	baton_x = x
+	_baton_mats.clear()
+	baton = Node3D.new()
+	baton.name = "CantorBaton"
+	add_child(baton)
+	baton.global_position = Vector3(x, LANE.y, LANE.z)
+	baton.add_to_group("cantor_baton")
+	var rod := Node3D.new()
+	rod.name = "Rod"
+	baton.add_child(rod)
+	rod.position = Vector3(-BATON_LEN * 0.5, 0.019, 0)
+	rod.rotation = Vector3(deg_to_rad(8.0), deg_to_rad(BATON_YAW), 0) # rolled 8 deg, 8 deg off the lane's line
+	var wood := StandardMaterial3D.new()
+	wood.albedo_color = BATON_WOOD
+	wood.roughness = 0.55
+	var bone := StandardMaterial3D.new()
+	bone.albedo_color = BATON_BONE
+	bone.roughness = 0.4
+	var ink := _shader_mat(BATON_INK_SHADER)
+	ink.set_shader_parameter("ink", BATON_INK)
+	_baton_mats = [wood, bone, ink]
+	_baton_rod_parts(rod, ink, wood, bone)
+	var sh := MeshInstance3D.new()
+	sh.name = "ContactShadow"
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(BATON_LEN + 0.2, 0.16)
+	sh.mesh = pm
+	sh.position = Vector3(0, 0.004, 0)
+	sh.rotation.y = deg_to_rad(BATON_YAW)
+	var sm := _shader_mat(BATON_SHADOW_SHADER)
+	sm.set_shader_parameter("ink", BATON_INK)
+	sh.material_override = sm
+	sh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	baton.add_child(sh)
+	_baton_mats.append(sm)
+	_glint = MeshInstance3D.new()
+	_glint.name = "Glint"
+	var qm := QuadMesh.new()
+	qm.size = Vector2(GLINT_SIZE, GLINT_SIZE)
+	_glint.mesh = qm
+	_glint.position = Vector3(0, GLINT_UP, 0)
+	_glint_mat = _shader_mat(GLINT_SHADER)
+	_glint_mat.set_shader_parameter("col", BATON_BONE)
+	_glint_mat.set_shader_parameter("gain", GLINT_GAIN)
+	_glint_mat.set_shader_parameter("pulse_s", GLINT_PULSE)
+	_glint.material_override = _glint_mat
+	_glint.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	baton.add_child(_glint)
+	_glint_light = OmniLight3D.new()
+	_glint_light.name = "GlintLight"
+	_glint_light.light_color = BATON_BONE
+	_glint_light.light_energy = GLINT_LIGHT
+	_glint_light.omni_range = 3.0
+	_glint_light.shadow_enabled = false
+	_glint_light.position = Vector3(0, GLINT_UP, 0)
+	baton.add_child(_glint_light)
+
+## One press within USE_RANGE: flag + the "Obtained" line + Teo's line; the rod rises to his chest 0.6 m in front of
+## him, turns once in 1.2 s on its own (he can walk away) and fades over 0.25 s; Teo stands BATON_LOCK s.
+func take_baton() -> void:
+	if not baton_ready():
+		return
+	_baton_taken_t = 0.0
+	_set_flag("cantor_baton")
+	_sfx("pickup") # only if such a sound exists (no new audio this round)
+	get_tree().call_group("hud", "obtained", "the Cantor's baton")
+	say("baton")
+	if player:
+		player.input_locked = true
+		player.velocity = Vector3(0, player.velocity.y, 0)
+		_baton_lock_t = 0.0
+		baton_lock_s = 0.0
+	var rod := baton.get_node("Rod") as Node3D
+	var sh := baton.get_node_or_null("ContactShadow") as Node3D
+	if sh:
+		sh.visible = false
+	var fwd := player._facing() if player else Vector3.RIGHT
+	var to := (player.global_position if player else baton.global_position) + fwd * BATON_LIFT + Vector3(0, 0.35, 0)
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(baton, "global_position", to, BATON_RISE).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	# stand the rod up (handle down, tip up, a little tilted) and turn it once about the vertical
+	tw.tween_property(rod, "position", Vector3(0, -BATON_LEN * 0.5, 0), BATON_RISE)
+	tw.tween_property(rod, "rotation", Vector3(0, 0, deg_to_rad(75.0)), BATON_RISE)
+	tw.tween_property(baton, "rotation:y", TAU, BATON_TURN)
+	tw.tween_property(_glint, "scale", Vector3(0.6, 0.6, 0.6), BATON_RISE)
+	tw.tween_property(_glint, "position", Vector3(0, BATON_LEN * 0.55, 0), BATON_RISE)
+	tw.chain().tween_callback(_baton_fade_start)
+	tw.tween_method(_baton_fade, 1.0, 0.0, BATON_FADE)
+	tw.chain().tween_callback(_baton_gone)
+
+func _baton_fade_start() -> void:
+	for m in _baton_mats:
+		if m is StandardMaterial3D:
+			(m as StandardMaterial3D).transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+
+func _baton_fade(a: float) -> void:
+	for m in _baton_mats:
+		if m is StandardMaterial3D:
+			var sm := m as StandardMaterial3D
+			sm.albedo_color.a = a
+		elif m is ShaderMaterial:
+			(m as ShaderMaterial).set_shader_parameter("alpha", a)
+	if _glint_mat:
+		_glint_mat.set_shader_parameter("alpha", a)
+	if is_instance_valid(_glint_light):
+		_glint_light.light_energy = GLINT_LIGHT * a
+
+func _baton_gone() -> void:
+	if is_instance_valid(baton):
+		baton.queue_free()
+	baton = null
+	_baton_taken_t = -1.0
+
+## Teo on the east rubble step (its top or the upper half of its west ramp): the way up is found.
+func on_east_step() -> bool:
+	if player == null:
+		return false
+	var p := player.global_position
+	return p.x >= 4.0 and p.x <= 7.6 and p.y - 0.9 > LANE.y + 0.55

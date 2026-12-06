@@ -107,6 +107,30 @@ func _ready() -> void:
 	await secs(0.4)
 	check("minimap back after the dialogue", wf.shown and mm.modulate.a > 0.95)
 
+	# --- art25 P0.3: hud.obtained(text) = one line right-aligned above the minimap (Automata's "obtained" lines) ---
+	var toasts0: int = hud.toasts_shown
+	hud.obtained("the Cantor's baton")
+	await secs(0.4)
+	var orr: Array = hud.obtained_rects()
+	var o0: Rect2 = orr[0] if orr.size() > 0 else Rect2()
+	var op: Control = hud.obtained_rows[0]["plate"] if hud.obtained_rows.size() > 0 else null
+	print("     obtained plate %s, minimap %s" % [o0, r])
+	check("P0.3 obtained: one plate clear of the minimap, right edge on the minimap's (+-2 px), y 532-562 at 720 (%s)" % o0, orr.size() == 1 and not o0.intersects(r) and absf(o0.end.x - r.end.x) <= 2.0 and absf(o0.end.y - (vis.y - 158.0)) <= 1.0 and absf(o0.size.y - 30.0) <= 1.0)
+	check("P0.3 obtained: shown (alpha %.2f) in 0.25 s, the quest toasts untouched (%d new)" % [op.modulate.a if op else -1.0, hud.toasts_shown - toasts0], op != null and op.modulate.a > 0.95 and hud.toasts_shown == toasts0)
+	hud.obtained("a second line")
+	hud.obtained("a third line")
+	await secs(0.3)
+	orr = hud.obtained_rects()
+	check("P0.3 obtained: max 2 stacked, the newer below, the older above it (%s)" % [orr], orr.size() == 2 and orr[0].end.y <= orr[1].position.y + 0.5 and not orr[0].intersects(r) and not orr[1].intersects(r))
+	var bo := DialogueBox.say(get_tree(), [["Oona", "test line"]])
+	await secs(0.4)
+	var oa: float = (hud.obtained_rows[0]["plate"] as Control).modulate.a if hud.obtained_rows.size() > 0 else 1.0
+	check("P0.3 obtained: hidden in dialogue with the minimap (alpha %.2f)" % oa, oa < 0.05)
+	bo.queue.clear()
+	bo._next()
+	await secs(4.6)
+	check("P0.3 obtained: gone after in 0.25 + hold 3.5 + out 0.6 (%d left)" % hud.obtained_rows.size(), hud.obtained_rows.is_empty())
+
 	# --- start state makes no toast ---
 	check("no toast for the state the scene starts with", hud.toasts_shown == 0 and hud.toast_t < 0.0)
 

@@ -156,6 +156,7 @@ func _ready() -> void:
 	info.visible = _debug
 	_build_toast()
 	_build_prompt()
+	_build_obtained()
 	combat_marks = CombatMarks.new()
 	add_child(combat_marks)
 	boss_bar = BossBar.new()
@@ -643,6 +644,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 func _process(delta: float) -> void:
+	_process_obtained(delta)
 	var captured := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 	if captured:
 		_was_captured = true
@@ -745,3 +747,120 @@ class HpChunk extends Control:
 			draw_rect(Rect2(w * frac, 0.0, w * (lag - frac), size.y), HURT)
 		if flash > 0.0:
 			draw_rect(Rect2(0.0, 0.0, w * frac, size.y), Color(1, 1, 1, 0.9))
+
+
+# ---------------------------------------------------------------- art25 P0.3: "Obtained" lines above the minimap
+## Spec 25 MAIN P0.3 (real game: Automata prints "Small Recovery obtained." in small text at the lower right above the
+## minimap, ~3 s a line, play never stops, LgRIzMbgv38 @ 1:27:00-1:27:20; Replicant's band after the boss, KHq3bFyyPtw @
+## 8:31:30). One line per call, right-aligned to the minimap's right edge (x 1260 at 1280x720, 20 px margin), y 532-562:
+## an ink plate (0.07, 0.07, 0.09, a 0.8) with a 3 px amber bar at its left, chalk-cream 17 px text. In 0.25 s, hold
+## 3.5 s, out 0.6 s; a second call stacks above the first (max 2). Hidden while the minimap is hidden by a held talk, the
+## map, a menu or the death beat (the minimap's rules, Wayfinder.hide_reason) and on the title.
+const OBTAINED_IN := 0.25
+const OBTAINED_HOLD := 3.5
+const OBTAINED_OUT := 0.6
+const OBTAINED_MAX := 2
+const OBTAINED_RIGHT := 20.0      # = Minimap.MARGIN: the plate's right edge is the minimap's
+const OBTAINED_BOTTOM := 158.0    # 720 - 562: 6 px above the minimap's top (568)
+const OBTAINED_H := 30.0
+const OBTAINED_GAP := 6.0
+const OBTAINED_INK := Color(0.07, 0.07, 0.09, 0.8)
+const OBTAINED_AMBER := Color(1.0, 0.72, 0.36)
+const OBTAINED_CREAM := Color(0.97, 0.95, 0.88)
+var _obtained_root: Control
+var obtained_rows: Array = [] # [{"plate": PanelContainer, "t": float, "text": String}], oldest first
+var obtained_shown := 0       # tests: lines shown so far in this scene
+
+func _build_obtained() -> void:
+	_obtained_root = Control.new()
+	_obtained_root.name = "Obtained"
+	_obtained_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_obtained_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_obtained_root)
+
+func obtained(text: String) -> void:
+	if text == "" or _on_title():
+		return
+	while obtained_rows.size() >= OBTAINED_MAX:
+		var old: Dictionary = obtained_rows.pop_front()
+		(old["plate"] as Node).queue_free()
+	var plate := PanelContainer.new()
+	plate.name = "ObtainedLine"
+	plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = OBTAINED_INK
+	sb.border_width_left = 3
+	sb.border_color = OBTAINED_AMBER
+	sb.content_margin_left = 11.0
+	sb.content_margin_right = 12.0
+	sb.content_margin_top = 3.0
+	sb.content_margin_bottom = 3.0
+	plate.add_theme_stylebox_override("panel", sb)
+	var lab := Label.new()
+	lab.text = "Obtained   " + text
+	lab.add_theme_font_size_override("font_size", 17)
+	lab.add_theme_color_override("font_color", OBTAINED_CREAM)
+	lab.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lab.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	plate.add_child(lab)
+	plate.anchor_left = 1.0
+	plate.anchor_right = 1.0
+	plate.anchor_top = 1.0
+	plate.anchor_bottom = 1.0
+	plate.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	plate.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	plate.custom_minimum_size = Vector2(0, OBTAINED_H)
+	plate.modulate.a = 0.0
+	_obtained_root.add_child(plate)
+	obtained_rows.append({"plate": plate, "t": 0.0, "text": text})
+	obtained_shown += 1
+	DialogueBox.clock("obtained " + text)
+	_place_obtained()
+
+func _obtained_alpha(t: float) -> float:
+	if t < OBTAINED_IN:
+		return t / OBTAINED_IN
+	if t < OBTAINED_IN + OBTAINED_HOLD:
+		return 1.0
+	return clampf(1.0 - (t - OBTAINED_IN - OBTAINED_HOLD) / OBTAINED_OUT, 0.0, 1.0)
+
+## Newest at the bottom (y 532-562), the older one stacked above it.
+func _place_obtained() -> void:
+	var n := obtained_rows.size()
+	for i in n:
+		var plate: PanelContainer = obtained_rows[i]["plate"]
+		var up := float(n - 1 - i) * (OBTAINED_H + OBTAINED_GAP)
+		plate.offset_right = -OBTAINED_RIGHT
+		plate.offset_bottom = -OBTAINED_BOTTOM - up
+		plate.offset_top = plate.offset_bottom - OBTAINED_H
+		plate.offset_left = plate.offset_right - plate.get_combined_minimum_size().x
+
+func obtained_hidden() -> bool:
+	if beat_quiet or _on_title():
+		return true
+	if wayfinder != null:
+		var why := wayfinder.hide_reason()
+		return why in ["dialogue", "map", "menu", "boss intro", "no player"]
+	return false
+
+func _process_obtained(delta: float) -> void:
+	if obtained_rows.is_empty():
+		return
+	var hide := obtained_hidden() or (pause_card != null and pause_card.visible)
+	for row in obtained_rows.duplicate():
+		row["t"] = float(row["t"]) + delta
+		if float(row["t"]) >= OBTAINED_IN + OBTAINED_HOLD + OBTAINED_OUT:
+			(row["plate"] as Node).queue_free()
+			obtained_rows.erase(row)
+			continue
+		var plate: PanelContainer = row["plate"]
+		plate.modulate.a = 0.0 if hide else _obtained_alpha(float(row["t"]))
+		plate.visible = plate.modulate.a > 0.001
+	_place_obtained()
+
+## Screen rects of the lines on screen now (tests: hud_test checks them against the minimap's).
+func obtained_rects() -> Array:
+	var out := []
+	for row in obtained_rows:
+		out.append((row["plate"] as Control).get_global_rect())
+	return out
