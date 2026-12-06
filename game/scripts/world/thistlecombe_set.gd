@@ -26,7 +26,7 @@ const HUB_SKY_ENERGY := 1.05
 ## art23 P2.2: fog density, fog sky affect, grade saturation. Dev only: PA_HUB_AIR="fog,sky_affect,saturation".
 const HUB_FOG := 0.012
 const HUB_FOG_SKY := 0.40
-const HUB_SAT := 0.74
+const HUB_SAT := 0.80
 
 ## piece, position, extra yaw (deg; 0 = door towards the well), size, style
 const HOUSES := [
@@ -283,7 +283,7 @@ static func _props(root: Node3D) -> void:
 ## Dev only: PA_HUB_SAIL="ax,az,bx,bz,height,width" moves it for a look render, "off" leaves it out (empty on the web).
 const SAIL_A := Vector2(2.5, 5.0)
 const SAIL_B := Vector2(7.0, 7.5)
-const SAIL_TOP := 3.4
+const SAIL_TOP := 4.0
 const SAIL_W := 2.5
 const SAIL_DYE := Color(0.72, 0.6, 0.3) # stand 3's ochre
 
