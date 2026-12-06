@@ -1,5 +1,37 @@
 # PALE ATLAS — handoff (newest session on top)
 
+## Session art26 — ART loop iteration 26 (MAIN BUILDER, Opus, 6 Dec 16:43–~18:20; side 26a, no side b)
+Brief: `/work/pale-atlas-ops/loop/iter_26/spec.md` (LEAD 25). Report: `iter_26/dev.md` (numbers, "Calls I made",
+what is still landing). Theme "the baton you cannot miss + something the Downs give back (stone salt) + the master".
+- **Stone salt** (new `scripts/world/pickup.gd`, class Pickup): the 4-point glint + ink hull + contact shadow lifted
+  from belfry.gd (`Pickup.add_glint`, `INK_SHADER`, `SHADOW_SHADER`; the baton uses them). A cleared Downs pack
+  (`field_packs.gd _drop_salt`, called from `_on_member_defeated`) leaves ONE drop where its last member fell (clamped
+  1 m inside `SaltgrassSet.FIELD`, on `height()`): 3 chalk-cream crystals, glint 0.9 m up, shown 0.5 s after the kill.
+  Walk within 1.1 m (not while the arena fights): `Save.set_salt(+1)` (max 3; at 3 it stays, no line),
+  `hud.obtained("stone salt")`, Sfx area x1.5 −6 dB, rise 0.3 m + fade 0.25 s; first take: flag `salt_seen` + toast
+  "Stone salt. R to eat it." (pad: D-pad up). `reset_cleared()` (waystone rest) frees untaken drops; a scene change does.
+- **Heal** (input `heal` = R / D-pad up, `player.gd eat_salt()`): salt −1, +35 hp over 1.0 s (`heal_left`, no input
+  lock, a hit does not stop it), Sfx flare x1.6 −8 dB, a 0.4 s chalk-cream rim (`RIM_SHADER` as `material_overlay`
+  on Teo's meshes). Full hp / no salt: nothing, `hud.salt_refused()` shakes the pips.
+- **HUD** (hud.gd): `SaltPips` = 3 diamonds 8 px at y 44–52 under the hp bar's left end (hidden until `salt_seen` and
+  with the bars); `HpChunk.bite()/grew()` = the regained part in cream 0.3 s; Obtained plate ink α 0.9 (was 0.8).
+  `Save.salt()/set_salt()` (`data["salt"]` 0–3, old saves 0). tests/salt_test (new) + lines in field_packs_test, save_test.
+- **Baton after QA 25** (belfry.gd): the prompt shows whenever `nearest_use()` has something, strip line or not (hidden
+  only for a BOX line / a choice: `_box_blocks_use()`); `baton_spot()` keeps the rod within 5 m of Teo on his door
+  side first; walking on into the cut moves it to the nave (`baton_nave_pos()` = NAVE_SPOT 2 m toward the south door,
+  y 0), reloads without the flag spawn it there. Take chime = Sfx area x1.26 −4 dB. baton_test + 4 runs.
+- **Shaft bottom** (belfry.gd `_build_shaft`): the deep plane is dark still water (`SHAFT_STILL` (0.10, 0.115, 0.13),
+  matte), no sky mirror under the lane.
+- **Area band vs minimap** (area_card.gd + wayfinder.gd): a delayed card is in group `area_card_pending` from `show()`
+  on; the minimap waits for it and comes back 0.4 s after the band (`CARD_AFTER`), one fade-in. tests/band_test (new).
+- **Master** (default_bus_layout.tres): Master 0 dB, HardLimiter pre-gain −6 / ceiling −1 / release 0.1 (effects run
+  before the fader). demo_driver: tells.json path from `Engine.get_write_movie_path()`, `clip_fps=` arg, `Teo hit <hp>`.
+- **Look scripts**: dev/look_hit.gd stands Teo on the fighting ground and quits 3 on a spot outside FIELD−2 m
+  (`LOOKHIT spot ok/BAD`); dev/look_salt.gd (salt_wait / salt_got, `LOOKSALT item x y`).
+- Open: P3.4 turn pose (cut; untested diff in `iter_26/main_work/p34_turn_pose_untested.diff`: the spec's 14 rad/s
+  cannot meet its own 0.20–0.30 s window after a 0.16 s plant), tells ≥ +6 dB 2 of 6 (MEVAL 26's call), the leg-IK
+  braking pose, pips at 640×360 and the band at 640×360 not run (headless 1280 only).
+
 ## Session art25 — ART loop iteration 25 (MAIN BUILDER, Opus, 6 Dec 11:47–~13:25; side 25a, no side b)
 Brief: `/work/pale-atlas-ops/loop/iter_25/spec.md` (LEAD 24). Report: `iter_25/dev.md` ("Calls I made", numbers,
 what is still landing). Theme "something to carry out of the Belfry + the strips that prove Teo's raise".
