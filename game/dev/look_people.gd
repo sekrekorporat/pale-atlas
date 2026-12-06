@@ -38,6 +38,53 @@ func _front(h: Node3D, dist: float, aim_h: float, side := 0.0, up := 0.0) -> voi
 
 var _hobb_home := []
 
+## art25a A1.2: a two-shot must see both heads. Ray from the camera to each head against the world's colliders (the
+## people's own bodies and Teo excluded); a hit more than 0.35 m short of the head = blocked (QA 23: Garrow seen through
+## a fence). If blocked, the camera swings 30 degrees round the pair's midpoint (same distance and height) and tries
+## again, up to 11 times. Prints "LOOKPEOPLE clear <shot> true|false <swings>" for the frame that is shot.
+func _people_rids() -> Array[RID]:
+	var ex: Array[RID] = []
+	for n in get_tree().root.find_children("*", "CollisionObject3D", true, false):
+		var c := n as CollisionObject3D
+		var q: Node = c
+		while q != null and not (q is Npc) and not (q is Player):
+			q = q.get_parent()
+		if q != null:
+			ex.append(c.get_rid())
+	return ex
+
+func _sees(heads: Array) -> bool:
+	var space := cam.get_world_3d().direct_space_state
+	var ex := _people_rids()
+	for hd: Vector3 in heads:
+		var from := cam.global_position
+		var rq := PhysicsRayQueryParameters3D.create(from, hd)
+		rq.exclude = ex
+		var hit := space.intersect_ray(rq)
+		if not hit.is_empty() and (hit["position"] as Vector3).distance_to(hd) > 0.35:
+			return false
+	return true
+
+func _clear_two(shot: String, heads: Array, aim: Vector3) -> void:
+	var swings := 0
+	var ok := _sees(heads)
+	var base := cam.global_position
+	while not ok and swings < 11:
+		swings += 1
+		var off := base - aim
+		cam.global_position = aim + Basis(Vector3.UP, deg_to_rad(30.0 * swings)) * off
+		cam.look_at(aim)
+		ok = _sees(heads)
+	if not ok: # nothing clear all round: keep the planned camera, say so
+		cam.global_position = base
+		cam.look_at(aim)
+	print("LOOKPEOPLE clear %s %s %d" % [shot, ok, swings])
+
+func _head(n: Node3D) -> Vector3:
+	if n is Npc:
+		return n.global_position + Vector3(0, (n as Npc).eye_height() + 0.05, 0)
+	return n.global_position + Vector3(0, 0.65, 0) # Teo: the body origin sits ~0.95 m up
+
 ## art24a A1: each person's torso (pelvis to neck, 0.32 m wide, 0.24 m deep, in their own frame) as a screen box:
 ## "LOOKPEOPLE box <name> x0 y0 x1 y1 <shot>" (px, clipped to the frame; people behind the camera or off it skipped).
 func _boxes(shot: String, only: Array) -> void:
@@ -117,6 +164,7 @@ func _physics_process(_d: float) -> void:
 			55:
 				cam.global_position = (pip.global_position + wren.global_position) * 0.5 + Vector3(0.3, 0.9, 2.6)
 				cam.look_at((pip.global_position + wren.global_position) * 0.5 + Vector3(0, 0.62, 0))
+				_clear_two("children", [_head(pip), _head(wren)], (pip.global_position + wren.global_position) * 0.5 + Vector3(0, 0.62, 0))
 			62: _shot("children")
 			63: _front(wren, 0.85, 1.0, 1.0)
 			70: _shot("wren_face")
@@ -138,6 +186,7 @@ func _physics_process(_d: float) -> void:
 				var d2 := (mirela.global_position - p.global_position).normalized()
 				cam.global_position = (mirela.global_position + p.global_position) * 0.5 + Vector3(-d2.z, 0, d2.x) * 4.2 + Vector3(0, 1.3, 0)
 				cam.look_at((mirela.global_position + p.global_position) * 0.5 + Vector3(0, 0.95, 0))
+				_clear_two("mirela_teo_two_shot", [_head(mirela), _head(p)], (mirela.global_position + p.global_position) * 0.5 + Vector3(0, 0.95, 0))
 			200: _shot("mirela_teo_two_shot")
 			201: # the village from above the square: everyone in one frame
 				cam.fov = 55
@@ -156,6 +205,7 @@ func _physics_process(_d: float) -> void:
 				var mid := gar.global_position + right * 0.85
 				cam.global_position = mid + fwd * 8.0 + Vector3(0, 1.3, 0)
 				cam.look_at(mid + Vector3(0, 1.0, 0))
+				_clear_two("garrow_hobb", [_head(gar), gar.global_position + right * 1.7 + Vector3(0, hobb.eye_height() + 0.05, 0)], mid + Vector3(0, 1.0, 0))
 			160:
 				_shot("garrow_hobb")
 				_boxes("garrow_hobb", ["Garrow", "Hobb"])
@@ -207,6 +257,8 @@ func _physics_process(_d: float) -> void:
 		cam.make_current()
 		cam.global_position = (m2.global_position + p.global_position) * 0.5 + Vector3(-3.6, 1.5, 3.4)
 		cam.look_at((m2.global_position + p.global_position) * 0.5 + Vector3(0, 1.0, 0))
+		var mh: Node3D = m2.get_node_or_null("Mirela") if m2.get_node_or_null("Mirela") else m2
+		_clear_two("waystone_mirela_teo", [_head(mh) if mh is Npc else m2.global_position + Vector3(0, 1.5, 0), _head(p)], (m2.global_position + p.global_position) * 0.5 + Vector3(0, 1.0, 0))
 	if f - EXTRA == 350:
 		_shot("waystone_mirela_teo")
 	if f - EXTRA == 351: # Teo's face, for the "does he read 17" question
